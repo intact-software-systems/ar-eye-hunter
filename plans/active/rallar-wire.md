@@ -395,12 +395,11 @@ wire and RW32 the same row before compression. The other traffic rows are provis
 | Platform traffic to an idle member, default 20 s renewal | 0.33 KiB/s before compression, 0.03 on the wire; HTTP 0.44 more                                                                         | not proposed yet                     | not proposed yet                     |
 | Envelope around a small room message                     | 670 B                                                                                                                                   | ≤ 700 B (RW30)                       | reported, no budget                  |
 | Wire bytes for a payload of N bytes of JSON              | not measured since PR 1656; the text goes out as it is                                                                                  | ≤ N + envelope                       | reported, no budget                  |
-| Grumpy Town guest in a round, app protocol unchanged     | 5,625 to 5,689 B before compression, 356 to 379 B on the wire a match frame                                                             | ≤ 6,000 B per match frame (RW32)     | ≤ 410 B per match frame (RW33)       |
+| Grumpy Town guest in a round, app protocol unchanged     | 5,621 to 5,689 B before compression, 356 to 379 B on the wire a match frame                                                             | ≤ 6,000 B per match frame (RW32)     | ≤ 410 B per match frame (RW33)       |
 | Platform traffic per member as a room grows from 2 to 8  | At a 1 s renewal, for 2, 4 and 8 members: 7,073, 10,356 and 16,736 B before compression, 2,059, 2,654 and 3,829 B on the wire a renewal | grows linearly                       | grows linearly                       |
 
 Both idle rows are for a two-member room. The Grumpy Town row's budget before compression is what the
-platform alone reaches (RW5). Since RW30 that is the slim form: 5,625 to 5,689 B a match frame
-(Measured, twelve runs, here and on GitHub's machines), where it was 8,346 to 8,451 B. RW32 sets 6,000 B.
+platform alone reaches (RW5). Since RW30 that is the slim form: 5,621 to 5,689 B a match frame (Measured, 39 runs, here and on GitHub's machines), where it was 8,346 to 8,451 B. RW32 sets 6,000 B.
 
 ## Next two slices
 
@@ -676,7 +675,7 @@ slice's evidence select it.
      Its window opens at the start of the round, where a frame is about 20 B lighter than after 20 s of standing still.
    - Ten clean runs means ten runs within the limit on an unchanged limit and workload, counted for each budget apart: Town's starts again with the limit of RW33. A "not measured" run neither counts nor
      resets, but is reported.
-     Two so far for the idle row: 139d6f1a (2026-12-31) and f986c98a (2027-01-01: 2,073 to 2,087 B a renewal). None yet for Town.
+     Three so far for the idle row: 139d6f1a (2026-12-31), f986c98a (2027-01-01: 2,073 to 2,087 B a renewal) and 1bb4ca5772 (2027-01-02: 2,080 to 2,096 B). None yet for Town.
    - **Decided 2027-01-02: 410 B instead of 460 B** ("Lower it to 410 bytes", RW33). Measured in turns, nine runs each: 362 to 373 B, and 423
      to 438 B with the two random ids a message that PR 1574 saves. 460 B showed none of those nine, 410 B shows all.
    - Before the slim form a match frame cost a walking guest 375 to 392 B, and everything else 380 to 436 B a second at any pace (Derived from 33

@@ -485,7 +485,7 @@ meter and the two budgets.
 ### RW28
 
 - Date: 2026-12-31
-- Status: Number replaced by RW33 (410 B); the rule on slow runs stays in force
+- Status: Number replaced by RW33 (410 B); that a slow run above the limit counts as exceeded stays in force
 - Question: "Shall I lower the Grumpy Town limit from 700 to 460 B?"
 - Options: "Lower it to 460 B", recommended; "Keep 700 B". The maintainer first asked for an explanation and was told what the check
   measures, that it blocks nothing, that 460 B is about 5% above the highest of 24 runs, that a feature which rightly sends more can

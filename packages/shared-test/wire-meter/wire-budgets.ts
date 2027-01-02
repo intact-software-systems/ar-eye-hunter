@@ -37,10 +37,11 @@ const TOWN_MATCH_FRAME_BUDGET: WireBudget = {
     // Before compression, twelve runs of the slim form had 5,625 to 5,689 B: at most 5,564 B a frame alone and 1,366 B a second of other
     // traffic, so about 5,760 B at 7 a second. The JSON form it replaced had 8,346 to 8,451 B.
     maximumBytes: { wire: 410, plain: 6_000 },
-    // Thirty runs of the slim form, here and on GitHub's machines: 8.1 to 13.1 a second and 356 to 379 B. A frame alone is 320
-    // to 334 B and all other traffic 381 to 469 B a second at any pace. So the dearest of both make 401 B at 7 a second: any
-    // slower and that traffic could pass the limit by itself. A host's agreement takes at most 15 sends a second (D1237); more
-    // means that live poses left RTC for the WebSocket, whose small frames lower the bytes a frame.
+    // 36 runs of the slim form, here and on GitHub's machines: 8.1 to 13.1 a second and 356 to 379 B. A frame alone is 320 to
+    // 334 B and all other traffic 381 to 469 B a second at any pace. So the dearest of both make 401 B at 7 a second, or 409 B
+    // with a frame at the window's edge: any slower and that traffic could pass the limit by itself. A host's agreement takes at
+    // most 15 sends a second (D1237); more means that live poses left RTC for the WebSocket, whose small frames lower the bytes
+    // a frame.
     plausibleUnitsPerSecond: { minimum: 7, maximum: 15 }
 };
 
