@@ -4,9 +4,10 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { CommandTimedOutError } from '@shared/cache/Command.ts';
 
+import { ApiTransportError } from '../../api/api-transport-error.ts';
 import type { AuthenticatedResource } from '../../api/authenticated-resource.ts';
 import { ApiHttpError } from '../../api/http-error.ts';
-import { ApiTransportError, isRetryableApiViewFailure } from '../../api/read-api-view.ts';
+import { isRetryableApiViewFailure } from '../../api/read-api-view.ts';
 import { TransientClockError } from '../../connection/server-clock/read-server-clock-sample.ts';
 import type { RallarScheduledSessions } from './rallar-scheduled-sessions.ts';
 

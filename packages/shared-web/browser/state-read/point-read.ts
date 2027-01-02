@@ -13,6 +13,7 @@ import type {
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import { readApiBaseUrl } from '../api-client-config.ts';
+import { toApiTransportError } from '../api/api-transport-error.ts';
 import { ApiHttpError } from '../api/http-error.ts';
 import { newApiRequestHeaders, readApiErrorBody, type ApiRequestOptions } from '../api/send-api-http-request.ts';
 import { emitBrowserStateReadDiagnostic } from './diagnostics.ts';
@@ -54,6 +55,11 @@ interface PointPathInput {
     readonly collection: 'clients' | 'groups';
     readonly id: string;
     readonly floors: readonly (readonly [name: string, value: number | undefined])[];
+}
+
+interface PointAnswer {
+    readonly headers: Headers;
+    readonly body: string;
 }
 
 interface EmitDiagnosticInput {
@@ -132,23 +138,10 @@ export async function readStateGroupSnapshot(
 async function readPointSnapshot<T>(input: PointReadInput<T>): Promise<T> {
     const startedAt = performance.now();
     try {
-        const response = await fetch(`${readApiBaseUrl()}${input.path}`, {
-            method: 'GET',
-            headers: newApiRequestHeaders(input.options),
-            signal: input.options.signal
-        });
-        if (!response.ok) {
-            throw new ApiHttpError(
-                'GET',
-                input.path,
-                response.status,
-                await readApiErrorBody(response),
-                response.headers
-            );
-        }
-        const source = readSource(response.headers);
-        assertNoStore(response.headers);
-        const result = input.readResult(await response.text(), source, response.headers);
+        const { headers, body } = await readPointAnswer(input.path, input.options);
+        const source = readSource(headers);
+        assertNoStore(headers);
+        const result = input.readResult(body, source, headers);
         emitDiagnostic({ feature: input.feature, result: 'found', startedAt, source });
         return result;
     }
@@ -159,6 +152,20 @@ async function readPointSnapshot<T>(input: PointReadInput<T>): Promise<T> {
             startedAt
         });
         throw error;
+    }
+}
+
+async function readPointAnswer(path: string, options: ApiRequestOptions): Promise<PointAnswer> {
+    const request = { method: 'GET', headers: newApiRequestHeaders(options), signal: options.signal };
+    try {
+        const response = await fetch(`${readApiBaseUrl()}${path}`, request);
+        if (!response.ok) {
+            throw new ApiHttpError('GET', path, response.status, await readApiErrorBody(response), response.headers);
+        }
+        return { headers: response.headers, body: await response.text() };
+    }
+    catch (error) {
+        throw toApiTransportError(error);
     }
 }
 

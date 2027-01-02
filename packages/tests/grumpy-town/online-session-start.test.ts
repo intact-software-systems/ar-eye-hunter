@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { ApiTransportError } from '@shared-web/browser/api/api-transport-error.ts';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar, type RallarStartResult } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
@@ -26,7 +27,7 @@ const ACCOUNT: Omit<AuthSession, 'sessionId'> = {
     expiresAtEpochMs: Date.now() + 60_000
 };
 const NEXT: AuthSession = { ...ACCOUNT, sessionId: 'next' };
-const UNREACHABLE = new TypeError('Failed to fetch');
+const UNREACHABLE = new ApiTransportError('Failed to fetch');
 const DATABASE_DOWN = new Error('Rallar could not connect.', { cause: new ApiHttpError('GET', '/time', 503, 'Down') });
 
 /** The way back waits half a second at first, and twice as long after each failure. */
@@ -185,7 +186,7 @@ describe('a registered player whose page opens while the server cannot serve it'
             throw UNREACHABLE;
         });
         await online.start();
-        expect(online.getState()).toMatchObject({ busy: false, error: 'Failed to fetch', connection: { kind: 'steady' } });
+        expect(online.getState()).toMatchObject({ busy: false, error: 'No answer from the server right now.', connection: { kind: 'steady' } });
     });
 
     it('opens the account once, and not again after a later loss of the connection', async () => {

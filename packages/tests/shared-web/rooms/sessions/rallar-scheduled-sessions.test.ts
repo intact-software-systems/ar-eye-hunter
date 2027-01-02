@@ -214,7 +214,7 @@ describe('scheduled-session browser ownership', () => {
         expect(test.owner.getState()).toMatchObject({ sessions: [], sessionsRead: false });
         test.api.list.mockRejectedValueOnce(new ApiHttpError('GET', '/sessions', 503, 'Unavailable'));
         await test.owner.start();
-        expect(test.owner.getState()).toMatchObject({ sessions: [], sessionsRead: false, error: expect.stringContaining('503') });
+        expect(test.owner.getState()).toMatchObject({ sessions: [], sessionsRead: false, error: 'No answer from the server right now.' });
         test.api.list.mockResolvedValue({ sessions: [], nextKey: null });
         await test.owner.refresh();
         expect(test.owner.getState()).toMatchObject({ sessions: [], sessionsRead: true, error: null });
