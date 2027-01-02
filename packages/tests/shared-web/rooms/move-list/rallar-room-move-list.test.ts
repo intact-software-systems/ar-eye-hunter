@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import { RallarRoomMoveList } from '@shared-web/browser/rooms/move-list/rallar-room-move-list.ts';
+import type { RoomMoveListPlace } from '@shared-web/browser/rooms/move-list/room-move-list-place.ts';
+import { ServerRoomMoveList } from '@shared-web/browser/rooms/move-list/server-room-move-list.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 
 import { ViewPushBrowser } from '../../api/view-push-browser.ts';
@@ -20,7 +22,10 @@ beforeEach(() => {
     session = ada;
     configureApiClient({ apiBaseUrl: '' });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
 
 function createMoveList(): RallarRoomMoveList {
     const { messages, rooms, ws } = new ViewPushBrowser(() => session);
@@ -134,4 +139,16 @@ it('needs a session, and drops the answer to a session that was replaced meanwhi
     await expect(moveList.append(append)).rejects.toThrow(/obsolete session/);
     session = undefined;
     await expect(moveList.append(append)).rejects.toThrow(/auth session/);
+});
+
+it('stops when the listener aborts during its first delivery', () => {
+    const watchers = new Set<(update: RoomMoveListPlace.Update) => void>();
+    vi.spyOn(ServerRoomMoveList.prototype, 'watch').mockImplementation((listener) => {
+        watchers.add(listener);
+        listener({ status: 'current', place: 'server', list: null, moves: [] });
+        return () => watchers.delete(listener);
+    });
+    const lifetime = new AbortController();
+    createMoveList().watch(() => lifetime.abort(), { signal: lifetime.signal });
+    expect(watchers.size).toBe(0);
 });

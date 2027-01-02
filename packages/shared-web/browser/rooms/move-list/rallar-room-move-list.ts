@@ -107,6 +107,10 @@ export class RallarRoomMoveList {
         signal?.throwIfAborted();
         const stop = this.place.watch(listener);
         signal?.addEventListener('abort', stop, { once: true });
+        // The listener can abort during its first delivery, before the line above.
+        if (signal?.aborted) {
+            stop();
+        }
         return () => {
             signal?.removeEventListener('abort', stop);
             stop();
