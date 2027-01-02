@@ -10408,7 +10408,9 @@ components:
           type: boolean
           description: >-
             Whether a client may send with `reliability: 'fast'` on the topic: straight to the recipients, stored nowhere,
-            possibly lost. Absent: it may not, and a client refuses such a send at the origin.
+            possibly lost. Absent: it may not, and a client refuses such a send at the origin. A topic that no declaration
+            meets allows it when its id starts with `room.fast.` or `app.fast.`, while `allowImplicitUserTopics` is true,
+            `defaultFanout` is `live-only` and no proxy route meets the message.
       additionalProperties: false
 
     WsTopicPolicyProxyRoute:

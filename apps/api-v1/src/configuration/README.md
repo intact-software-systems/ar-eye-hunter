@@ -205,8 +205,9 @@ maps server secrets. The notes below explain selected settings. See the
   entry's are. api-v1 installs each with `scope: 'room'` and `participation: 'members'`: every member of the room
   publishes, and a send whose targets name no room `GroupRef` is refused `unauthorized`. `allowsFast: true` lets a page
   send with `reliability: 'fast'` on the topic, straight to the recipients and stored nowhere (D1425), and is taken only
-  beside `fanout: 'live-only'`. A topic id the granted list also names or that starts with `room.granted.`, or an invalid
-  entry, rejects startup.
+  beside `fanout: 'live-only'`. A topic whose id starts with `room.fast.` or `app.fast.` allows that without an entry
+  (D1522); with one, the entry decides. A topic id the granted list also names or that starts with `room.granted.`, or
+  an invalid entry, rejects startup.
 - WS capacity figures: `RALLAR_WS_CAPACITY_LIMITS_JSON`, overriding the top-level `wsCapacityLimits` (`{}` by
   default). The override replaces the whole `wsCapacityLimits` value of the configuration source, and that value is
   then merged over the defaults: a figure the source named and the override leaves out goes back to its default. The value is sparse over the WS server's limits contract: `{ connection?: {...}, sender?: {...} }`, exact

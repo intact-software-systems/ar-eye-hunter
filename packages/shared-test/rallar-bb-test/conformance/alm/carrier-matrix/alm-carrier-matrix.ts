@@ -395,13 +395,13 @@ const ROOM_SCOPED_SEND_WITHOUT_ROOM_INGRESS = {
         'A world send on an `app.` topic declared room-scoped, and a roomless unicast on a `room.` one, reach the router, which refuses each `unauthorized`, NACKs it so and delivers it to no one; a page of an older build meets the same answer after the send.'
 } as const satisfies AlmCarrierProof;
 
-/** D1425: a topic lets a fast message pass only when the server that runs it says so, and the page reads that. */
+/** D1425, D1522: a topic lets a fast message pass by its declaration or, without one, by its name, and the page asks the same rule. */
 const FAST_MESSAGE_WITHOUT_PERMISSION_DISPATCH = {
     kind: 'unit-test',
     testFile: 'packages/tests/shared-web/messages/browser-fast-message-send.test.ts',
     testName: 'is refused on a topic the server %s, and never falls back to a stored delivery',
     because:
-        'A fast send on a topic the advertised policy does not name, or names without `allowsFast`, ends `rejected` `unsupported`: nothing is written to the socket and nothing is stored in its place. The refusal is asked before the carrier is, so it is the same on each.'
+        'A fast send on a topic the advertised policy names without `allowsFast`, or does not name and whose id does not start with `room.fast.` or `app.fast.`, ends `rejected` `unsupported`: nothing is written to the socket and nothing is stored in its place. The refusal is asked before the carrier is, so it is the same on each.'
 } as const satisfies AlmCarrierProof;
 
 /** D1425: the router answers the same send as the page does, before it reads the room. */
@@ -1622,7 +1622,7 @@ export const ALM_CARRIER_MATRIX = {
     },
     'fast-message-on-topic-without-permission': {
         statement:
-            'A fast message on a topic whose server does not let one pass (`allowsFast`) is refused by the sender\'s page before any carrier takes it, as the router refuses it, and is not stored in its place.',
+            'A fast message on a topic that lets none pass, neither by its declaration (`allowsFast`) nor by its name (`room.fast.`, `app.fast.`), is refused by the sender\'s page before any carrier takes it, as the router refuses it, and is not stored in its place.',
         cells: {
             ws: {
                 kind: 'stated',
