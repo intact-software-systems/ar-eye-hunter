@@ -1731,6 +1731,56 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/turn-alerts/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Turn "your turn" alerts for one device on or off
+      description: >-
+        One idempotent AppInbox change for the caller's own device in this room. A player who is present in the room
+        enables it, a room guest included; the player may withdraw it at any time. The server then sends a Web Push to
+        each enabled device when an accepted move names the player's seat in `alertSeats` and the player is away. The
+        consent goes when the player turns it off, leaves the room or is removed, when the push service reports that the
+        device is gone, and with the room or the account. The answer never repeats the device's endpoint. A server
+        without a Web Push key answers 503 with the code `turn-alerts-unavailable`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomTurnAlertChange'
+      responses:
+        '200':
+          description: What the server committed for this request ID.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema:
+                type: string
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomTurnAlertOutcome'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/room-event-alerts/public-key:
     get:
       tags: [Group State]
@@ -10358,7 +10408,9 @@ components:
           type: boolean
           description: >-
             Whether a client may send with `reliability: 'fast'` on the topic: straight to the recipients, stored nowhere,
-            possibly lost. Absent: it may not, and a client refuses such a send at the origin.
+            possibly lost. Absent: it may not, and a client refuses such a send at the origin. A topic that no declaration
+            meets allows it when its id starts with `room.fast.` or `app.fast.`, while `allowImplicitUserTopics` is true,
+            `defaultFanout` is `live-only` and no proxy route meets the message.
       additionalProperties: false
 
     WsTopicPolicyProxyRoute:
@@ -11333,6 +11385,16 @@ components:
                 A JSON value. It and the proof together hold at most 4096 bytes, and all moves of a list together at
                 most 1048576 bytes.
             proof: { $ref: '#/components/schemas/RoomShareProof' }
+            alertSeats:
+              type: array
+              minItems: 1
+              maxItems: 32
+              uniqueItems: true
+              items: { type: integer, minimum: 1, maximum: 32 }
+              description: >-
+                The seats that wait for this move, as the mover's page says; absent means nobody. They are not part of
+                the stored move. A seat the list does not have, or the mover's own, is refused as `alert-seat-invalid`.
+                The server tells a named player who enabled alerts and is away, and sends nothing without a Web Push key.
         - type: object
           additionalProperties: false
           required: [action, listId, expectedNumber, values, pass]
@@ -11414,6 +11476,8 @@ components:
         - result-too-large
         - move-limit
         - list-too-large
+        - alert-seat-invalid
+        - alerts-need-server
         - server-only
         - uneven-deal
         - deal-unavailable
@@ -11421,6 +11485,41 @@ components:
         - pass-closed
         - values-not-held
         - values-held
+
+    RoomTurnAlertChange:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, subscription]
+          description: >-
+            Enabling the same device again only replaces its keys. A device belongs to the player who enabled it last. A
+            push service other than Apple's, Google's or Mozilla's receives 400.
+          properties:
+            action: { type: string, const: enable }
+            subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
+        - type: object
+          additionalProperties: false
+          required: [action, endpoint]
+          properties:
+            action: { type: string, const: disable }
+            endpoint: { type: string, format: uri }
+
+    RoomTurnAlertOutcome:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status: { type: string, enum: [enabled, disabled] }
+        - type: object
+          additionalProperties: false
+          required: [status, code]
+          properties:
+            status: { type: string, const: refused }
+            code:
+              type: string
+              enum: [not-present-player, too-many-devices]
+              description: A player keeps at most eight devices in one room.
 
     RoomDeadline:
       type: object

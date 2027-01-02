@@ -1,0 +1,566 @@
+{
+  "description": "No-browser API-v1 room topic that lets fast messages pass by its name alone (D1522): its id starts with room.fast. and ends with this run's id, so no server configuration can name it. Alice sends a fast message on it and Bob gets it, still marked fast. The same message on a topic with an ordinary name is refused with an unsupported NACK and reaches nobody.",
+  "variables": {
+    "apiPrimary": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "rallarWsBaseUrlPrimary": {
+      "env": "RALLAR_WS_BASE_URL",
+      "default": "ws://127.0.0.1:18080"
+    },
+    "applicationId": "api-v1-black-box-{runId}-fastname",
+    "workspaceId": "fastname-{runId}",
+    "groupId": "fastname-room-{runId}",
+    "topicId": "room.fast.fastname-{runId}",
+    "ordinaryTopicId": "room.fastname-{runId}",
+    "clientPassword": {
+      "env": "RALLAR_BB_FASTNAME_PASSWORD",
+      "default": "api-v1-fastname-password",
+      "secret": true
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    }
+  },
+  "execution": {
+    "correlation": {
+      "injectHeaders": true,
+      "injectPayloads": false
+    }
+  },
+  "connections": {
+    "primary": {
+      "type": "http",
+      "baseUrl": "{apiPrimary}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 15000
+    },
+    "wsAlice": {
+      "type": "ws",
+      "timeoutMs": 20000
+    },
+    "wsBob": {
+      "type": "ws",
+      "timeoutMs": 20000
+    }
+  },
+  "steps": [
+    {
+      "name": "registerAlice",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/fastname-register-alice-{runId}",
+        "body": {
+          "username": "fastname-alice-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "alice client"
+        }
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "name": "loginAlice",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/fastname-login-alice-{runId}",
+        "body": {
+          "username": "fastname-alice-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "aliceClientId": "body.clientId",
+          "aliceSessionId": "body.sessionId",
+          "aliceAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveAliceAuthHeader",
+      "type": "set",
+      "output": "aliceAuthHeader",
+      "secret": true,
+      "redactAs": "aliceAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.aliceAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerBob",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/fastname-register-bob-{runId}",
+        "body": {
+          "username": "fastname-bob-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "bob client"
+        }
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "name": "loginBob",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/fastname-login-bob-{runId}",
+        "body": {
+          "username": "fastname-bob-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "bobClientId": "body.clientId",
+          "bobSessionId": "body.sessionId",
+          "bobAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveBobAuthHeader",
+      "type": "set",
+      "output": "bobAuthHeader",
+      "secret": true,
+      "redactAs": "bobAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.bobAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "createGroup",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/fastname-create-group-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "groupId": "{groupId}",
+          "displayName": "Fast by name {runId}",
+          "kind": "room",
+          "joinMode": "open"
+        }
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "name": "bobJoins",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{bobClientId}/requests/fastname-join-bob-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "connectAlicePresence",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{aliceSessionId}/requests/fastname-presence-alice-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "generationId": "fastname-generation-alice-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "fastname-connection-generation-alice-{runId}",
+          "principalId": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "createAliceWsTicket",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/fastname-ws-ticket-alice-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "outputs": {
+          "aliceWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveAliceWsUrl",
+      "type": "set",
+      "output": "aliceWsUrl",
+      "secret": true,
+      "redactAs": "aliceWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrlPrimary"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.aliceSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.aliceWsTicket"
+            }
+          },
+          "&applicationId={applicationId}&workspaceId={workspaceId}"
+        ]
+      }
+    },
+    {
+      "name": "openAliceSocket",
+      "type": "ws.open",
+      "connection": "wsAlice",
+      "request": {
+        "url": "{aliceWsUrl}",
+        "timeoutMs": 20000
+      }
+    },
+    {
+      "name": "connectBobPresence",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{bobSessionId}/requests/fastname-presence-bob-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "body": {
+          "generationId": "fastname-generation-bob-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "fastname-connection-generation-bob-{runId}",
+          "principalId": "{bobClientId}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "createBobWsTicket",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/fastname-ws-ticket-bob-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "outputs": {
+          "bobWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveBobWsUrl",
+      "type": "set",
+      "output": "bobWsUrl",
+      "secret": true,
+      "redactAs": "bobWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrlPrimary"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.bobSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.bobWsTicket"
+            }
+          },
+          "&applicationId={applicationId}&workspaceId={workspaceId}"
+        ]
+      }
+    },
+    {
+      "name": "openBobSocket",
+      "type": "ws.open",
+      "connection": "wsBob",
+      "request": {
+        "url": "{bobWsUrl}",
+        "timeoutMs": 20000
+      }
+    },
+    {
+      "type": "include",
+      "include": {
+        "path": "fragments/roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{groupId}",
+          "authHeader": "{aliceAuthHeader}",
+          "clientId": "{aliceClientId}",
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}"
+            },
+            {
+              "sessionId": "{bobSessionId}"
+            }
+          ]
+        },
+        "nameSuffix": "ListsBothBeforeTheSends"
+      }
+    },
+    {
+      "name": "aliceSendsFastOnAnOrdinaryName",
+      "type": "ws.send",
+      "connection": "wsAlice",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "fastname-ordinary-item-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "fastname-ordinary-item-trace-{runId}"
+          },
+          "route": {
+            "topicId": "{ordinaryTopicId}",
+            "resourceId": "fastname-ordinary-item-{runId}",
+            "contextId": "{groupId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "room",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            },
+            "exceptPeerIds": [
+              "{aliceSessionId}"
+            ]
+          },
+          "delivery": {
+            "reliability": "fast",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "game.jump.v1",
+            "contentType": "application/json",
+            "resource": "{\"item\":\"ordinary-item\",\"runId\":\"{runId}\"}"
+          }
+        },
+        "outputs": {
+          "ordinaryNackResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsAlice",
+        "withinMs": 10000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.nack.v5"
+          }
+        },
+        "consume": true
+      }
+    },
+    {
+      "name": "parseOrdinaryNack",
+      "type": "set",
+      "output": "ordinaryNack",
+      "transform": {
+        "jsonParse": {
+          "path": "outputs.ordinaryNackResource"
+        }
+      }
+    },
+    {
+      "name": "aliceIsToldUnsupported",
+      "type": "assert",
+      "actual": {
+        "msgId": "{ordinaryNack.msgId}",
+        "reason": "{ordinaryNack.reason}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "body": {
+          "msgId": "fastname-ordinary-item-{runId}",
+          "reason": "unsupported"
+        }
+      }
+    },
+    {
+      "name": "aliceSendsFastOnAFastName",
+      "type": "ws.send",
+      "connection": "wsAlice",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "fastname-fast-item-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "fastname-fast-item-trace-{runId}"
+          },
+          "route": {
+            "topicId": "{topicId}",
+            "resourceId": "fastname-fast-item-{runId}",
+            "contextId": "{groupId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "room",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            },
+            "exceptPeerIds": [
+              "{aliceSessionId}"
+            ]
+          },
+          "delivery": {
+            "reliability": "fast",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "game.jump.v1",
+            "contentType": "application/json",
+            "resource": "{\"item\":\"fast-item\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "bobReceivesTheFastItem",
+      "type": "ws.wait",
+      "connection": "wsBob",
+      "expect": {
+        "connection": "wsBob",
+        "withinMs": 10000,
+        "message": {
+          "id": {
+            "msgId": "fastname-fast-item-{runId}"
+          },
+          "route": {
+            "topicId": "{topicId}"
+          },
+          "delivery": {
+            "reliability": "fast"
+          }
+        }
+      }
+    },
+    {
+      "name": "bobNeverReceivesTheOrdinaryItem",
+      "type": "ws.wait",
+      "connection": "wsBob",
+      "expect": {
+        "connection": "wsBob",
+        "withinMs": 100,
+        "absent": {
+          "id": {
+            "msgId": "fastname-ordinary-item-{runId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "closeAliceSocket",
+      "type": "ws.close",
+      "connection": "wsAlice",
+      "request": {
+        "code": 1000,
+        "reason": "fast by name recipe done"
+      }
+    },
+    {
+      "name": "closeBobSocket",
+      "type": "ws.close",
+      "connection": "wsBob",
+      "request": {
+        "code": 1000,
+        "reason": "fast by name recipe done"
+      }
+    }
+  ]
+}

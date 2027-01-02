@@ -1,6 +1,5 @@
 import type { WireBudgetOutcome, WireBudgetRunVerdict, WireBudgetVerdict } from './compute-wire-budget-verdict.ts';
 import type { WireBudgetRunFigures } from './wire-budget-reading.ts';
-import type { WireBudget } from './wire-budgets.ts';
 
 const HEADINGS: Readonly<Record<WireBudgetOutcome, string>> = {
     within: 'within',
@@ -22,8 +21,7 @@ export function toWireBudgetReport(verdicts: readonly WireBudgetVerdict[]): stri
 export function toWireBudgetAnnotations(verdicts: readonly WireBudgetVerdict[]): readonly string[] {
     return verdicts.map(({ budget, outcome, runs }) => {
         const { wire, plain } = budget.maximumBytes;
-        const toBytes = (wireBytes: string, plainBytes: string) =>
-            plain === undefined ? wireBytes : `${wireBytes} (${plainBytes} before compression)`;
+        const toBytes = (wireBytes: string, plainBytes: string) => `${wireBytes} (${plainBytes} before compression)`;
         const byRun = runs.map((run) =>
             run.outcome === 'not-measured'
                 ? 'not measured'
@@ -39,35 +37,33 @@ export function toWireBudgetAnnotations(verdicts: readonly WireBudgetVerdict[]):
 
 function toVerdictLines({ budget, outcome, runs }: WireBudgetVerdict): readonly string[] {
     const { wire, plain } = budget.maximumBytes;
-    const limits = `${wire} B on the wire${plain === undefined ? '' : ` and ${plain} B before compression`}`;
     return [
         `## ${HEADINGS[outcome]}: ${budget.subject}`,
         '',
-        `At most ${limits} for each in every run (${budget.ruling}).`,
+        `At most ${wire} B on the wire and ${plain} B before compression for each in every run (${budget.ruling}).`,
         '',
-        ...runs.map((run) => toRunLine(budget, run)),
+        ...runs.map(toRunLine),
         ''
     ];
 }
 
-function toRunLine(budget: WireBudget, { run, outcome, refusal, figures }: WireBudgetRunVerdict): string {
+function toRunLine({ run, outcome, refusal, figures }: WireBudgetRunVerdict): string {
     const parts = [
         HEADINGS[outcome],
         ...(refusal === undefined ? [] : [refusal]),
-        ...(figures === undefined ? [] : toFigureParts(budget, figures))
+        ...(figures === undefined ? [] : toFigureParts(figures))
     ];
     return `- Run ${run}: ${parts.join('; ')}.`;
 }
 
-function toFigureParts({ maximumBytes }: WireBudget, figures: WireBudgetRunFigures): readonly string[] {
-    const formatPlainBytes = maximumBytes.plain === undefined ? formatBytes : formatLimitedBytes;
+function toFigureParts(figures: WireBudgetRunFigures): readonly string[] {
     return [
         `${formatLimitedBytes(figures.wireBytesPerUnit)} on the wire for each`,
         `${figures.unitsPerSecond.toFixed(1)} a second`,
         `${formatBytes(figures.wireBytesPerSecond)} a second in all`,
         `compressed, ${formatBytes(figures.deflatedBytesPerUnit)} for one alone and ` +
         `${formatBytes(figures.otherDeflatedBytesPerSecond)} a second for everything else`,
-        `${formatPlainBytes(figures.plainBytesPerUnit)} for each before compression`,
+        `${formatLimitedBytes(figures.plainBytesPerUnit)} for each before compression`,
         `compression ${figures.compression}`
     ];
 }

@@ -1,18 +1,18 @@
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import {
     previewRoomGuestInvitation,
     TemporaryRoomCreation
 } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
 import { joinGuestLobby, startGuestEvent } from '@shared-web/browser/rooms/events/guest-lobby.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
-import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { requestTable } from '../party/request-table.ts';
 import {
     readGameNightLink,
     type GameNightInvitation
@@ -28,6 +28,7 @@ import {
 import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { forgetRoomVisit, writeRoomVisit } from './game-night-visits.ts';
+import { openLobbyTables } from './lobby/open-lobby-tables.ts';
 import {
     readCreationAttempt,
     type GameNightChoices,
@@ -66,6 +67,7 @@ export type GameNightEntry =
         readonly rotation?: readonly NightGame[];
         readonly game: NightGame;
         readonly event: RallarRoomEvent;
+        readonly connection: GuestLobbyConnection;
         readonly visit: GameNightVisit;
     };
 
@@ -262,15 +264,11 @@ async function recoverLobby({ lobby, invitation, signal, error }: LobbyFailure):
 
 async function joinLobby(visit: GameNightVisit, signal: AbortSignal): Promise<GameNightEntry> {
     const { lobby } = visit;
-    const selection = await requestTable<ApiJsonValue>(
-        '/table-round',
-        { kind: 'lobby', lobbyId: lobby.groupId },
-        signal
-    );
+    const selection = await openLobbyTables(lobby.groupId, signal);
     if (!isApiJsonObject(selection) || !isNightGame(selection.game)) {
         return { kind: 'unavailable', message: 'Game Night is closed or unavailable.' };
     }
-    const event = await startGuestEvent(lobby, signal);
+    const started = await startGuestEvent(lobby, signal);
 
     return {
         kind: 'active',
@@ -279,7 +277,7 @@ async function joinLobby(visit: GameNightVisit, signal: AbortSignal): Promise<Ga
             ? selection.rotation
             : undefined,
         turnSeconds: selection.turnSeconds === turnSeconds ? turnSeconds : undefined,
-        event,
+        ...started,
         visit
     };
 }

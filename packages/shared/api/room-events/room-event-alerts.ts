@@ -53,12 +53,16 @@ export function enableEventAlerts(event: RoomEvent, principalId: string, subscri
     return alerts === event.alerts ? event : { ...event, alerts };
 }
 
+export function hasDeviceCapacity(devices: readonly EventAlertConsent[], { principalId, subscription }: Pick<EventAlertConsent, 'principalId' | 'subscription'>): boolean {
+    return devices.filter(consent => consent.principalId === principalId && consent.subscription.endpoint !== subscription.endpoint).length < 8;
+}
+
 export function addDeviceConsent(devices: readonly EventAlertConsent[], { principalId, subscription, revision }: EventAlertConsent): readonly EventAlertConsent[] {
     const previous = devices.find(consent => consent.subscription.endpoint === subscription.endpoint);
     if (previous?.principalId === principalId && previous.subscription.auth === subscription.auth &&
         previous.subscription.p256dh === subscription.p256dh) return devices;
     const alerts = devices.filter(consent => consent !== previous);
-    if (alerts.filter(consent => consent.principalId === principalId).length >= 8) throw new TypeError('Too many devices for this event.');
+    if (!hasDeviceCapacity(alerts, { principalId, subscription })) throw new TypeError('Too many devices for this event.');
     return [...alerts, { principalId, subscription, revision }];
 }
 

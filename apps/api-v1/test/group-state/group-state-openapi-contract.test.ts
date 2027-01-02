@@ -130,6 +130,13 @@ const GROUP_OPERATION_CONTRACTS: readonly GroupOperationContract[] = [
         responseSchema: { reference: 'RoomMoveListOutcome' }
     },
     {
+        path: `${GROUP_ID_PATH}/move-list/turn-alerts`,
+        method: 'post',
+        requestSchema: 'RoomTurnAlertChange',
+        status: '200',
+        responseSchema: { reference: 'RoomTurnAlertOutcome' }
+    },
+    {
         path: `${GROUP_ID_PATH}/events`,
         method: 'get',
         status: '200',

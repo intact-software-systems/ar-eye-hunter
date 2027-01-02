@@ -1,4 +1,3 @@
-import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
 import {
     decodeRoomMoveListOutcome,
     type RoomMoveListChange
@@ -6,7 +5,6 @@ import {
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import type { RoomSharesRecord } from '@shared/api/room-move-lists/room-shares.ts';
 
-import { availableGuestSnapshot } from '../../http/available-guest-snapshot.ts';
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
 import { RuntimeStateWriteConflictError } from '../../runtime-state/optimistic-runtime-state-write.ts';
@@ -16,31 +14,28 @@ import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-j
 import type { AppInboxMessageContext } from '../app-inbox/app-inbox-contracts.ts';
 import { writeAppOutboxInserts } from '../app-outbox/app-outbox-insert.ts';
 import { validateComputedProjection } from '../computed-data-validation.ts';
-import { isExactlyAdmitted } from '../group-state/mutation/aggregate/group-aggregate-mutation-policy.ts';
 import { writeObservedGroupAuthority } from '../group-state/persistence/aggregate/observed-group-authority.ts';
-import type { GroupStateAuthoritativeSnapshot } from '../group-state/persistence/group-state-persistence-contracts.ts';
-import type { GroupStateRepository } from '../group-state/persistence/group-state-repository.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { encodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import { computeRoomMoveListMutation, type RoomMoveListMutation } from './compute-room-move-list-mutation.ts';
+import type { LiveRoomRow } from './read-live-room-rows.ts';
+import { readRoomPresence, type RoomPresenceGroups, type RoomPresenceRead } from './read-room-presence.ts';
 import {
     decodeRoomMoveListCommand,
     toAdmittedRoomMoveListCommand,
     type RoomMoveListCommand
 } from './room-move-list-command.ts';
 import type { RoomMoveListRepository } from './room-move-list-repository.ts';
+import type { RoomTurnAlertRepository } from './turn-alerts/room-turn-alert-repository.ts';
+import type { StoredRoomTurnAlerts } from './turn-alerts/room-turn-alert-storage.ts';
 
 export namespace RoomMoveListService {
     export interface Dependencies {
         readonly appInbox: RallarServerAppInbox;
-        readonly groups: Pick<
-            GroupStateRepository,
-            | 'isTemporaryGroupAvailable'
-            | 'listPresenceAdmissions'
-            | 'listPresenceSessionEntries'
-            | 'readSnapshotWithAuthorityGuard'
-        >;
+        readonly groups: RoomPresenceGroups;
         readonly moveLists: RoomMoveListRepository;
+        /** Null when the server has no Web Push key: an append then alerts nobody. */
+        readonly turnAlerts: Pick<RoomTurnAlertRepository, 'readPlayers'> | null;
         readonly nowEpochMs: () => number;
         /** From 0 up to but not including 1. Nobody may be able to foresee it, because it shuffles what a deal hides. */
         readonly random: () => number;
@@ -56,16 +51,14 @@ export interface RoomMoveListRead {
     readonly command: RoomMoveListCommand;
     readonly traceId: string;
     readonly nowEpochMs: number;
-    /** Null when the room is gone or has ended. */
-    readonly room: {
-        readonly group: GroupStateAuthoritativeSnapshot;
-        readonly session: RuntimeStateEntryValue<GroupPresenceSession> | null;
-    } | null;
+    readonly room: RoomPresenceRead | null;
     readonly list: RuntimeStateEntryValue<RoomMoveListRecord> | null;
     /** The shares of the deal that a pass or a proof names. */
     readonly shares: RuntimeStateEntryValue<RoomSharesRecord> | null;
+    /** The consents of the seats that this move alerts. */
+    readonly alertConsents: readonly StoredRoomTurnAlerts[];
     /** The moves and shares of the list that this command would replace. */
-    readonly replacedRows: readonly RoomMoveListRepository.ReplacedRow[];
+    readonly replacedRows: readonly LiveRoomRow[];
 }
 
 /** The room's shared move list and its players' result. The service orders, bounds and stores; it judges no move. */
@@ -118,9 +111,9 @@ export class RoomMoveListService {
     }
 
     private async read(command: RoomMoveListCommand, traceId: string): Promise<RoomMoveListRead> {
-        const { moveLists, nowEpochMs } = this.dependencies;
+        const { groups, moveLists, nowEpochMs } = this.dependencies;
         const { roomRef, change } = command;
-        const room = await this.readRoom(roomRef, command.sessionId);
+        const room = await readRoomPresence(groups, roomRef, nowEpochMs());
         const deal = resolveNamedDeal(change);
         const { list, shares } = deal === null
             ? { list: await moveLists.findList(roomRef), shares: null }
@@ -133,33 +126,23 @@ export class RoomMoveListService {
             room,
             list,
             shares,
+            alertConsents: list === null ? [] : await this.readAlertConsents(command, list.value),
             replacedRows: replaces ? await moveLists.readReplacedRows(roomRef) : []
         };
     }
 
-    /** Presence comes from the session rows: the room's presence summary follows them only after a while. */
-    private async readRoom(roomRef: GroupRef, sessionId: string): Promise<RoomMoveListRead['room']> {
-        const { groups, nowEpochMs } = this.dependencies;
-        const group = await groups.readSnapshotWithAuthorityGuard(roomRef);
-        const snapshot = await availableGuestSnapshot(
-            group?.snapshot,
-            nowEpochMs(),
-            (candidate, now) => groups.isTemporaryGroupAvailable(candidate, now)
-        );
-        if (!group || !snapshot) {
-            return null;
+    private async readAlertConsents(
+        { roomRef, change }: RoomMoveListCommand,
+        list: RoomMoveListRecord
+    ): Promise<readonly StoredRoomTurnAlerts[]> {
+        const { turnAlerts } = this.dependencies;
+        if (turnAlerts === null || change.action !== 'append' || change.alertSeats === undefined) {
+            return [];
         }
-        const [stored, admissions] = await Promise.all([
-            groups.listPresenceSessionEntries(roomRef),
-            groups.listPresenceAdmissions(roomRef)
-        ]);
-        const sessions = stored.filter(({ value }) =>
-            isExactlyAdmitted(admissions.find((admission) => admission.principalId === value.principalId), value)
-        );
-        return {
-            group: { ...group, snapshot: { ...snapshot, activeSessions: sessions.map(({ value }) => value) } },
-            session: sessions.find(({ value }) => value.sessionId === sessionId) ?? null
-        };
+        const alertSeats = change.alertSeats;
+        const players = list.seats.filter(({ seat }) => alertSeats.includes(seat));
+        const stored = await turnAlerts.readPlayers(roomRef, players.map(({ principalId }) => principalId));
+        return stored.map(({ value }) => value);
     }
 }
 

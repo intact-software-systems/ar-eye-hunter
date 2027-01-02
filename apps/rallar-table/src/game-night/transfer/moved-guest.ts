@@ -1,8 +1,8 @@
+import { isAccessEnded } from '@shared-web/browser/api/read-api-view.ts';
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { accessEnded } from '../game-night-failure.ts';
 import { forgetRoomVisit } from '../game-night-visits.ts';
 
 export const movedMessage = 'Your place moved to another device.';
@@ -16,7 +16,7 @@ export async function movedGuest(lobby: GroupRef, signal: AbortSignal) {
         }
     }
     catch (error) {
-        if (!accessEnded(toError(error))) {
+        if (!isAccessEnded(toError(error))) {
             throw error;
         }
     }

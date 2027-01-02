@@ -480,6 +480,26 @@ describe('a fast message at the router', () => {
         expectNothingStored(process);
     });
 
+    it('goes out on a topic named for it, and is refused while a proxy rule meets it or once a declaration decides', async () => {
+        const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
+        const receiver = await process.connect('one');
+        const named = (name: string) => createFastMessage(name, { topicId: 'room.fast.jump' });
+        const [first, second] = [named('by name'), named('without a proxy rule')];
+        const hand = async (message: ALMessage) => (await process.hand(message)).left?.code;
+
+        const byName = await hand(first);
+        const removeProxy = process.router.proxy({ from: { topicId: 'room.fast.jump' } });
+        const besideProxy = await hand(named('beside a proxy rule'));
+        removeProxy();
+        const withoutProxy = await hand(second);
+        process.router.defineTopic({ topicId: 'room.fast.jump', participation: 'members', scope: 'room' });
+        const declared = await hand(named('declared'));
+
+        expect([byName, besideProxy, withoutProxy, declared]).toEqual([undefined, 'unsupported', undefined, 'unsupported']);
+        expect(receiver.sent).toEqual(textsOf([first, second]));
+        expectNothingStored(process);
+    });
+
     it('is handed to the server\'s own listeners after its recipients, and waits for none of them', async () => {
         const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
         const receiver = await process.connect('one');

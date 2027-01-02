@@ -84,14 +84,17 @@ export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, Rt
      * A token that joins a held key asserts it again: the page may still read `active` an election the server dropped
      * with a revoked grant, and a grant given back resumes delivery only once the session subscribes again.
      */
-    public hold(hold: BrowserTopicSubscriptions.Hold): RallarTopicSubscription {
+    public hold(hold: BrowserTopicSubscriptions.Hold, onEnded: () => void): RallarTopicSubscription {
         const key = toHeldTopicKey(hold.roomRef, hold.topicId);
         const joined = this.#held.get(key);
         const held = joined ?? this.#startHolding(key, hold);
         if (joined !== undefined) {
             this.#queueAssert(joined);
         }
-        const token = new BrowserTopicSubscriptionToken((released) => this.#release(held, released));
+        const token = new BrowserTopicSubscriptionToken({
+            release: (released) => this.#release(held, released),
+            onEnded
+        });
         held.tokens.add(token);
         token.settle(held.status);
         return token;

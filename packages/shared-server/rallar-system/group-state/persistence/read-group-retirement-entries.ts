@@ -5,8 +5,9 @@ import {
 } from '../schedule/group-session-intent-storage.ts';
 import { groupStateScopeStorageKey } from './aggregate/group-aggregate-storage-keys.ts';
 
+import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
-import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
+import { decodeJsonWireValue, type JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import {
     canonicalStoredRoomMove,
     canonicalStoredRoomMoveList,
@@ -15,6 +16,10 @@ import {
     ROOM_MOVES_NAMESPACE,
     ROOM_SHARES_NAMESPACE
 } from '../../room-move-lists/room-move-list-storage.ts';
+import {
+    canonicalStoredRoomTurnAlerts,
+    ROOM_TURN_ALERTS_NAMESPACE
+} from '../../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import {
     RTC_TOPOLOGY_ACCEPTED_SNAPSHOTS_NAMESPACE,
     RTC_TOPOLOGY_SNAPSHOTS_NAMESPACE
@@ -64,6 +69,27 @@ export interface GroupRetirementEntry {
     readonly entry: RuntimeStateEntry;
 }
 
+/** Throws when the stored row is not one of the room. */
+type RetirementRowCheck = (stored: RuntimeStateEntryValue<JsonWireValue>, ref: GroupRef) => void;
+
+const RETIREMENT_ROW_CHECKS = new Map<string, RetirementRowCheck>([
+    [MEMBERS_NAMESPACE, canonicalStoredMember],
+    [PRESENCE_ADMISSIONS_NAMESPACE, canonicalStoredAdmission],
+    [SESSIONS_NAMESPACE, canonicalStoredSession],
+    [PRESENCE_SUMMARIES_NAMESPACE, canonicalStoredSummary],
+    [PUBLICATION_GRANTS_NAMESPACE, canonicalStoredPublicationGrant],
+    [GROUP_SESSION_INTENTS_NAMESPACE, canonicalStoredGroupSessionIntent],
+    [GROUP_SESSION_RESERVATIONS_NAMESPACE, canonicalStoredGroupSessionReservations],
+    [GROUP_CHECKPOINTS_NAMESPACE, canonicalStoredGroupCheckpoint],
+    [ROOM_MOVE_LISTS_NAMESPACE, canonicalStoredRoomMoveList],
+    [ROOM_MOVES_NAMESPACE, canonicalStoredRoomMove],
+    [ROOM_SHARES_NAMESPACE, canonicalStoredRoomShares],
+    [ROOM_TURN_ALERTS_NAMESPACE, canonicalStoredRoomTurnAlerts],
+    [SUBSCRIPTIONS_NAMESPACE, canonicalStoredTopicSubscription],
+    [GROUP_LIFECYCLE_POLICIES_NAMESPACE, validateLifecyclePolicy],
+    [GROUP_CONNECT_TRIGGER_LATCHES_NAMESPACE, validateConnectTriggerLatch]
+]);
+
 /** Raw rows include physically expired children: retirement removes every owned row, not just live projections. */
 export async function readGroupRetirementEntries(
     repository: RuntimeStateRepositoryLike,
@@ -86,7 +112,8 @@ export async function readGroupRetirementEntries(
             SUBSCRIPTIONS_NAMESPACE,
             GROUP_CONNECT_TRIGGER_LATCHES_NAMESPACE,
             ROOM_MOVES_NAMESPACE,
-            ROOM_SHARES_NAMESPACE
+            ROOM_SHARES_NAMESPACE,
+            ROOM_TURN_ALERTS_NAMESPACE
         ].map((namespace) => ({
             selectorId: namespace,
             kind: 'prefix' as const,
@@ -122,56 +149,11 @@ export async function readGroupRetirementEntries(
 
 function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, ref: GroupRef): void {
     try {
-        const stored = { entry, value: decodeJsonWireValue(JSON.parse(entry.value), 'Retirement child') };
-        switch (namespace) {
-            case MEMBERS_NAMESPACE:
-                canonicalStoredMember(stored, ref);
-                return;
-            case PRESENCE_ADMISSIONS_NAMESPACE:
-                canonicalStoredAdmission(stored, ref);
-                return;
-            case SESSIONS_NAMESPACE:
-                canonicalStoredSession(stored, ref);
-                return;
-            case PRESENCE_SUMMARIES_NAMESPACE:
-                canonicalStoredSummary(stored, ref);
-                return;
-            case PUBLICATION_GRANTS_NAMESPACE:
-                canonicalStoredPublicationGrant(stored, ref);
-                return;
-            case GROUP_SESSION_INTENTS_NAMESPACE:
-                canonicalStoredGroupSessionIntent(stored, ref);
-                return;
-            case GROUP_SESSION_RESERVATIONS_NAMESPACE:
-                canonicalStoredGroupSessionReservations(stored, ref);
-                return;
-            case GROUP_CHECKPOINTS_NAMESPACE:
-                canonicalStoredGroupCheckpoint(stored, ref);
-                return;
-            case ROOM_MOVE_LISTS_NAMESPACE:
-                canonicalStoredRoomMoveList(stored, ref);
-                return;
-            case ROOM_MOVES_NAMESPACE:
-                canonicalStoredRoomMove(stored, ref);
-                return;
-            case ROOM_SHARES_NAMESPACE:
-                canonicalStoredRoomShares(stored, ref);
-                return;
-            case SUBSCRIPTIONS_NAMESPACE:
-                canonicalStoredTopicSubscription(stored, ref);
-                return;
-            case GROUP_LIFECYCLE_POLICIES_NAMESPACE:
-                if (entry.key !== groupStateGroupStorageKey(ref)) {
-                    throw new TypeError('Lifecycle policy key differs from room');
-                }
-                decodeStoredGroupLifecyclePolicy(stored.value, ref);
-                return;
-            case GROUP_CONNECT_TRIGGER_LATCHES_NAMESPACE:
-                validateConnectTriggerLatch(entry, ref);
-                return;
-            default:
-                throw new TypeError('Unknown room-owned namespace');
+        const validate = RETIREMENT_ROW_CHECKS.get(namespace);
+        if (validate === undefined) {
+            throw new TypeError('Unknown room-owned namespace');
         }
+        validate({ entry, value: decodeJsonWireValue(JSON.parse(entry.value), 'Retirement child') }, ref);
     }
     catch (error) {
         throw new GroupStateRepositoryInvariantCorruptionError(
@@ -181,7 +163,14 @@ function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, re
     }
 }
 
-function validateConnectTriggerLatch(entry: RuntimeStateEntry, ref: GroupRef): void {
+function validateLifecyclePolicy({ entry, value }: RuntimeStateEntryValue<JsonWireValue>, ref: GroupRef): void {
+    if (entry.key !== groupStateGroupStorageKey(ref)) {
+        throw new TypeError('Lifecycle policy key differs from room');
+    }
+    decodeStoredGroupLifecyclePolicy(value, ref);
+}
+
+function validateConnectTriggerLatch({ entry }: RuntimeStateEntryValue<JsonWireValue>, ref: GroupRef): void {
     const prefix = `${groupStateGroupStorageKey(ref)}:epoch=`;
     if (!entry.key.startsWith(prefix)) {
         throw new TypeError('Latch key differs from room');
