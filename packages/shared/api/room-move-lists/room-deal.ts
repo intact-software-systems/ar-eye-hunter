@@ -60,10 +60,11 @@ export function decodeRoomPass(value: unknown): RoomPass {
     return { deal: pass.deal };
 }
 
-/** What one move says of its seat's share and what it takes from the pile, which both belong to one deal. */
+/** What a move says of its seat's share and what it takes from the pile, which both belong to one deal. */
 export function decodeRoomProofAndTake(
-    { proof, take }: { readonly proof?: unknown; readonly take?: unknown; }
+    value: unknown
 ): { readonly proof?: RoomShareProof; readonly take?: RoomTake; } {
+    const { proof, take } = requireRecord(value, 'Room move');
     const facts = {
         ...(proof === undefined ? {} : { proof: decodeRoomShareProof(proof) }),
         ...(take === undefined ? {} : { take: decodeRoomTake(take) })

@@ -168,7 +168,7 @@ function decodeRoomMoveShareFacts(value: unknown): Pick<RoomMoveList.Move, 'deal
     return {
         ...(dealt === undefined ? {} : { dealt: decodeRoomDeal(dealt) }),
         ...(passed === undefined ? {} : { passed: decodeRoomPass(passed) }),
-        ...decodeRoomProofAndTake({ proof, take })
+        ...decodeRoomProofAndTake(value)
     };
 }
 
