@@ -1007,6 +1007,16 @@ Asked by the coordinating session on 2027-01-01. **Written and committed before 
 - **T is not quite the T judged before.** That one held this branch's rule of one path (D1370), which `main` does not have.
 - If a corrected M2 comes before its first counted run, it takes M2's place. If it comes later, it gets a part of its own.
 
+**The code of the counted runs, set on 2027-01-02 before the first of them:**
+
+- **X is #1626 as frozen, 4e5b622a8,** merged into that `main`. Its tests and those of its neighbours pass after the merge, 10,218.
+- **M2+ takes M2's place,** as the rule above says. It is `main` with the four patches `o`, `step`, `m2` and `path-rule` of `claude/alm-resend-wait-trial` at c780d22d8, and the settings that trial gives it with a server: 0.5 s at least, 8 s at most, its end after 8 s. "M2" below means M2+. The step, which holds a first copy that finds no way, changes nothing here by that trial's reading, since the server takes such a copy.
+- **M2+ holds an earlier form of O than #1612.** 37 tests of `main` fail on it, as the patch is product alone. With #1612's tests in their place all pass but six files, which name parts that only #1612 has.
+- **Product sources by hash,** the first 12 places over `packages/shared`, `shared-web`, `shared-server`, `shared-graph` and the API: T bc84582ddd91, O 8951ca9f6df0, M2+ 9c905fe52182, X 8b2fbcb30860.
+- **How late the pages were** was asked for by X's session, as a page that stands still moves X's end. On this bench they are not late: time there is simulated, and a slow machine makes a run longer and no page later. In Chromium the replay tells it.
+- **None of the rounds is among those that X was tuned on.** That session named them.
+- **Wrong `acknowledged` is told for each way and cell.**
+
 **Runs.** 200 bytes, 90 s of sending and 32 s after it, a mean stay of 10 minutes, the whole room about one message a second unless said. All ways on the same rounds, which none of them has run before:
 
 | Cell | Network     | Pages | Who sends             | Rounds                               |
