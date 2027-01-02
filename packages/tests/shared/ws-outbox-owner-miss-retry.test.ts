@@ -41,6 +41,7 @@ import {
     JsonWebSocketServer
 } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from './al-contracts/wire-form/decode-sent-al-message.ts';
 import { drainEngine } from './alm/outbound-runtime-test-fixture.ts';
 import { attachTestWebSocket } from './websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from './websocket/test-web-socket.ts';
@@ -603,7 +604,7 @@ function createSocket(): WsOutboxTestSocket {
 }
 
 function expectNativeUnicast(socket: WsOutboxTestSocket, msgId: string, resourceId = 'reply-1'): void {
-    expect(socket.connections.get('writer-session')?.sent.map((text) => JSON.parse(text))).toEqual([
+    expect(socket.connections.get('writer-session')?.sent.map((text) => decodeSentALMessage(text))).toEqual([
         expect.objectContaining({
             id: expect.objectContaining({ v: 4, msgId, senderId: 'server-worker', traceId: 'trace-ws-outbox-owner-miss-retry' }),
             route: { topicId: 'app.crdt', resourceId, contextId: 'rallar-server' },

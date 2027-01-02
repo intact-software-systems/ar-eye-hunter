@@ -4,8 +4,8 @@ import { publicDescription } from '../../public-description.ts';
 import { CardFace } from '../card-controls.tsx';
 import { toCardName, type Card } from '../card-deck.ts';
 import { seats } from '../card-seats.ts';
-import type { HeartsTable } from './hearts-hand.ts';
 import { computePlayError, type Play } from './hearts-rules.ts';
+import type { HeartsTable } from './hearts-table.ts';
 
 export function Rules() {
     return (

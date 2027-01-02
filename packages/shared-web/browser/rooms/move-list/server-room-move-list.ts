@@ -2,13 +2,14 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
 
 import type { SubscribeViewRecovery } from '../../api/subscribe-view-recovery.ts';
 import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
 import { captureRoomSession } from '../room-session-fence.ts';
-import { changeRoomMoveList, readRoomMoveListPage } from './room-move-list-http-api.ts';
+import { changeRoomMoveList, readOwnRoomShare, readRoomMoveListPage } from './room-move-list-http-api.ts';
 import type { RoomMoveListPlace } from './room-move-list-place.ts';
-import { watchRoomMoveList } from './watch-room-move-list.ts';
+import { watchRoomMoveList, type RoomMoveListAnswer } from './watch-room-move-list.ts';
 
 export namespace ServerRoomMoveList {
     export interface Browser extends SubscribeViewRecovery.RoomBrowser {
@@ -20,6 +21,7 @@ export namespace ServerRoomMoveList {
 export class ServerRoomMoveList implements RoomMoveListPlace {
     private readonly browser: ServerRoomMoveList.Browser;
     private readonly room: GroupRef;
+    private readonly answerListeners = new Set<(answer: RoomMoveListAnswer) => void>();
 
     constructor(browser: ServerRoomMoveList.Browser, room: GroupRef) {
         this.browser = browser;
@@ -36,6 +38,7 @@ export class ServerRoomMoveList implements RoomMoveListPlace {
             signal
         });
         fence.assertCurrent();
+        this.answerListeners.forEach((listener) => listener({ change, outcome }));
         return outcome;
     }
 
@@ -46,8 +49,24 @@ export class ServerRoomMoveList implements RoomMoveListPlace {
         return page;
     }
 
+    async readShare(deal: number, signal: AbortSignal | undefined): Promise<RoomShare> {
+        const fence = captureRoomSession(() => this.requireSession(), signal);
+        const share = await readOwnRoomShare({ room: this.room, deal, session: fence.session, signal });
+        fence.assertCurrent();
+        return share;
+    }
+
     watch(listener: (update: RoomMoveListPlace.Update) => void, signal: AbortSignal | undefined): () => void {
-        return watchRoomMoveList({ browser: this.browser, room: this.room, listener, signal });
+        return watchRoomMoveList({
+            browser: this.browser,
+            room: this.room,
+            listener,
+            signal,
+            onAnswer: (answerListener) => {
+                this.answerListeners.add(answerListener);
+                return () => this.answerListeners.delete(answerListener);
+            }
+        });
     }
 
     /** The server runs the list, so no browser has it to give. */

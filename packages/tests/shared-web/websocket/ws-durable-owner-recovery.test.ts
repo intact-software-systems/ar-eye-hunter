@@ -16,7 +16,6 @@ import {
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { clearSession, writeSession } from '@shared/api/auth.ts';
 import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
@@ -41,6 +40,7 @@ import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 import { openRecoveryOwner } from './ws-recovery-owner-fixture.ts';
 
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
@@ -115,8 +115,8 @@ it('a fresh WS owner recovers the same pending IndexedDB original with a fresh f
     await fresh.drain();
     await fresh.drain();
     expect(old.native.sent).toEqual([]);
-    expect(fresh.native.sent.map((frame) => decodePersistedALMessage(frame).id.msgId)).toEqual([original.id.msgId]);
-    expect(fresh.native.sent.map((frame) => decodePersistedALMessage(frame).id.senderId)).toEqual([sessionId]);
+    expect(fresh.native.sent.map((frame) => decodeSentALMessage(frame).id.msgId)).toEqual([original.id.msgId]);
+    expect(fresh.native.sent.map((frame) => decodeSentALMessage(frame).id.senderId)).toEqual([sessionId]);
 });
 
 it('retains the restored room original until actual scoped presence authorizes its sender', async () => {
@@ -258,7 +258,7 @@ it('retains the restored room original until actual scoped presence authorizes i
     await vi.advanceTimersByTimeAsync(2_000);
     await fresh.drain();
     await fresh.drain();
-    expect(fresh.native.sent.map((frame) => decodePersistedALMessage(frame))).toEqual([
+    expect(fresh.native.sent.map((frame) => decodeSentALMessage(frame))).toEqual([
         expect.objectContaining({
             id: original.id,
             targets: original.targets,
@@ -317,13 +317,13 @@ it('keeps another scoped room and canonical bootstrap/control traffic moving whi
         await owner.service.enqueueOutboxIfAbsent(message);
     }
     await owner.drain();
-    const sentIds = owner.native.sent.map((frame) => decodePersistedALMessage(frame).id.msgId);
+    const sentIds = owner.native.sent.map((frame) => decodeSentALMessage(frame).id.msgId);
     expect(sentIds).not.toContain(held.id.msgId);
     expect(sentIds).toEqual(expect.arrayContaining([ready.id.msgId, signaling.id.msgId, roomControl.id.msgId]));
     setGroupStateSnapshot(createGroupSnapshotFixture({ ...roomA, sessionIds: [sessionId] }));
     await vi.advanceTimersByTimeAsync(2_000);
     await owner.drain();
-    expect(owner.native.sent.map((frame) => decodePersistedALMessage(frame).id.msgId).filter((id) => id === held.id.msgId)).toEqual([held.id.msgId]);
+    expect(owner.native.sent.map((frame) => decodeSentALMessage(frame).id.msgId).filter((id) => id === held.id.msgId)).toEqual([held.id.msgId]);
 });
 
 it('rechecks current room presence and auth after same-document reopen without latching old readiness', async () => {
@@ -383,7 +383,7 @@ it('rechecks current room presence and auth after same-document reopen without l
     writeSession(auth);
     await vi.advanceTimersByTimeAsync(2_000);
     await owner.drain();
-    expect(reopened.sent.map((frame) => decodePersistedALMessage(frame).id.msgId)).toEqual([original.id.msgId]);
+    expect(reopened.sent.map((frame) => decodeSentALMessage(frame).id.msgId)).toEqual([original.id.msgId]);
 });
 
 it.each([
@@ -465,7 +465,7 @@ it('holds a room send after a reconnect until the room shows the new connection'
     });
     await vi.advanceTimersByTimeAsync(2_000);
     await owner.drain();
-    expect(reopened.sent.map((frame) => decodePersistedALMessage(frame).id.msgId)).toEqual([original.id.msgId]);
+    expect(reopened.sent.map((frame) => decodeSentALMessage(frame).id.msgId)).toEqual([original.id.msgId]);
 });
 
 it.each(['expiry', 'cancel', 'dispose'] as const)('never resurrects room work after %s while authority is missing', async (ending) => {
@@ -533,7 +533,7 @@ it('does not invent an unsubmitted refusal after the default callback writes and
     await vi.advanceTimersByTimeAsync(2_000);
     await owner.drain();
     expect(observed).toEqual(['removed', 'second']);
-    expect(owner.native.sent.map((frame) => decodePersistedALMessage(frame).id.msgId)).toEqual([original.id.msgId]);
+    expect(owner.native.sent.map((frame) => decodeSentALMessage(frame).id.msgId)).toEqual([original.id.msgId]);
     expect(owner.settlements.filter((event) => event.kind === 'attempt-settled')).toEqual([
         expect.objectContaining({ outcome: 'sent', submissionAttempted: true, willRetry: false })
     ]);

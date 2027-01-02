@@ -170,7 +170,7 @@ export class RtcEndpointFixture {
 
     connect(remote: RtcEndpointFixture): void {
         const peer = this.peers.get(remote.sessionId)!;
-        vi.spyOn(peer.channel, 'sendJson').mockImplementation((value) => {
+        vi.spyOn(peer.channel, 'sendMessage').mockImplementation((value) => {
             const message = decodePersistedALMessageValue(value);
             this.sent.push(message);
             const delivery = remote.receiveMessage(this.sessionId, message);
@@ -182,7 +182,7 @@ export class RtcEndpointFixture {
     }
 
     async sendAndWaitForDelivery(message: ALMessage): Promise<void> {
-        this.peer.channel.sendJson(message);
+        this.peer.channel.sendMessage(message);
         await Promise.all(this.pendingDeliveries.splice(0));
     }
 

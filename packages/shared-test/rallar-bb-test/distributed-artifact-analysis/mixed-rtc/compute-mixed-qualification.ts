@@ -1,5 +1,7 @@
 import { jsonEquals } from '../../../../shared/repository/state-utils.ts';
 import type { JsonValue } from '../../../json-compare/compare-json-values.ts';
+import type { RoomEntries } from '../room-entries/compute-room-entries.ts';
+import { decodeRoomEntries } from '../room-entries/decode-room-entries.ts';
 
 import { computeFleetIceReport } from './compute-fleet-ice-report.ts';
 import { decodeFleetObservations } from './compute-fleet-replay.ts';
@@ -27,10 +29,12 @@ export interface MixedQualification {
     readonly controller: boolean | undefined;
     readonly runnerCleanup: boolean | undefined;
     readonly delivery: QualifiedDelivery | undefined;
+    /** Absent for 1+1, whose receipt is another one and states none. */
+    readonly roomEntries: RoomEntries | undefined;
     readonly sampled: number;
     readonly measured: number;
     readonly routes: readonly IceRouteSummary[];
-    readonly stopReason: 'controller' | 'cleanup' | 'evidence' | 'delivery' | 'ice' | undefined;
+    readonly stopReason: 'controller' | 'cleanup' | 'evidence' | 'delivery' | 'ice' | 'joins' | undefined;
 }
 
 export function computeMixedQualification(evidence: QualificationEvidence): MixedQualification {
@@ -58,6 +62,7 @@ export function computeMixedQualification(evidence: QualificationEvidence): Mixe
         controller,
         runnerCleanup,
         delivery,
+        roomEntries: decodeRoomEntries(matching?.roomEntries),
         sampled,
         measured,
         routes: ice.routes,
@@ -82,7 +87,20 @@ export function computeMixedQualification(evidence: QualificationEvidence): Mixe
     if (measured !== fleet.total) {
         return { ...summary, stopReason: 'ice' };
     }
-    return { ...summary, stopReason: runner.stage === 'complete' ? undefined : 'evidence' };
+    if (runner.stage !== 'complete') {
+        return { ...summary, stopReason: 'evidence' };
+    }
+    return {
+        ...summary,
+        stopReason: fleet.total === 2 || meetsJoinCriteria(fleet, summary.roomEntries) ? undefined : 'joins'
+    };
+}
+
+/** The Joins row of the pass criteria in `scripts/hosted-rallar/mixed-rtc/README.md`. */
+function meetsJoinCriteria(fleet: MixedFleet, roomEntries: RoomEntries | undefined): boolean {
+    const answered503 = roomEntries?.noted.filter((agent) => agent.answered503 > 0);
+    return roomEntries?.agentsWithJoin === fleet.total && answered503 !== undefined &&
+        answered503.length * 5 <= fleet.total && answered503.every((agent) => agent.answered503 === 1);
 }
 
 function decodeRunnerIce(

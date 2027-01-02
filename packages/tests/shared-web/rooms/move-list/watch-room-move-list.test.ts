@@ -5,6 +5,7 @@ import type { RoomMoveListPlace } from '@shared-web/browser/rooms/move-list/room
 import { ServerRoomMoveList } from '@shared-web/browser/rooms/move-list/server-room-move-list.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
+import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
 import { ViewPushBrowser } from '../../api/view-push-browser.ts';
@@ -68,6 +69,19 @@ afterEach(() => {
 function watch(signal?: AbortSignal): () => void {
     const browser = Object.assign(push, { auth: { onChange: () => () => undefined } });
     return new ServerRoomMoveList(browser, room).watch((update) => updates.push(update), signal);
+}
+
+/** Watches the list and then misses the notice of a change that this page asks for. */
+async function changeUnnoticed(change: RoomMoveListChange, answer: () => RoomMoveListChange.Outcome, signal?: AbortSignal): Promise<() => void> {
+    const moveList = new ServerRoomMoveList(Object.assign(push, { auth: { onChange: () => () => undefined } }), room);
+    const stop = moveList.watch((update) => updates.push(update), signal);
+    await vi.waitFor(() => expect(updates).toHaveLength(1));
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => init?.method === 'POST' ? Response.json(answer()) : stored.fetch(path));
+    vi.useFakeTimers();
+    await moveList.change({ change, requestId: 'move-list-request-0001', signal: undefined });
+    await vi.advanceTimersByTimeAsync(2_000);
+    vi.useRealTimers();
+    return stop;
 }
 
 function notify(groupId = room.groupId): void {
@@ -197,4 +211,146 @@ it('sends no request while nothing happens or another room changes, and stops wi
     await settle();
     expect(stored.reads).toEqual([1]);
     expect(updates).toHaveLength(1);
+});
+
+it('reads the list after an answer that it does not show yet, although no notice came', async () => {
+    const append = { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'list-1' } as const;
+    const stopAppended = await changeUnnoticed(append, () => {
+        stored.append(1);
+        return { status: 'appended', move: stored.moves[0] };
+    });
+    expect(deliveredNumbers()).toEqual([1]);
+    stopAppended();
+
+    updates = [];
+    const stopConflict = await changeUnnoticed({ ...append, expectedNumber: 2 }, () => {
+        stored.append(1);
+        return { status: 'refused', code: 'number-conflict' };
+    });
+    expect(deliveredNumbers()).toEqual([1, 2]);
+    stopConflict();
+
+    updates = [];
+    const stopReported = await changeUnnoticed({ action: 'report', listId: 'list-1', lastNumber: 2, value: 'won' }, () => {
+        stored.result = { status: 'agreed', trust: 'player-agreed', lastNumber: 2, reports: [{ seat: 1, value: 'won' }] };
+        return { status: 'reported', result: stored.result };
+    });
+    expect(updates.at(-1)).toMatchObject({ list: { result: { status: 'agreed' } } });
+    stopReported();
+
+    updates = [];
+    const stopOpened = await changeUnnoticed({ action: 'open', listId: 'list-2', rulesId: 'rules@1' }, () => {
+        stored.replace('list-2');
+        const list = {
+            listId: 'list-2',
+            rulesId: 'rules@1',
+            seats: [{ seat: 1, principalId: 'ada' }],
+            openedAtEpochMs: stored.openedAtEpochMs,
+            lastNumber: 0,
+            result: null
+        };
+        return { status: 'opened', list };
+    });
+    expect(updates.at(-1)).toMatchObject({ list: { listId: 'list-2' }, moves: [] });
+    stopOpened();
+});
+
+it('reads the list after a pass that came too late, because this player’s other page passed', async () => {
+    stored.append(1);
+    const stop = await changeUnnoticed({ action: 'pass', listId: 'list-1', deal: 1, values: ['a'] }, () => {
+        stored.append(1);
+        return { status: 'refused', code: 'pass-closed' };
+    });
+    expect(deliveredNumbers()).toEqual([1, 2]);
+    stop();
+});
+
+it('reads once for a change whose notice comes after its answer', async () => {
+    const stop = await changeUnnoticed({ action: 'append', listId: 'list-1', expectedNumber: 1, value: 'list-1' }, () => {
+        stored.append(1);
+        setTimeout(() => notify(), 200);
+        return { status: 'appended', move: stored.moves[0] };
+    });
+    expect(deliveredNumbers()).toEqual([1]);
+    expect(stored.reads).toEqual([1, 1]);
+    stop();
+});
+
+it('reads nothing for an answer once the watch stopped', async () => {
+    const controller = new AbortController();
+    const stop = await changeUnnoticed({ action: 'append', listId: 'list-1', expectedNumber: 1, value: 'list-1' }, () => {
+        setTimeout(() => controller.abort(), 200);
+        stored.append(1);
+        return { status: 'appended', move: stored.moves[0] };
+    }, controller.signal);
+    expect(stored.reads).toEqual([1]);
+    stop();
+});
+
+it('reads nothing after an answer that the shown list explains', async () => {
+    stored.append(2);
+    const append = { action: 'append', listId: 'list-1', expectedNumber: 2, value: 'list-1' } as const;
+    for (
+        const answer of [
+            { status: 'appended', move: stored.moves[1] },
+            { status: 'refused', code: 'number-conflict' },
+            { status: 'refused', code: 'move-too-large' }
+        ] as const
+    ) {
+        updates = [];
+        stored.reads.length = 0;
+        (await changeUnnoticed(append, () => answer))();
+        expect(stored.reads).toEqual([1]);
+    }
+});
+
+it('reads nothing more after its report when the opponent reports within the same second', async () => {
+    const own = { seat: 1, value: 'won' };
+    stored.append(1);
+    const stop = await changeUnnoticed({ action: 'report', listId: 'list-1', lastNumber: 1, value: 'won' }, () => {
+        stored.result = { status: 'unconfirmed', trust: 'player-reported', lastNumber: 1, reports: [own] };
+        const outcome = { status: 'reported', result: stored.result } as const;
+        setTimeout(() => {
+            stored.result = { status: 'agreed', trust: 'player-agreed', lastNumber: 1, reports: [own, { seat: 2, value: 'won' }] };
+            notify();
+        }, 200);
+        return outcome;
+    });
+    expect(updates.at(-1)).toMatchObject({ list: { result: { status: 'agreed' } } });
+    expect(stored.reads).toEqual([1, 2]);
+    stop();
+});
+
+it.each<readonly [string, RoomMoveListChange, RoomMoveListChange.Refusal, () => void]>([
+    ['another version of the game opened the list', { action: 'open', listId: 'list-2', rulesId: 'rules@2' }, 'rules-differ', () => stored.replace('list-2')],
+    ['another page of the player reported', { action: 'report', listId: 'list-1', lastNumber: 0, value: 'lost' }, 'already-reported', () => {
+        stored.result = { status: 'unconfirmed', trust: 'player-reported', lastNumber: 0, reports: [{ seat: 1, value: 'won' }] };
+    }],
+    ['the result is final', { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'list-1' }, 'result-final', () => {
+        stored.result = { status: 'agreed', trust: 'player-agreed', lastNumber: 0, reports: [{ seat: 1, value: 'won' }] };
+    }],
+    [
+        'another list replaced it',
+        { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'list-1' },
+        'list-unavailable',
+        () => stored.replace('list-2')
+    ],
+    ['another list is in use', { action: 'open', listId: 'list-3', rulesId: 'rules@1' }, 'list-in-use', () => {
+        stored.exists = true;
+    }]
+])('reads the list once after a refusal that tells that %s, although no notice came', async (_name, change, code, happen) => {
+    // Another list is no news to a page that knows one.
+    stored.exists = code !== 'list-in-use';
+    const stop = await changeUnnoticed(change, () => {
+        happen();
+        return { status: 'refused', code };
+    });
+    const { listId, result } = stored;
+    expect(updates.at(-1)).toMatchObject({ list: { listId, result } });
+    stop();
+
+    stored.reads.length = 0;
+    updates = [];
+    (await changeUnnoticed(change, () => ({ status: 'refused', code })))();
+    expect(stored.reads).toEqual([1]);
 });

@@ -196,8 +196,10 @@ test('six players finish five timed questions, recover a host interruption and c
 
 async function inspectViews(players: readonly Page[], tv: Page, revealed: boolean) {
     await Promise.all([...players, tv].map(async (page, index) => {
+        // The host's page also reads its publication settings below the same path.
         const response = await page.waitForResponse((r) =>
-            r.ok() && r.request().method() === 'GET' && r.url().includes('/api/games/')
+            r.ok() && r.request().method() === 'GET' && r.url().includes('/api/games/') &&
+            !r.url().endsWith('/publication')
         );
         const { view } = await response.json();
         const round = page === tv ? view.screen : view.round;

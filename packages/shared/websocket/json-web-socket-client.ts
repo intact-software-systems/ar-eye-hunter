@@ -1,5 +1,6 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { parseALWireText } from '../al-contracts/wire-form/parse-al-wire-text.ts';
+import { toALWireText } from '../al-contracts/wire-form/to-al-wire-text.ts';
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
 import { toError } from '../resilience/to-error.ts';
 import type {
@@ -272,10 +273,6 @@ export class JsonWebSocketClient {
         }
     }
 
-    send(data: unknown): void {
-        this.requireOpenSocket().send(JSON.stringify(data));
-    }
-
     decideSubmissionReadiness(data: string, readinessFaultPort: WebSocketSubmissionReadinessFaultPort): boolean {
         return this.ws?.readyState === 1 && readinessFaultPort.decideSubmissionReadiness(data) === 'ready';
     }
@@ -285,17 +282,21 @@ export class JsonWebSocketClient {
         return this.faultPort.decideBackpressure('ws', message);
     }
 
-    sendAsJsonString(data: string): void {
-        const decision = this.faultPort.decideSend('ws', data);
+    /**
+     * Sends the value that a JSON text holds: a message in the slim form, which every server reads, and any other value
+     * as JSON. A scripted fault reads the given text.
+     */
+    send(jsonText: string): void {
+        const decision = this.faultPort.decideSend('ws', jsonText);
         if (decision.kind === 'drop') {
             return;
         }
         if (decision.kind === 'delay') {
-            setTimeout(() => this.writeToSocketIfOpen(data), decision.delayMs);
+            setTimeout(() => this.writeIfOpen(jsonText), decision.delayMs);
             return;
         }
 
-        this.requireOpenSocket().send(data);
+        this.writeWireText(this.requireOpenSocket(), jsonText);
     }
 
     private requireOpenSocket(): WebSocket {
@@ -306,10 +307,14 @@ export class JsonWebSocketClient {
     }
 
     /** A delayed frame settles quietly if the socket closed while it was waiting. */
-    private writeToSocketIfOpen(data: string): void {
+    private writeIfOpen(jsonText: string): void {
         if (this.ws?.readyState === WebSocket.OPEN) {
-            this.ws.send(data);
+            this.writeWireText(this.ws, jsonText);
         }
+    }
+
+    private writeWireText(socket: WebSocket, jsonText: string): void {
+        socket.send(toALWireText(JSON.parse(jsonText)));
     }
 
     close(code?: number, reason?: string): void {

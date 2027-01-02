@@ -22,7 +22,13 @@ export async function takeSeat(page: Page, activity: string) {
     await expect(page.getByRole('button', { name: 'Open ' + activity })).toBeEnabled();
 }
 
-export async function playCheckers(page: Page, guest: Page) {
+export interface CheckersPlayers {
+    readonly red: Page;
+    readonly ivory: Page;
+}
+
+/** Opens the court on both pages; the first player on it plays Red and begins. */
+export async function openCheckers(page: Page, guest: Page): Promise<CheckersPlayers> {
     for (const player of [page, guest]) {
         await player.getByRole('button', { name: 'Open Checkers' }).click();
         await expect(player.getByRole('link', { name: 'Return to Game Night' })).toBeVisible();
@@ -31,20 +37,42 @@ export async function playCheckers(page: Page, guest: Page) {
         expect(new URL(player.url()).pathname).toBe('/checkers-court');
     }
     await Promise.race([page, guest].map((player) => player.getByText('Your turn', { exact: true }).waitFor()));
-    const [winner, loser] = await page.getByText('Your turn', { exact: true }).isVisible()
-        ? [page, guest]
-        : [guest, page];
-    await winner.getByRole('button', { name: /^c3 / }).click();
-    await winner.getByRole('button', { name: /^d4 / }).click();
-    await expect(loser.getByText('Your turn', { exact: true })).toBeVisible();
+    return await page.getByText('Your turn', { exact: true }).isVisible()
+        ? { red: page, ivory: guest }
+        : { red: guest, ivory: page };
+}
+
+export async function moveChecker(player: Page, from: string, to: string) {
+    for (const square of [from, to]) {
+        await player.getByRole('button', { name: new RegExp('^' + square + ' ') }).click();
+    }
+}
+
+/** The loser resigns, and both pages confirm the result by themselves. */
+export async function resignCheckers(winner: Page, loser: Page) {
     await loser.getByRole('button', { name: 'Resign', exact: true }).click();
     await loser.getByRole('button', { name: 'Confirm resignation' }).click();
     await expect(winner.getByText('You won')).toBeVisible();
+    await expect(loser.getByText('You lost')).toBeVisible();
     for (const player of [winner, loser]) {
+        await expect(player.getByText('Both players confirmed the result.')).toBeVisible();
+    }
+}
+
+export async function returnToNight(players: readonly Page[]) {
+    for (const player of players) {
         await player.getByRole('link', { name: 'Return to Game Night' }).click();
         await expect(player.getByText('2 of 2 seats taken')).toBeVisible();
         expect(new URL(player.url()).origin).toBe('http://127.0.0.1:5481');
     }
+}
+
+export async function playCheckers(page: Page, guest: Page) {
+    const { red: winner, ivory: loser } = await openCheckers(page, guest);
+    await moveChecker(winner, 'c3', 'd4');
+    await expect(loser.getByText('Your turn', { exact: true })).toBeVisible();
+    await resignCheckers(winner, loser);
+    await returnToNight([winner, loser]);
     return { winner, loser };
 }
 

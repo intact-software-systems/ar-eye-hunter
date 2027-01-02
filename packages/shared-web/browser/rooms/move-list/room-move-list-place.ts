@@ -1,5 +1,6 @@
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
 
 export namespace RoomMoveListPlace {
     /** Who runs the list: Rallar Server, or the browser of the room's appointed director. */
@@ -20,14 +21,6 @@ export namespace RoomMoveListPlace {
             readonly error: string | null;
             /** Until when a host that lost its connection may return; null when no host is awaited. */
             readonly hostReturnsByEpochMs: number | null;
-        }
-        /** The host played and left, so this list takes no more moves. Another list may be opened. */
-        | {
-            readonly status: 'ended';
-            readonly place: 'host';
-            readonly reason: 'host-left';
-            readonly list: RoomMoveList;
-            readonly moves: readonly RoomMoveList.Move[];
         }
         /**
          * The host's list contradicts what this browser saw accepted: `lostMoves` are not in it. This page shows it until
@@ -77,6 +70,8 @@ export namespace RoomMoveListPlace {
 export interface RoomMoveListPlace {
     change(input: RoomMoveListPlace.ChangeInput): Promise<RoomMoveListChange.Outcome | RoomMoveListPlace.Unanswered>;
     read(fromNumber: number, signal: AbortSignal | undefined): Promise<RoomMoveList.Read>;
+    /** Only a list on the server can hide values. */
+    readShare(deal: number, signal: AbortSignal | undefined): Promise<RoomShare>;
     watch(listener: (update: RoomMoveListPlace.Update) => void, signal: AbortSignal | undefined): () => void;
     handOver(input: RoomMoveListPlace.HandOverInput): Promise<RoomMoveListPlace.HandOver>;
     close(): void;

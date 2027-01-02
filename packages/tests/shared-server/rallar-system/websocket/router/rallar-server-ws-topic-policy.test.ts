@@ -5,7 +5,6 @@ import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/w
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { decodeRallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/decode-rallar-server-ws-topic-policy.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
@@ -20,6 +19,7 @@ import {
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 
@@ -391,7 +391,7 @@ async function readIngressNackReason(fixture: PolicyFixture, message: ALMessage)
 }
 
 function readNackReason(socket: TestWebSocket, msgId: string): string | undefined {
-    return socket.sent.map(decodePersistedALMessage).flatMap((sent) => {
+    return socket.sent.map(decodeSentALMessage).flatMap((sent) => {
         const control = parseALControlMessage(sent);
         return control?.type === 'nack' && control.payload.msgId === msgId ? [control.payload.reason] : [];
     })[0];

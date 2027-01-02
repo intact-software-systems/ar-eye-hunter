@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('Matches explains an empty search result and keeps hidden accounts intact', async ({ page }) => {
     await page.goto('/');
-    const username = page.getByRole('region', { name: 'Hearts matches' }).getByLabel('Username');
+    const username = page.getByRole('region', { name: 'Trivia matches' }).getByLabel('Username');
     await username.fill('guest');
     const search = page.getByRole('searchbox', { name: 'Search games' });
     await search.fill('Checkers');
@@ -17,7 +17,7 @@ test('Matches explains an empty search result and keeps hidden accounts intact',
     await expect(page.getByRole('link', { name: 'Back to games' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(search).toBeInViewport();
-    await search.fill('Hearts');
+    await search.fill('Trivia');
     await expect(username).toBeVisible();
     await expect(username).toHaveValue('guest');
     await expect(empty).toHaveCount(0);

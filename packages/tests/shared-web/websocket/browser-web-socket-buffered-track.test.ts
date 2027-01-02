@@ -21,7 +21,6 @@ import { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser
 import { createBrowserWebSocketQueueBox } from '@shared-web/browser/websocket/create-browser-web-socket-queue-box.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { AL_INBOUND_WORK_PAGE_SIZE } from '@shared/alm/inbound/read-al-inbound-work-selection.ts';
 import { createPassThroughALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
@@ -32,6 +31,7 @@ import type WsQueueBoxClientService from '@shared/services/ws-queue-box-client-s
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultOrderedTrackRate } from '../default-ordered-track-rate.ts';
 import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
@@ -168,7 +168,7 @@ function createTrackMessage(seq: number): ALMessage {
 
 function readSentNackReasons(socket: TestWebSocket): readonly string[] {
     return socket.sent.flatMap((frame) => {
-        const control = decodeALControlMessage(decodePersistedALMessage(frame)).right;
+        const control = decodeALControlMessage(decodeSentALMessage(frame)).right;
         return control?.type === 'nack' ? [control.payload.reason] : [];
     });
 }

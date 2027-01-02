@@ -27,7 +27,6 @@ import {
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { AL_ORDERING_REPORT_WAIT_MS } from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
@@ -49,6 +48,7 @@ import { createRtcRelayOverlayFixture } from '../../shared/multicast/rtc-relay-o
 
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { signTestALReceiptControl, toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { createRtcGrantedTopicsFixture } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import {
     createOriginSnapshot,
@@ -423,7 +423,7 @@ async function createRoomFixture(access: Access, views: RoomViews, layout: 'acce
         origin,
         serverTook,
         deliveredTo,
-        readWsFrames: () => page.socket.sent.map(decodePersistedALMessage).filter(({ payload }) => !payload.typeId.startsWith('al.control.')),
+        readWsFrames: () => page.socket.sent.map(decodeSentALMessage).filter(({ payload }) => !payload.typeId.startsWith('al.control.')),
         send: createStrategySend(access, { registry, origin, ws: page.ws })
     };
 }

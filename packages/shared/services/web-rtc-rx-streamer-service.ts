@@ -239,6 +239,7 @@ export class WebRtcRxStreamerService {
                 dispatchInboxEntry: async (entry, plan) => {
                     return await this.dispatchInboxEntry(entry, plan);
                 },
+                readLiveValueConsumers: (message) => this.getInboxConsumers(message),
                 sendControlMessages: async (msgs) => {
                     await this.multicast.handoffControlMessages(msgs);
                 },
@@ -626,8 +627,13 @@ export class WebRtcRxStreamerService {
     }
 
     private hasInboxConsumer(message: ALMessage): boolean {
-        return this.onInboxMessageCallbacks.has(message.payload.typeId) ||
-            this.onInboxMessageCallbacks.has(WebRtcRxStreamerService.ALL_IN);
+        return this.getInboxConsumers(message).length > 0;
+    }
+
+    /** The consumer of its type, then the one of every message. */
+    private getInboxConsumers(message: ALMessage): readonly OnMessageCallback[] {
+        return [message.payload.typeId, WebRtcRxStreamerService.ALL_IN]
+            .flatMap((id) => this.onInboxMessageCallbacks.get(id) ?? []);
     }
 
     private async dispatchInboxEntry(
@@ -664,13 +670,12 @@ export class WebRtcRxStreamerService {
             throw new Error('Cannot set multiple Rtc inbox callbacks for ALL_IN');
         }
 
-        this.onInboxMessageCallbacks.set(WebRtcRxStreamerService.ALL_IN, callback);
-        this.dependencies.inboundRuntime.queueEngine.wake();
-        return this;
+        return this.onInboxMessageDo(WebRtcRxStreamerService.ALL_IN, callback);
     }
 
     onInboxMessageDo(id: string, callback: OnMessageCallback): WebRtcRxStreamerService {
         this.onInboxMessageCallbacks.set(id, callback);
+        this.#inboundRuntime.releaseLiveValues();
         this.dependencies.inboundRuntime.queueEngine.wake();
         return this;
     }

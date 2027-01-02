@@ -106,6 +106,10 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         return { list: log && toRoomMoveList(log.list), moves };
     }
 
+    readShare(): Promise<never> {
+        return Promise.reject(new Error('A room move list in a browser deals no values.'));
+    }
+
     watch(listener: (update: RoomMoveListPlace.Update) => void, signal: AbortSignal | undefined): () => void {
         signal?.throwIfAborted();
         this.participate();
@@ -178,7 +182,7 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
             roomChanged: () => this.reconsiderRole(),
             connectionLost: () => director.distrust(),
             connectionReturned: () => void director.check(),
-            pageActivated: () => this.role?.kind === 'peer' && this.role.peer.ask(),
+            pageActivated: () => this.returnToPage(),
             sessionChanged: () => this.restartForSession(self)
         });
         return {
@@ -281,7 +285,27 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         this.role = null;
     }
 
+    private returnToPage(): void {
+        this.stopLapsedHost();
+        if (this.role?.kind === 'peer') {
+            this.role.peer.ask();
+        }
+    }
+
+    /**
+     * A page that stood still runs its timers and its news of the room late, so another player may have its place by now.
+     * It hosts again only once it read the room.
+     */
+    private stopLapsedHost(): void {
+        const director = this.participation?.director;
+        if (this.role?.kind === 'host' && director?.isHostedHere() === false) {
+            director.distrust();
+            void director.check();
+        }
+    }
+
     private receive(frame: RoomMoveListFrame, from: RoomMoveListLink.Address): void {
+        this.stopLapsedHost();
         const { role, participation } = this;
         const known = participation?.director.read()?.epoch ?? 0;
         if (frame.epoch > known) {
@@ -318,6 +342,7 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
     }
 
     private sendChange(request: Pick<RoomMoveListFrame.Change, 'requestId' | 'change'>, attempt: number): void {
+        this.stopLapsedHost();
         const { role, participation } = this;
         if (role?.kind === 'host') {
             const answer = role.host.judgeOwn(request);

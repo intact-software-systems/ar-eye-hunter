@@ -35,7 +35,6 @@ import { RtcGroupSnapshotRefresh } from '@shared-web/browser/state-read/rtc-grou
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALRepairControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement, ALDeliverySettlementSink } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
@@ -74,6 +73,7 @@ import {
 
 import { requireMessageSendHandle } from '../../shared-test/rallar-browser-runtime/require-message-send-handle.ts';
 import { advanceSettlingWebCrypto, drainUntil } from '../../shared/advance-until.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createRoomPublicationVerifier } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -1218,7 +1218,7 @@ class NativeAuthorityEndpoint {
     }
 
     messages(): readonly ALMessage[] {
-        return this.native.sent.map((frame) => decodePersistedALMessage(String(frame)));
+        return this.native.sent.map((frame) => decodeSentALMessage(String(frame)));
     }
 
     async transferTo(receiver: NativeAuthorityEndpoint): Promise<void> {

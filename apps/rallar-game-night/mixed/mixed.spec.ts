@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { dealAndCheck, playTrick, selectPass } from '../../rallar-cards/browser/hand.ts';
-import { finishUninterruptedHand } from '../../rallar-cards/browser/recovery.ts';
+import { CardPlayers } from '../../rallar-cards/browser/card-players.ts';
+import { dealAndCheck, handButtons, passCards, playTrick, readHand } from '../../rallar-cards/browser/hand.ts';
 import { host, join, pairTelevision, playCheckers, takeSeat } from '../browser/evening.ts';
 
 import { playReunion, playSmallTrivia, seatFriends } from './reunion.ts';
@@ -16,9 +16,6 @@ const cardsOrigin = 'http://127.0.0.1:5381';
 test('all game routes require guest authorization on the shared API', async ({ request }) => {
     for (
         const application of [
-            'rallar-table',
-            'rallar-cards',
-            'rallar-cards-eights',
             'rallar-party',
             'rallar-party-sketch'
         ]
@@ -35,7 +32,13 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
         const [bea, cam, dan, eli, finn] = guests;
         const totals = new Map<Page, number>();
         const identities = new Map<Page, string>();
+        const cardRequests: string[] = [];
         for (const player of [page, ...guests]) {
+            player.on('request', (request) => {
+                if (request.url().includes('/api/games/rallar-cards')) {
+                    cardRequests.push(request.url());
+                }
+            });
             identities.set(player, await readIdentity(player));
             totals.set(player, 0);
         }
@@ -64,7 +67,7 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
 
             const { winner } = await playCheckers(organizer, opponent);
             await organizer.getByRole('button', { name: 'Collect Checkers result' }).click();
-            await expect(organizer.getByText('Checkers result accepted')).toBeVisible();
+            await expect(organizer.getByText('Checkers result agreed by the players')).toBeVisible();
             await expect(organizer.getByText('4 of 4 seats taken')).toBeVisible();
             totals.set(winner, totals.get(winner)! + 1);
             if (round === 1) {
@@ -73,9 +76,10 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
                     totals.set(player, points[index]);
                 }
                 await organizer.getByRole('button', { name: 'Collect Hearts result' }).click();
-                await expect(organizer.getByText('Hearts result accepted')).toBeVisible();
-                await expect(tv.getByText('Result confirmed')).toHaveCount(2);
+                await expect(organizer.getByText('Hearts result agreed by the players')).toBeVisible();
+                await expect(tv.getByText('Result agreed')).toHaveCount(2);
                 await organizer.getByRole('button', { name: 'Release Hearts' }).click();
+                await leaveReleasedTable(players[3]);
             }
             else {
                 for (const player of players) {
@@ -90,10 +94,10 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
                 await organizer.getByRole('button', { name: 'Confirm abandonment' }).click();
             }
             await expect(tv.getByText('0 of 4 seats taken')).toBeVisible();
-            await expect(tv.getByText('Result confirmed')).toHaveCount(1);
+            await expect(tv.getByText('Result agreed')).toHaveCount(1);
             await organizer.getByRole('button', { name: 'Release Checkers' }).click();
             await expect(tv.getByText('0 of 2 seats taken')).toBeVisible();
-            await expect(tv.getByText('Result confirmed')).toHaveCount(0);
+            await expect(tv.getByText(/^Result /)).toHaveCount(0);
             await expectTableRounds(tv, round + 1, round);
             if (round === 1) {
                 await playReunion([page, ...guests], tv, totals);
@@ -114,6 +118,7 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
                 await tv.getByRole('button', { name: 'New code' }).click();
             }
         }
+        expect(cardRequests).toEqual([]);
     }
     finally {
         await Promise.all([tv, ...guests].map((guest) => guest.close()));
@@ -184,33 +189,31 @@ async function readIdentity(player: Page) {
 async function playFirstTrick(players: readonly Page[]) {
     for (const player of players) {
         await player.getByRole('button', { name: 'Open Hearts' }).click();
-        await expect(player.getByText(/players connected/)).toBeVisible();
+        await expect(player.getByText(/Waiting for four players|Deal cards/)).toBeVisible();
         expect(new URL(player.url()).origin).toBe(cardsOrigin);
         expect(new URL(player.url()).hash === '').toBe(true);
     }
     await dealAndCheck(players);
-    await Promise.all(players.map(selectPass));
-    await Promise.all(players.map((player) => player.getByRole('button', { name: 'Confirm pass' }).click()));
+    await passCards(players, 1);
     await playTrick(players);
 }
 
 async function reconnectPhone(phone: Page, peer: Page) {
     await expect(phone.getByText('Last trick')).toBeVisible();
-    const cards = phone.getByRole('group', { name: 'Your hand' }).getByRole('button');
-    const hand = await cards.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
-    expect(hand.length).toBe(12);
+    await expect(handButtons(phone)).toHaveCount(12);
+    const hand = await readHand(phone);
     const game = phone.url();
     await phone.context().setOffline(true);
     await phone.goto('about:blank');
-    await expect(peer.getByText(/3 of 4 players connected · Paused/)).toBeVisible();
+    await expect(peer.getByText(/Another player is away/)).toBeVisible();
     await phone.context().setOffline(false);
     await phone.goto(game);
     await expect(phone.getByText('Last trick')).toBeVisible();
     await phone.reload();
     await expect(phone.getByText('Last trick')).toBeVisible();
-    await expect(peer.getByText(/4 of 4 players connected/)).toBeVisible();
-    const resumed = await cards.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
-    expect(JSON.stringify(resumed) === JSON.stringify(hand)).toBe(true);
+    await expect(peer.getByText(/Another player is away/)).toHaveCount(0);
+    await expect(handButtons(phone)).toHaveCount(12);
+    expect(await readHand(phone)).toEqual(hand);
 }
 
 async function interruptCards(players: readonly Page[]) {
@@ -223,21 +226,24 @@ async function interruptCards(players: readonly Page[]) {
     }
 }
 
+/** Plays the match to its end. The last player stays in Cards, the others return. Answers each player's points. */
 async function finishHearts(players: readonly Page[]) {
+    const ranks = await (await CardPlayers.reload(players)).finishMatch();
     for (const player of players) {
-        await expect(player.getByText(/4 of 4 players connected/)).toBeVisible();
+        await expect(player.getByRole('button', { name: 'Play again' })).toHaveCount(0);
     }
-    await finishUninterruptedHand(players);
-    const points: number[] = [];
-    for (const player of players) {
-        await expect(player.getByText(/South wins/)).toBeVisible();
-        const seat = await player.getByText(/You are /).innerText();
-        // South shoots the moon. The threshold deal finishes at 0, 101, 102 and 103 penalties.
-        points.push(['East', 'North', 'West', 'South'].findIndex((name) => seat.endsWith(name)));
+    for (const player of players.slice(0, 3)) {
         await returnFromHearts(player);
     }
-    expect(points.toSorted()).toEqual([0, 1, 2, 3]);
-    return points;
+    return ranks.map((rank) => players.length - rank);
+}
+
+/** A released table takes the seat of a page that is still open, and that page says so. */
+async function leaveReleasedTable(player: Page) {
+    await expect(player.getByText('Your seat at this table has ended.')).toBeVisible();
+    await expect(handButtons(player)).toHaveCount(0);
+    await player.getByRole('link', { name: 'Return to Game Night' }).click();
+    await expect(player.getByText('0 of 4 seats taken')).toBeVisible();
 }
 
 async function returnFromHearts(player: Page) {

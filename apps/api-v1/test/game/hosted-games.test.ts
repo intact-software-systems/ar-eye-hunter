@@ -33,13 +33,12 @@ describe('private games on the controller API', () => {
         expect(group.temporaryRoomPoliciesByApplication.dropworks).toBeDefined();
         expect(group.temporaryRoomPoliciesByApplication['grumpy-town']).toBeDefined();
         expect(group.guestEventPoliciesByApplication['pickup-event']).toBeDefined();
-        const stores = ['checkers', 'crazy-eights', 'hearts', 'sketch', 'trivia'];
+        const stores = ['sketch', 'trivia'];
         expect(games.map((game) => game.binding.storeName).sort()).toEqual(stores);
         expect(group.roomOwnedAppDataBindings.map((binding) => binding.storeName).sort()).toEqual(stores);
         for (
             const [application, capacity] of [
                 ['rallar-cards', 4],
-                ['rallar-cards-eights', 4],
                 ['rallar-party', 6],
                 ['rallar-party-sketch', 2]
             ] as const
@@ -51,6 +50,7 @@ describe('private games on the controller API', () => {
                 spectatorCapacity: 1
             });
         }
+        expect(group.temporaryRoomPoliciesByApplication['rallar-cards-eights']).toBeUndefined();
         const event = group.guestEventPoliciesByApplication['rallar-game-night'];
         const returnUrl = 'https://gamenight.rallar.app/';
         expect(event.courtDestinations).toMatchObject([
@@ -58,20 +58,25 @@ describe('private games on the controller API', () => {
                 activity: 'checkers',
                 launchUrl: 'https://table.rallar.app/checkers-court',
                 returnUrl,
-                capacity: 2
+                capacity: 2,
+                protocol: 'checkers.v1',
+                result: { from: 'player-agreement' }
             },
             {
                 activity: 'hearts',
                 launchUrl: 'https://cards.rallar.app/',
                 returnUrl,
-                capacity: 4
+                capacity: 4,
+                protocol: 'hearts.v2',
+                result: { from: 'player-agreement' }
             },
             {
                 activity: 'trivia',
                 launchUrl: 'https://party.rallar.app/',
                 returnUrl,
                 capacity: 6,
-                minimumPlayers: 2
+                minimumPlayers: 2,
+                result: { from: 'room-save', authority: 'trivia', storeName: 'trivia' }
             }
         ]);
         expect(event.courtDestinations?.map((court) => court.minimumPlayers)).toEqual([undefined, undefined, 2]);
@@ -91,11 +96,14 @@ describe('private games on the controller API', () => {
         }
         await expect(read({ RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]' })).rejects.toThrow('room-owned binding');
         await expect(read({ RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: '{}' })).rejects.toThrow('room policy');
+        const { temporaryRoomPoliciesByApplication: { 'rallar-cards': cards, ...others } } = (await read()).configuration.group;
+        expect(cards).toBeDefined();
+        await expect(read({ RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify(others) })).rejects.toThrow('rallar-cards');
         await expect(read({ RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: '{}' })).rejects.toThrow('event policy');
     });
 });
 
-it('installs account-only publication endpoints for Hearts and Trivia and keeps every game guest-only', async () => {
+it('installs account-only publication endpoints for Trivia only and keeps every game guest-only', async () => {
     const { games, configuration } = await read();
     const server = await preparePGliteTracedRallarServer({
         group: { roomOwnedAppDataBindings: configuration.group.roomOwnedAppDataBindings.map((binding) => ({ ...binding })) },
@@ -110,8 +118,7 @@ it('installs account-only publication endpoints for Hearts and Trivia and keeps 
             const path = '/api/games/' + binding.applicationId + '/default';
             expect((await server.app.request(path + '/private-room')).status).toBe(401);
             const response = await server.app.request(path + '/publications/unlisted/watch');
-            const supportsPublication = binding.storeName === 'hearts' || binding.storeName === 'trivia';
-            expect(response.status).toBe(supportsPublication ? 401 : 404);
+            expect(response.status).toBe(binding.storeName === 'trivia' ? 401 : 404);
         }
     }
     finally {

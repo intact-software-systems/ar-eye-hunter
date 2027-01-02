@@ -3,7 +3,6 @@ import { expect, onTestFinished } from 'vitest';
 
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage, type ALParsedControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import {
     createDefaultInMemoryALOutboundRuntimeStores,
@@ -17,6 +16,7 @@ import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { acceptWsQueueBoxClientControlMessage } from '@shared/services/ws-queue-box-client/ws-queue-box-client-receipt-tracking.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     createOutboundTestRuntimeFor,
     createSharedHeadCarrierStores,
@@ -170,7 +170,7 @@ export function createLossyLinkTo(server: LossyLinkServer, input: LossyLinkInput
     let answeredFrames = 0;
     const runOnce = async () => {
         for (; answeredFrames < server.originSocket.sent.length; answeredFrames += 1) {
-            const message = decodePersistedALMessage(server.originSocket.sent[answeredFrames]!);
+            const message = decodeSentALMessage(server.originSocket.sent[answeredFrames]!);
             const control = decodeALControlMessage(message).right;
             if (control !== undefined && !lostReceiptsOf.some((msgId) => isReceiptFor(control, msgId))) {
                 await acceptWsQueueBoxClientControlMessage(runtime, message);
@@ -244,7 +244,7 @@ function isReceiptFor(control: ALParsedControlMessage, msgId: string): boolean {
 }
 
 function toReceivedChatIds(peer: SimulatedWebSocket): readonly string[] {
-    const msgIds = peer.sent.map((frame) => decodePersistedALMessage(frame).id.msgId);
+    const msgIds = peer.sent.map((frame) => decodeSentALMessage(frame).id.msgId);
     return [...new Set(msgIds.filter((msgId) => msgId.startsWith('chat-')))];
 }
 

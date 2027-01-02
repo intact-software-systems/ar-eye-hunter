@@ -52,14 +52,23 @@ interface GuestCatalogue {
     readonly otherGames?: ReactNode;
 }
 
-export interface TemporaryGameProps<T> {
+interface GuestEntryOptions {
     readonly catalogue?: GuestCatalogue;
     readonly court?: Extract<TemporaryGameEntry, { kind: 'court'; }>;
-    readonly gameTitle?: string;
-    readonly renderPublic?: (view: object) => ReactNode;
     readonly hostLabel: string;
     readonly capacity: number;
     readonly scope: GroupScope;
+}
+
+export interface GuestEntryProps extends GuestEntryOptions {
+    /** Whether an invitation mentions that the players can show a match in Arena. */
+    readonly publication: boolean;
+    readonly children: (entry: TemporaryGameEntry) => ReactNode;
+}
+
+export interface TemporaryGameProps<T> extends GuestEntryOptions {
+    readonly gameTitle?: string;
+    readonly renderPublic?: (view: object) => ReactNode;
     readonly decodeView: (value: ApiJsonValue) => T;
     readonly received?: (view: T, action: object) => boolean;
     readonly children: (play: TemporaryGamePlay<T>) => ReactNode;
@@ -94,21 +103,25 @@ export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
     if (hasPublicGameLink(location.search)) {
         return <PublicGameViewer key={location.search} scope={props.scope} renderPublic={props.renderPublic} />;
     }
-    return <GuestGame {...props} />;
+    return (
+        <GuestEntry {...props} publication={!!props.renderPublic}>
+            {(entry) => <GameSession {...props} entry={entry} />}
+        </GuestEntry>
+    );
 }
 
-function GuestGame<T>(props: TemporaryGameProps<T>) {
-    const { entry, setEntry, link, setLink } = useTemporaryGameNavigation(() =>
-        props.court ?? readSavedRoom(props.scope)
-    );
-    const [problem, setProblem] = useInvitationProblem(entry, props.scope, setLink);
+/** Lets a guest host a room, or join or watch one by its link, until the page knows which room it enters. */
+export function GuestEntry(
+    { catalogue, court, hostLabel, capacity, scope, publication, children }: GuestEntryProps
+) {
+    const { entry, setEntry, link, setLink } = useTemporaryGameNavigation(() => court ?? readSavedRoom(scope));
+    const [problem, setProblem] = useInvitationProblem(entry, scope, setLink);
     const field = useRef<HTMLInputElement>(null);
-    const invitation = readTemporaryGameLink(link, location.href, props.scope);
+    const invitation = readTemporaryGameLink(link, location.href, scope);
     if (entry) {
-        return <GameSession {...props} entry={entry} />;
+        return <>{children(entry)}</>;
     }
-    const { catalogue, hostLabel } = props;
-    const host = () => setEntry({ kind: 'host', capacity: props.capacity });
+    const host = () => setEntry({ kind: 'host', capacity });
     return (
         <main className={catalogue && !invitation ? 'catalogue-page' : 'game-entry'}>
             {problem === 'arrival' && <p role="alert">{brokenInvitation}</p>}
@@ -136,9 +149,7 @@ function GuestGame<T>(props: TemporaryGameProps<T>) {
                         }}
                     />
                 </label>
-                {invitation && (
-                    <InvitationPreview publication={!!props.renderPublic} invitation={invitation} key={link} />
-                )}
+                {invitation && <InvitationPreview publication={publication} invitation={invitation} key={link} />}
                 <button
                     onClick={() => invitation ? setEntry(invitation) : setProblem('join')}
                 >
@@ -197,10 +208,24 @@ export interface GameSessionProps<T> extends TemporaryGameProps<T> {
 }
 
 export function GameSession<T>(props: GameSessionProps<T>) {
+    return (
+        <SeatedGame entry={props.entry} scope={props.scope}>
+            {(seat) => <GameView {...props} seat={seat} />}
+        </SeatedGame>
+    );
+}
+
+export interface SeatedGameProps {
+    readonly entry: TemporaryGameEntry;
+    readonly scope: GroupScope;
+    readonly children: (seat: TemporaryGameSeat) => ReactNode;
+}
+
+/** Takes this browser's seat in the game's room, shows the game while it has one, and leaves with the page. */
+export function SeatedGame({ entry, scope, children }: SeatedGameProps) {
     const [seat, setSeat] = useState<TemporaryGameSeat>();
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
-    const { entry, scope } = props;
     useEffect(() => {
         const controller = new AbortController();
         const { signal } = controller;
@@ -227,7 +252,7 @@ export function GameSession<T>(props: GameSessionProps<T>) {
 
     return (
         <>
-            {seat ? <GameView {...props} seat={seat} /> : failed
+            {seat ? children(seat) : failed
                 ? (
                     <section role="alert">
                         Could not enter. The room may be full, expired or offline.
@@ -235,8 +260,8 @@ export function GameSession<T>(props: GameSessionProps<T>) {
                     </section>
                 )
                 : <p role="status">Connecting…</p>}
-            {seat?.returnUrl
-                ? <a href={seat.returnUrl} referrerPolicy="no-referrer">Return to Game Night</a>
+            {seat?.court
+                ? <a href={seat.court.returnUrl} referrerPolicy="no-referrer">Return to Game Night</a>
                 : <a href={location.pathname}>Exit game</a>}
         </>
     );
@@ -276,7 +301,7 @@ function GameView<T>({ seat, decodeView, children, received, renderPublic, gameT
                         Checking your seat… <button onClick={() => location.reload()}>Reconnect</button>
                     </p>
                 )}
-            {renderPublic && !seat.returnUrl && (
+            {renderPublic && !seat.court && (
                 <GameAudience
                     key={seat.sessionId}
                     seat={seat}

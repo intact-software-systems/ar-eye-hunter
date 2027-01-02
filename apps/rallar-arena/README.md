@@ -91,11 +91,10 @@ aliases. It receives no roster, join link or game details. Changing the roster
 or leader clears the offer and its aliases. Publishing again starts with
 everyone anonymous. Game invitations and tournament publication are separate.
 
-Keep ports 5381, 18381, 5282 and 18282 free. The suite starts the Game Night
-test server with the Cards endgame deal and the local Trivia server.
-The same party members use private invitations in separate game tabs.
-An independent Arena account checks discovery and retries saved game
-addresses without a seat. Invited players finish both games while an
+Keep ports 5282 and 18282 free. The suite starts the local Trivia server.
+The same party members use a private invitation in separate game tabs.
+An independent Arena account checks discovery and retries a saved game
+address without a seat. Invited players finish the game while an
 invited screen observes. Keep traces, videos and screenshots disabled
 because invitations grant access.
 
@@ -103,11 +102,11 @@ because invitations grant access.
 
 Run
 `RALLAR_ARENA_PUBLIC_GAMES=1 npm --workspace rallar-arena run test:browser`.
-The suite starts the game servers and previews on loopback ports 18381,
-5381, 18282 and 5282, and Arena on 5384. It registers disposable accounts.
+The suite starts the Trivia server and preview on loopback ports 18282 and
+5282, and Arena on 5384. It registers disposable accounts.
 Keep traces, screenshots and video off to protect credentials and invitations.
 
-Only the match test preview proxies the two local game APIs. Static
+Only the match test preview proxies the local Trivia API. Static
 deployments show descriptions without calling the local services.
 
 Sign in separately for each source using an account registered with its
@@ -141,19 +140,19 @@ Each open game tab controls its own read-only presentation and sign-out.
 Close it when finished. Moving between links does not close other tabs.
 
 The public matches browser suite checks keyboard rotation, revocation,
-the Hearts trick and scores, and Trivia reconnects before and after reveal.
+and Trivia reconnects before and after reveal.
 
 ## Replay eligibility
 
 Arena has no replay source yet. Table's private game records and results
 do not grant playback. Relic Hunters and AR Eye Hunter publish tournament
 decisions, which lack the game history needed to reconstruct play. The
-[publication contract](../../packages/shared/api/game-publication.ts)
-for Hearts and Trivia grants live Watch and exhibition access separately.
-Neither grants replay rights. Arena stores no viewer recordings.
+[publication contract](../../packages/shared/api/discovery/game-publication.ts)
+for Trivia grants live Watch and exhibition access separately.
+It grants no replay rights. Arena stores no viewer recordings.
 
-The public matches test requests playback with a working exhibition session
-for each game. Both must return 404 and show no replay action. Keep this
+The public matches test requests playback with a working exhibition session.
+It must return 404 and show no replay action. Keep this
 boundary until a game can supply redacted history, reproduce the accepted
 outcome and check separate replay consent on every read. Missing history
 or withdrawal must remove discovery and invalidate saved links. A recording

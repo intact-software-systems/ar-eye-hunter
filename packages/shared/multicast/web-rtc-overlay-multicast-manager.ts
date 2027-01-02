@@ -204,7 +204,7 @@ interface RtcOriginAdmittedMessage {
 export namespace WebRtcOverlayMulticastManager {
     export interface Channel {
         readHealth(): Pick<RtcDataChannelHealth, 'readyState' | 'bufferedAmount' | 'flowControl'>;
-        sendJson(message: ALMessage, options?: RtcDataChannelSendOptions): RtcDataChannelSendResult;
+        sendMessage(message: ALMessage, options?: RtcDataChannelSendOptions): RtcDataChannelSendResult;
     }
 
     export interface Peer {
@@ -728,7 +728,7 @@ export class WebRtcOverlayMulticastManager {
         return await this.#publications.isSignedByItsOrigin(msg);
     }
 
-    /** A forward its store could not persist throws into the inbound claim, which retries it. */
+    /** A forward its store could not persist throws to its caller: an inbound claim retries it, a live value is not sent again. */
     async forwardIfRequired(
         msg: ALMessage,
         fromPeerId?: PeerId

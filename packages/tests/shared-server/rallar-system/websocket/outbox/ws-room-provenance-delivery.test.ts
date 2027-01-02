@@ -42,6 +42,7 @@ import {
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
@@ -144,7 +145,7 @@ describe('verified direct room row delivery', () => {
         expect(bridge.published.map((publication) => publication.key)).toEqual([winner!.outboxKey]);
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe(EntityStatus.COMPLETED);
         expect(fixture.native.get('peer-socket')!.sent).toHaveLength(1);
-        expect(JSON.parse(fixture.native.get('peer-socket')!.sent[0]!)).toEqual(winner!.msg);
+        expect(decodeSentALMessage(fixture.native.get('peer-socket')!.sent[0]!)).toEqual(winner!.msg);
         expect(fixture.native.get('session')!.sent).toEqual([]);
         expect(fixture.native.get('late')!.sent).toEqual([]);
     });

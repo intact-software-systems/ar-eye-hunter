@@ -18,6 +18,13 @@ invitation with up to five guests in separate browser profiles. Two people
 can play Checkers in Table while four play Hearts in Cards. Return to
 Game Night to collect the results and release the courts.
 
+Checkers and Hearts have no host and no game server: their moves are in the room's move list on Rallar Server, and the
+players' pages apply the same rules to it. In Hearts the server also deals, and tells each player only their own cards.
+Every player may lock the phone, reload or close the page, also all at once, and finds the whole game on return. The limit is the evening's own: when nobody has any page of the evening connected for 15 minutes, the
+evening closes, and its games with it. When the game is over, each page confirms the result by itself. A result counts
+once the pages of all its players confirmed it. Trivia is judged by its game server. Game Night says for each result who
+vouches for it.
+
 Hosting and joining use temporary accounts scoped to this evening. No registration is required. Use the same browser profile to reconnect.
 Choose **Show on TV** on the shared screen, then **Pair TV** on the
 host’s device and enter the code. The read-only display shows court
@@ -42,9 +49,8 @@ Playwright starts the shared API, Table and Game Night.
 
 Run `npm run test:mixed -w rallar-game-night` for the complete six-player
 exercise with all four apps, and a Trivia round that two people play.
-It uses the same ports as the manual setup.
-Only this test uses a fixed Hearts deal near the scoring threshold so a
-single deal can finish a match.
+It uses the same ports as the manual setup. The first Hearts match plays to its end. The pages deal, pass and play a
+first trick, and the test plays the other cards for the seats, with the functions of the pages.
 
 ## Play Trivia with two to six people
 

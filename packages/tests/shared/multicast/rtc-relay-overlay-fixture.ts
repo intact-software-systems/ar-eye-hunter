@@ -9,15 +9,15 @@ import {
     type ALPeerControlMessage,
     type ALPendingAckSnapshot
 } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import {
     createInMemoryALAdmissionState,
     InMemoryAdmissionBackend,
     type ALAdmissionMemoryState
 } from '@shared/alm/al-admission-backend.ts';
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
-import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import { DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS, normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { createVolatileALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type {
@@ -27,6 +27,7 @@ import type {
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import type { ALInboundControlSubject } from '@shared/alm/inbound/control/al-inbound-control-rows.ts';
+import { ALNewestLiveValues } from '@shared/alm/inbound/live-value/al-newest-live-values.ts';
 import type { ALOutboundPendingAckRef } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import type {
@@ -51,7 +52,7 @@ import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-p
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { readRtcGroupSnapshotByRef, readRtcOutboundObservation } from '@shared/multicast/read-rtc-outbound-observation.ts';
 import { computeRtcRoomSnapshotAdmission, type RtcRoomSnapshotAdmission } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
-import { isRtcRouteNeed, RTC_ROUTE_NEED_TYPE, type RtcRouteNeed } from '@shared/multicast/route-need/rtc-route-need.ts';
+import { isRtcRouteNeed, type RtcRouteNeed } from '@shared/multicast/route-need/rtc-route-need.ts';
 import { RtcRouteNeeds } from '@shared/multicast/route-need/rtc-route-needs.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
@@ -76,6 +77,7 @@ import {
 import type { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     createNativeRtcConnectionFixture,
     installNativeRtcRuntime,
@@ -128,11 +130,17 @@ export interface RtcRelayOverlayFixtureInput {
     readonly roomAuthorityRefresh?: shared.WebRtcRxStreamerService.RoomAuthorityRefresh;
     /** Hears what became of each copy the relay received; absent, nothing follows it. */
     readonly onDataAdmission?: ALInboundMessageRuntime.Dependencies['onDataAdmission'];
+    /** What this session's app does with each message it hears; absent, it is done at once. */
+    readonly listen?: (message: ALMessage) => Promise<void>;
 }
 
 /** A real RTC receive pipeline for one relay: inbound admission, the relay row, and its own forwarding. */
 export interface RtcRelayOverlayFixture {
     receive(message: ALMessage, fromPeerId: string): Promise<void>;
+    /** The receive pipeline, whose consumers a test may replace. */
+    readonly service: shared.WebRtcRxStreamerService;
+    /** Raises `message` as the channel's event, and waits for its admission alone, not for the work it queued. */
+    arrive(message: ALMessage, fromPeerId: string): Promise<void>;
     /** Receives each of `messages` from `fromPeerId` in order, then waits once for the work they queued. */
     receiveEach(messages: readonly ALMessage[], fromPeerId: string): Promise<void>;
     readSent(peerId: string): Promise<readonly ALMessage[]>;
@@ -232,6 +240,7 @@ namespace RtcRelayOverlaySession {
         readonly inboundStores: ALInboundRuntimeStores;
         readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
         readonly heard: string[];
+        readonly listen: RtcRelayOverlayFixtureInput['listen'];
         readonly neighbourPeerIds: readonly string[];
         readonly openingPeerIds: readonly string[];
     }
@@ -241,6 +250,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     private readonly dependencies: RtcRelayOverlaySession.Dependencies;
     private readonly ready: Promise<void[]>;
     private readonly routeNeeds: RtcRouteNeeds;
+    readonly service: shared.WebRtcRxStreamerService;
     readonly delivered: ALMessage[] = [];
     readonly heard: string[];
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
@@ -250,6 +260,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
 
     constructor(dependencies: RtcRelayOverlaySession.Dependencies) {
         this.dependencies = dependencies;
+        this.service = dependencies.service;
         this.diagnostics = dependencies.diagnostics;
         this.heard = dependencies.heard;
         this.outboundDiagnostics = dependencies.outboundDiagnostics;
@@ -261,6 +272,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
             onMessage: async (message) => {
                 this.delivered.push(message);
                 this.heard.push(String(message.ordering?.seq));
+                await dependencies.listen?.(message);
             }
         });
         this.routeNeeds = startRouteNeeds(dependencies);
@@ -281,11 +293,16 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
         await this.receiveEach([message], fromPeerId);
     }
 
+    async arrive(message: ALMessage, fromPeerId: string): Promise<void> {
+        await this.ready;
+        await this.dependencies.connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(message));
+    }
+
     async receiveEach(messages: readonly ALMessage[], fromPeerId: string): Promise<void> {
         await this.ready;
-        const { connection, inboundStores, outboundResources } = this.dependencies;
+        const { inboundStores, outboundResources } = this.dependencies;
         for (const message of messages) {
-            await connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(message));
+            await this.arrive(message, fromPeerId);
         }
         await waitForOwnedQueueWork(inboundStores.workQueue);
         await waitForOwnedQueueWork(outboundResources.workQueue, (entry) => this.isHeldForClosedChannel(entry));
@@ -297,7 +314,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     getSent(peerId: string): readonly ALMessage[] {
-        return this.getSentFrames(peerId).filter((frame) => !isRtcRouteNeed(JSON.parse(frame))).map(decodePersistedALMessage);
+        return this.getSentFrames(peerId).filter((frame) => !isRtcRouteNeed(parseALWireText(frame))).map(decodeSentALMessage);
     }
 
     observeRouteNeeds(): void {
@@ -305,7 +322,10 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     getSentRouteNeeds(peerId: string): readonly RtcRouteNeed[] {
-        return this.getSentFrames(peerId).map((frame) => JSON.parse(frame)).filter(({ type }) => type === RTC_ROUTE_NEED_TYPE);
+        return this.getSentFrames(peerId).flatMap((frame) => {
+            const value = parseALWireText(frame);
+            return isRtcRouteNeed(value) ? [value] : [];
+        });
     }
 
     async receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void> {
@@ -535,6 +555,7 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
         inboundStores,
         diagnostics,
         heard,
+        listen: input.listen,
         neighbourPeerIds: input.neighbourPeerIds,
         openingPeerIds: input.openingPeerIds ?? []
     });
@@ -561,7 +582,8 @@ export function createObservedVolatileInboundPair(namespace: string): ObservedVo
             }),
             workQueue: backend.workQueue,
             evictExpired: () => backend.evictExpired(),
-            budget: undefined
+            budget: undefined,
+            newestLiveValues: new ALNewestLiveValues(DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS)
         }
     };
 }

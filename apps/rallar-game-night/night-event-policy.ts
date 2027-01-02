@@ -1,10 +1,9 @@
 import { decodeGuestEventPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 
-import { heartsGame } from '../rallar-cards/server/hearts-game.ts';
-import { protocol as heartsProtocol } from '../rallar-cards/server/hearts-match.ts';
+import { cardsScope, heartsRulesId, publicDescription as hearts } from '../rallar-cards/public-description.ts';
 import { triviaGame } from '../rallar-party/server/trivia-game.ts';
-import { minimumPlayers, triviaProtocol } from '../rallar-party/trivia.ts';
-import { checkersCourt, protocol as checkersProtocol } from '../rallar-table/server/checkers-court.ts';
+import { minimumPlayers, triviaProtocol, triviaScope } from '../rallar-party/trivia.ts';
+import { checkersRulesId, publicDescription as checkers } from '../rallar-table/public-description.ts';
 import { courtCapacities } from './night-activities.ts';
 
 interface NightOrigins {
@@ -15,41 +14,38 @@ interface NightOrigins {
 }
 
 export function nightEventPolicy(origins: NightOrigins) {
-    const games = [
+    const { namespace, storeName } = triviaGame.binding;
+    const returnUrl = origins.night + '/';
+    const courtDestinations = [
         {
-            binding: checkersCourt.binding,
+            activity: checkers.id,
+            destination: { applicationId: 'rallar-table', workspaceId: 'default' },
             launchUrl: origins.table + '/checkers-court',
-            protocol: checkersProtocol,
+            returnUrl,
+            protocol: checkersRulesId,
             capacity: courtCapacities.checkers,
-            authority: checkersCourt.binding.applicationId
+            result: { from: 'player-agreement' }
         },
         {
-            binding: heartsGame.binding,
+            activity: hearts.id,
+            destination: cardsScope,
             launchUrl: origins.cards + '/',
-            protocol: heartsProtocol,
+            returnUrl,
+            protocol: heartsRulesId,
             capacity: courtCapacities.hearts,
-            authority: heartsGame.binding.applicationId
+            result: { from: 'player-agreement' }
         },
         {
-            binding: triviaGame.binding,
+            activity: storeName,
+            destination: triviaScope,
             launchUrl: origins.party + '/',
+            returnUrl,
             protocol: triviaProtocol,
             capacity: courtCapacities.trivia,
-            authority: 'trivia',
-            minimumPlayers
+            minimumPlayers,
+            result: { from: 'room-save', authority: 'trivia', namespace, storeName }
         }
     ];
-    const courtDestinations = games.map(({ binding, ...game }) => {
-        const { applicationId, workspaceId, namespace, storeName } = binding;
-        return {
-            ...game,
-            activity: storeName,
-            destination: { applicationId, workspaceId },
-            returnUrl: origins.night + '/',
-            namespace,
-            storeName
-        };
-    });
     return decodeGuestEventPolicy({
         workspaceId: 'default',
         courtActivities: courtDestinations.map(({ activity }) => activity),

@@ -168,10 +168,16 @@ export interface BlackBoxRallarConfig extends Pick<RallarOperationOptions, 'rtcC
      */
     readonly channelOrder?: 'edge';
     /**
-     * Harness-only: `after-suspension` rejoins as the games do once the page lost its connection for good.
-     * Absent or `none`, a page that sends nothing stays away.
+     * Harness-only: `after-suspension` rejoins as the games do once the page lost its connection for good, and when
+     * this connect itself failed on a page that was hidden or offline meanwhile. Absent or `none`, a page that sends
+     * nothing stays away.
      */
     readonly rejoin?: 'none' | 'after-suspension';
+    /**
+     * Harness-only: how often this connect's room join may be asked while the server answers 503, each time with the
+     * same request id. Absent, it is asked once, as the product's default is.
+     */
+    readonly roomJoinAttempts?: number;
 }
 
 export interface BlackBoxRallarConnectionConfig {

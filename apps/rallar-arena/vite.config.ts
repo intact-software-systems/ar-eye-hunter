@@ -44,17 +44,12 @@ export default defineConfig(({ mode }) => ({
     preview: mode === 'matches'
         ? {
             proxy: {
-                '/rallar-cards/api/': matchProxy(18381),
-                '/rallar-party/api/': matchProxy(18282)
+                '/rallar-party/api/': {
+                    target: 'http://127.0.0.1:18282',
+                    changeOrigin: true,
+                    rewrite: (path: string) => path.slice(path.indexOf('/api/'))
+                }
             }
         }
         : {}
 }));
-
-function matchProxy(port: number) {
-    return {
-        target: 'http://127.0.0.1:' + port,
-        changeOrigin: true,
-        rewrite: (path: string) => path.slice(path.indexOf('/api/'))
-    };
-}
