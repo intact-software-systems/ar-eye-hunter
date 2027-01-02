@@ -428,11 +428,17 @@ describe('the lobby', () => {
         expect(watcher.button('Start race')).toBeUndefined();
     });
 
-    it('asks for a reload when the race runs on other rules', () => {
+    it('says that a race runs on other rules, and offers the next one once that may follow', () => {
         const racer = open({ seat: 1 });
         racer.show({ status: 'rules-differ' });
         expect(racer.text).toContain('another version of Beacon Dash');
         expect(racer.input).toBeNull();
+        expect(racer.button('Play again')).toBeUndefined();
+        racer.show({ canPlayAgain: true });
+        racer.press('Play again');
+        expect(racer.playAgain).toHaveBeenCalledOnce();
+        racer.show({ isConnected: false });
+        expect(racer.canPress('Play again')).toBe(false);
     });
 
     it.each(['en', 'nb', 'ja'] as const)('in %s explains the rules and where a late visitor can go', (language) => {
@@ -453,7 +459,6 @@ describe('the end', () => {
         const racer = open({ seat: 2 });
         racer.show({ status: 'reporting' });
         expect(racer.text).toContain('Winners · Alba');
-        expect(racer.text).toContain('Saving the result…');
         expect(racer.button('Play again')).toBeUndefined();
         racer.show({ status: 'agreed', canPlayAgain: true });
         expect([...racer.container.querySelectorAll('ol b')].map((rank) => rank.textContent)).toEqual(['1', '2']);
@@ -483,6 +488,47 @@ describe('the end', () => {
         visitor.show({ canPlayAgain: true });
         visitor.press(again);
         expect(visitor.playAgain).toHaveBeenCalledOnce();
+    });
+
+    it('speaks of a confirmed result only in a court, and of different results everywhere', () => {
+        const words = {
+            reporting: 'Saving the result…',
+            'report-missing': 'Waiting for every racer’s page to confirm the result.',
+            agreed: 'Every racer’s page confirmed the result.'
+        };
+        const court = open({ seat: 2, isCourt: true });
+        const privateRace = open({ seat: 2 });
+        for (const [status, text] of Object.entries(words) as [keyof typeof words, string][]) {
+            court.show({ status });
+            expect(court.text).toContain(text);
+            privateRace.show({ status });
+            expect(privateRace.text).not.toContain(text);
+        }
+        for (const racer of [court, privateRace]) {
+            racer.show({ status: 'disputed' });
+            expect(racer.text).toContain('different results');
+        }
+    });
+
+    it.each(
+        [
+            ['en', 'Not here now · Dawn', 'opens this game again from Game Night'],
+            ['nb', 'Ikke her nå · Dawn', 'åpner spillet på nytt fra Game Night'],
+            ['ja', '現在ここにいない人 · Dawn', 'Game Night からこのゲームをもう一度開いてください']
+        ] as const
+    )('in %s names who is away while a court waits for its result, and how that ends', (language, absent, advice) => {
+        const racer = open({ seat: 1, isCourt: true, language });
+        racer.show({ status: 'report-missing' });
+        expect(racer.text).not.toContain(advice);
+        racer.showPlayers('guest-1');
+        expect(racer.text).toContain(absent);
+        expect(racer.text).toContain(advice);
+        racer.show({ status: 'agreed' });
+        expect(racer.text).not.toContain(advice);
+        const privateRacer = open({ seat: 1, language });
+        privateRacer.showPlayers('guest-1');
+        privateRacer.show({ status: 'report-missing' });
+        expect(privateRacer.text).not.toContain(advice);
     });
 
     it('announces heats and results in one live region that stays, without the ticking timer', async () => {

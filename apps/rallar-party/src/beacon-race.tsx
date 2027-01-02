@@ -8,6 +8,7 @@ import type { StartedRoomMatch } from '@shared-web/browser/rooms/move-list/match
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { beaconHeatCount } from '../beacon-course.ts';
+import { beaconAliases } from '../beacon-protocol.ts';
 import { courseNames, type BeaconCourse } from '../public-description.ts';
 import type { BeaconLanguage } from './beacon-catalogue.ts';
 import { BeaconHeat } from './beacon-heat.tsx';
@@ -56,24 +57,59 @@ export function BeaconRoom(room: BeaconRoomProps) {
             {list && race
                 ? <BeaconRace room={room} list={list} race={race} />
                 : view.status === 'rules-differ'
-                ? <p role="alert">{beaconText[language].rulesDiffer}</p>
+                ? (
+                    <>
+                        <p role="alert">{beaconText[language].rulesDiffer}</p>
+                        <PlayAgain {...room} />
+                    </>
+                )
                 : !seatEnd && <BeaconLobby {...room} />}
         </main>
     );
 }
 
-function BeaconNotices({ view, reconnect, seatEnd, language }: BeaconRoomProps) {
+function BeaconNotices({ view, reconnect, seatEnd, people, isCourt, language }: BeaconRoomProps) {
     const text = beaconText[language];
+    const isWaiting = view.status === 'report-missing' || view.status === 'reporting' && view.seat === null;
     const words: RoomMatchWords = {
         away: null,
         endings: {
-            reporting: view.seat === null ? text.reportMissing : text.reporting,
-            'report-missing': text.reportMissing,
-            agreed: text.agreed,
+            // Only a court needs the result of its race. A private race goes on without one.
+            ...(isCourt && {
+                reporting: isWaiting ? text.reportMissing : text.reporting,
+                'report-missing': text.reportMissing,
+                agreed: text.agreed
+            }),
             disputed: text.disputed
         }
     };
-    return <RoomMatchNotices view={toDueMoveNotices(view)} reconnect={reconnect} seatEnd={seatEnd} words={words} />;
+    return (
+        <>
+            <RoomMatchNotices view={toDueMoveNotices(view)} reconnect={reconnect} seatEnd={seatEnd} words={words} />
+            {isCourt && isWaiting && !seatEnd && view.list && people && (
+                <AbsentRacers list={view.list} people={people} language={language} />
+            )}
+        </>
+    );
+}
+
+interface AbsentRacersProps {
+    readonly list: StartedRoomMatch;
+    readonly people: RoomPeople;
+    readonly language: BeaconLanguage;
+}
+
+/** The page does not know whose confirmation is missing, so it names who is away and says what an absent racer can do. */
+function AbsentRacers({ list, people, language }: AbsentRacersProps) {
+    const text = beaconText[language];
+    const absent = list.seats.filter(({ principalId }) => !people.playerIds.includes(principalId));
+    return absent.length > 0 && (
+        <p role="status">
+            {text.absent} · {absent.map(({ seat }) => beaconAliases[seat - 1]).join(' · ')}
+            <br />
+            {text.confirmAgain}
+        </p>
+    );
 }
 
 interface RaceStatusProps {
@@ -105,7 +141,7 @@ interface BeaconRaceProps {
 }
 
 function BeaconRace({ room, list, race }: BeaconRaceProps) {
-    const { view, people, ownId, isCourt, language, playAgain } = room;
+    const { view, people, ownId, isCourt, language } = room;
     const text = beaconText[language];
     return (
         <>
@@ -113,11 +149,17 @@ function BeaconRace({ room, list, race }: BeaconRaceProps) {
                 <p>{people.isWatching ? text.watching : isCourt ? text.late : text.wait}</p>
             )}
             <BeaconHeat key={list.listId + ':' + race.heat.heat} room={room} list={list} race={race} />
-            {view.canPlayAgain && (
-                <button className="confirm" disabled={!view.isConnected} onClick={playAgain}>{text.again}</button>
-            )}
+            <PlayAgain {...room} />
             {!race.isOver && <NextHeat room={room} race={race} />}
         </>
+    );
+}
+
+function PlayAgain({ view, playAgain, language }: BeaconRoomProps) {
+    return view.canPlayAgain && (
+        <button className="confirm" disabled={!view.isConnected} onClick={playAgain}>
+            {beaconText[language].again}
+        </button>
     );
 }
 

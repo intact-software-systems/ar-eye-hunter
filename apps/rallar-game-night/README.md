@@ -63,6 +63,7 @@ Choose **Play Beacon Dash** and **Take seat** on each device. After your
 claim, open the race in Party. Wait for everyone who wants to race, because
 whoever opens Party after the start only watches. Return to the lobby after
 five heats, once the page says that every racer's page confirmed the result.
+Whoever left before that opens Party again from their seat, and that confirms it.
 Then collect it and release the table. Evening points follow ranks, including
 ties. An abandoned race earns no points. Reopening Party during a race keeps
 the seat and the schedule of the heats.

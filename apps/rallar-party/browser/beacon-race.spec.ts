@@ -92,7 +92,7 @@ test('two players race five heats with a reload, a lost answer, a watcher and a 
     expect(lostAnswers).toBe(1);
     for (const racer of [host, guest, viewer]) {
         await expect(racer.getByText('Final standings')).toBeVisible({ timeout: 40000 });
-        await expect(racer.getByText('Every racer’s page confirmed the result.')).toBeVisible({ timeout: 20000 });
+        await expect(racer.getByText(/confirm/)).toHaveCount(0);
         await expect(racer.locator('ol li')).toHaveText(await host.locator('ol li').allTextContents());
     }
     await expect(host.locator('ol li').first()).toContainText('Alba');

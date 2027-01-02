@@ -61,7 +61,8 @@ The server numbers and stamps every move and knows nothing about the game.
   When a score of the last heat stays away, a page ends that heat by itself.
 - [Progress](src/use-beacon-progress.ts) of the others during a heat is for show only. It goes over direct connections
   between the pages. Without one, a page shows no progress of the others and the race goes on.
-- All pages report the ranks at the end. The result counts once they agree.
+- All pages report the ranks at the end. In a court the result counts once they agree, and the page says so.
+- After an outage the page returns by itself and shows the race as it is then.
 
 [Game Night](../rallar-game-night/night-event-policy.ts) has an activity for each course and takes the agreed result. What
 it and the API need to know stands in the [public description](public-description.ts), without rules or words.
@@ -71,7 +72,8 @@ it and the API need to know stands in the [public description](public-descriptio
 For Beacon Dash, claim a seat in the [evening](../rallar-game-night/README.md).
 Open Party from your seat. Two to six people can race. Anyone in the court can
 start, and any racer can advance. Return to the evening after the
-fifth heat, once every racer's page confirmed the result, for collection. The lobby TV stays on anonymous table status.
+fifth heat, once every racer's page confirmed the result, for collection. While
+a page is missing, the others name who is away. Opening the game again from the evening confirms the result. The lobby TV stays on anonymous table status.
 
 In an evening with a six-seat Trivia court, each player claims a seat
 and opens Trivia from Game Night. The quiz needs two to six players.
