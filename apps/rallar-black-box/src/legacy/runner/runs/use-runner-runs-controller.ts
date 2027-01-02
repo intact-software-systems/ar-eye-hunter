@@ -13,6 +13,7 @@ import {
     getRallarBlackBoxFailures,
     getRallarBlackBoxLatestStats
 } from '@shared-test/rallar-bb-test/test-state-accessors.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { CONTROL_AGENT_BOARD_STALE_AFTER_MS } from '../../../control-agent-board-contract.ts';
 import {
@@ -352,7 +353,7 @@ export function useRunnerRunsController({
         }
         catch (error) {
             if (request.isCurrent()) {
-                setDistributedError(runnerFriendlyErrorMessage(error));
+                setDistributedError(runnerFriendlyErrorMessage(toError(error).message));
             }
         }
         finally {
@@ -467,7 +468,7 @@ export function useRunnerRunsController({
             );
         }
         catch (error) {
-            setDistributedError(runnerFriendlyErrorMessage(error));
+            setDistributedError(runnerFriendlyErrorMessage(toError(error).message));
         }
         finally {
             setDistributedBusy(undefined);

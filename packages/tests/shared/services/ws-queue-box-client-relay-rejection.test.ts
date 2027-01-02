@@ -9,7 +9,6 @@ import {
     type ALNackReason,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import {
     createInitialALDeliveryLifecycle,
@@ -33,6 +32,7 @@ import { createPassThroughTransportFaultPort } from '@shared/transport-faults/tr
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
@@ -602,7 +602,7 @@ async function createOriginClient(): Promise<OriginClient> {
 
 async function relayFrames(socket: SimulatedWebSocket, origin: OriginClient): Promise<void> {
     for (const frame of socket.sent) {
-        await origin.service.acceptIncomingMessage(JSON.parse(frame));
+        await origin.service.acceptIncomingMessage(decodeSentALMessage(frame));
     }
 }
 
@@ -702,14 +702,14 @@ function toInitialLifecycle(msgId: string, ackMode: 'none' | 'receiver' | 'group
 
 function readSentNacks(socket: SimulatedWebSocket): readonly ALMessage[] {
     return socket.sent
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.payload.typeId === AL_CONTROL_NACK_TYPE_ID);
 }
 
 /** Each control frame the server sent the socket, in order: its type, the message it names, and its NACK reason or receipt phase. */
 function toSentControlSummaries(socket: SimulatedWebSocket): readonly SentControlSummary[] {
     return socket.sent
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .flatMap((message): readonly SentControlSummary[] => {
             if (message.payload.typeId === AL_CONTROL_NACK_TYPE_ID) {
                 const nack = decodeALNackPayload(JSON.parse(message.payload.resource));

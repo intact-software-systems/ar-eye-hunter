@@ -27,6 +27,7 @@ import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } fr
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     createInboundTestBackendStores,
     createInboundTestMessage,
@@ -226,7 +227,7 @@ describe('characterisation: a buffered slot from before #1195 (no delivery.until
         expect(await readInboundTestWorkDueAtMs(stores.workQueue)).toBeUndefined();
         expect(page.delivered.map((msg) => msg.id.msgId)).toEqual(['m-1', 'm-2']);
         expect(page.skips).toEqual([{ fromSeq: 1, throughSeq: 1, reason: 'held-message-expired' }]);
-        expect(page.socket.sent.map((serialized) => (JSON.parse(serialized) as ALMessage).payload.typeId)).toEqual([AL_CONTROL_ACK_TYPE_ID]);
+        expect(page.socket.sent.map((serialized) => decodeSentALMessage(serialized).payload.typeId)).toEqual([AL_CONTROL_ACK_TYPE_ID]);
         expect((await page.service.acceptIncomingMessage(next)).right?.kind).toBe('duplicate');
     });
 });
@@ -328,7 +329,7 @@ interface SentControl {
 /** Each frame the page wrote to its server, as far as the case reads it: its control type, reason and missing ranges. */
 function readSentControls(socket: TestWebSocket): readonly SentControl[] {
     return socket.sent.map((serialized) => {
-        const { payload } = JSON.parse(serialized) as ALMessage;
+        const { payload } = decodeSentALMessage(serialized);
         const { reason, missingRanges } = JSON.parse(payload.resource) as Omit<SentControl, 'typeId'>;
         return { typeId: payload.typeId, reason, missingRanges };
     });

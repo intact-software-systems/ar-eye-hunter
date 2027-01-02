@@ -5,7 +5,6 @@ import type { RallarServerWsTopicMetadata } from '@shared-server/rallar-system/w
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -19,6 +18,7 @@ import {
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 
@@ -307,7 +307,7 @@ async function settleDelivery(): Promise<void> {
 }
 
 function readDeliveredCount(socket: TestWebSocket, msgId: string): number {
-    return socket.sent.map(decodePersistedALMessage).filter((sent) => sent.id.msgId === msgId).length;
+    return socket.sent.map(decodeSentALMessage).filter((sent) => sent.id.msgId === msgId).length;
 }
 
 /** The server's outbox rows that carry the message, whatever their status. */
@@ -318,7 +318,7 @@ async function readOutboxRowCount(fixture: IngressFixture, msgId: string): Promi
 }
 
 function readSentNacks(socket: TestWebSocket): readonly SentNack[] {
-    return socket.sent.map(decodePersistedALMessage).flatMap((sent) => {
+    return socket.sent.map(decodeSentALMessage).flatMap((sent) => {
         const control = parseALControlMessage(sent);
         return control?.type === 'nack' ? [{ msgId: control.payload.msgId, reason: control.payload.reason }] : [];
     });

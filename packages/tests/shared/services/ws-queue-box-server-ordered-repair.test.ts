@@ -35,6 +35,7 @@ import {
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../al-control-test-payloads.ts';
@@ -988,7 +989,7 @@ const ROUND_STATE_LATEST_WINS: ALQosInputProvider = {
 
 /** The copy of `msgId` the socket was sent. */
 function readCopy(socket: SimulatedWebSocket, msgId: string): ALMessage {
-    return socket.sent.map((frame) => decodePersistedALMessage(frame)).find((message) => message.id.msgId === msgId)!;
+    return socket.sent.map((frame) => decodeSentALMessage(frame)).find((message) => message.id.msgId === msgId)!;
 }
 
 /** What a WS client holding `lastContiguousSeq` on the copy's track observes, by the inbound ordering rule. */
@@ -1056,7 +1057,7 @@ function toNack(server: OrderedServer, input: NackInput): ALMessage {
 
 /** The frames of the track a socket received, as sent: each copy's ordering and proof. */
 function readFrames(socket: SimulatedWebSocket, msgId: string): readonly Pick<ALMessage, 'ordering' | 'proof'>[] {
-    return socket.sent.map((frame) => decodePersistedALMessage(frame))
+    return socket.sent.map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.id.msgId === msgId)
         .map((message) => ({ ordering: message.ordering, proof: message.proof }));
 }
@@ -1127,13 +1128,13 @@ async function settle(server: OrderedServer): Promise<void> {
 }
 
 function readSeqs(socket: SimulatedWebSocket): readonly (number | undefined)[] {
-    return socket.sent.map((frame) => decodePersistedALMessage(frame))
+    return socket.sent.map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.ordering?.orderingKey === ORDERING.orderingKey)
         .map((message) => message.ordering?.seq);
 }
 
 function readMsgIds(socket: SimulatedWebSocket): readonly string[] {
-    return socket.sent.map((frame) => decodePersistedALMessage(frame))
+    return socket.sent.map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.ordering?.orderingKey === ORDERING.orderingKey)
         .map((message) => message.id.msgId);
 }

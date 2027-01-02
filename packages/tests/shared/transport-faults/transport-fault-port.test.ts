@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../al-control-test-payloads.ts';
 
-/** Both carriers put `JSON.stringify(ALMessage)` on the wire, so the frames here are built, not hand-written. */
+/** Both carriers show a fault `JSON.stringify(ALMessage)`, so the frames here are built, not hand-written. */
 const ackFrame = JSON.stringify(newALAckControlMessage(
     { v: 4, msgId: 'ctl-1', senderId: 'b', ts: 1, traceId: 'trace-transport-fault-port' },
     toTestALAckPayload({

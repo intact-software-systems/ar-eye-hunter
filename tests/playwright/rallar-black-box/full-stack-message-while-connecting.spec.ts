@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 
+import { toALJsonText } from '../../../packages/shared-test/shared/to-al-json-text.ts';
 import {
     expectFullStackApiReady,
     loginThroughUi,
@@ -92,7 +93,7 @@ function observeConfirmedMsgIds(page: Page): readonly string[] {
     const confirmed: string[] = [];
     page.on('websocket', (socket) =>
         socket.on('framesent', ({ payload }) => {
-            const control = parseALControlMessage(JSON.parse(payload.toString()));
+            const control = parseALControlMessage(JSON.parse(toALJsonText(payload.toString())));
             if (control?.type === 'ack') {
                 confirmed.push(control.payload.ackedMsgId);
             }

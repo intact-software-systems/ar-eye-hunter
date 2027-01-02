@@ -13,7 +13,7 @@ info:
     Production deployments select the exact immutable profile with
     `RALLAR_API_CONFIGURATION_PROFILE=prod`. It uses PostgreSQL and PostgreSQL
     pub/sub, exact HTTPS/WSS public URLs and CORS origins, strict state read
-    authorization, Metered TURN credentials, and an explicit black-box
+    authorization, TURN credentials, and an explicit black-box
     operator-token issuer. A new account there needs the invitation code or an
     administrator, and the server accepts no bundled demo login and no session
     of a bundled client. Select `prod-hardened` for forced production
@@ -817,8 +817,12 @@ paths:
       summary: Read ICE servers
       description: |
         Returns ICE/TURN configuration for authenticated WebRTC clients.
-        Production deployments should use `RALLAR_ICE_MODE=metered` with
-        `METERED_APP_NAME` and `METERED_API_KEY`; `RALLAR_ICE_MODE=local`
+        Production deployments should use `RALLAR_ICE_MODE=cloudflare` with
+        `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN`, or
+        `RALLAR_ICE_MODE=metered` with `METERED_APP_NAME` and
+        `METERED_API_KEY`. In the `cloudflare` mode those two Metered values
+        name a reserve, which is returned only while Cloudflare gives no
+        credentials. `RALLAR_ICE_MODE=local`
         returns an empty ICE server list for local/demo validation.
       security:
         - bearerAuth: []
@@ -11190,7 +11194,10 @@ components:
           required: [action, listId, rulesId]
           description: >-
             Opens a list for the players present now, or returns the current list when it has this id and rules id. A new
-            id replaces the current list once that has a result or none of its seats is present.
+            id replaces the current list once that has a result or none of its seats is present. In the court room of an
+            event, only the list whose id is `eventRoom.destination.matchId` opens, and only while every one of the
+            court's `maxMembers` players is present. Another id is refused as `another-match`, a missing player as
+            `players-missing`.
           properties:
             action: { type: string, const: open }
             listId: { $ref: '#/components/schemas/RoomMoveListId' }
@@ -11246,6 +11253,8 @@ components:
       enum:
         - not-present-player
         - too-many-players
+        - another-match
+        - players-missing
         - rules-differ
         - list-in-use
         - list-unavailable
@@ -13714,7 +13723,11 @@ components:
                 properties:
                   occurrence: { type: integer, minimum: 1 }
                   availableSeats: { type: integer, minimum: 0 }
-                  accepted: { const: true, description: The current court result was collected. }
+                  accepted:
+                    description: >-
+                      The current court result was collected. The value says who vouches for it: the game's server
+                      (`server-validated`), or every player of the match reporting the same (`player-agreed`).
+                    enum: [server-validated, player-agreed]
         queuePosition:
           description: One-based position among waiting parties for the chosen activity.
           type: integer

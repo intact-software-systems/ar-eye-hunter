@@ -48,6 +48,7 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 
 import '../../setup-browser-indexeddb.ts';
 
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultOrderedTrackRate } from '../default-ordered-track-rate.ts';
 import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
@@ -160,7 +161,7 @@ describe('createBrowserWebSocketQueueBox', () => {
         expect((await service.acceptIncomingMessage(incoming)).right).toMatchObject({ kind: 'admitted' });
         await vi.waitFor(() => expect(received).toEqual([incoming.id.msgId]));
         expect((await service.enqueueOutboxIfAbsent(outgoing)).verdict).toMatchObject({ kind: 'admitted' });
-        await vi.waitFor(() => expect(readCreatedSocket().sent.map((value) => JSON.parse(value).id.msgId)).toContain(outgoing.id.msgId));
+        await vi.waitFor(() => expect(readCreatedSocket().sent.map((value) => decodeSentALMessage(value).id.msgId)).toContain(outgoing.id.msgId));
 
         serverNow = 10_000_100;
         expect((await service.acceptIncomingMessage(serverClockMessage('server', clientData.sessionId))).right)

@@ -197,10 +197,24 @@ export interface GameSessionProps<T> extends TemporaryGameProps<T> {
 }
 
 export function GameSession<T>(props: GameSessionProps<T>) {
+    return (
+        <SeatedGame entry={props.entry} scope={props.scope}>
+            {(seat) => <GameView {...props} seat={seat} />}
+        </SeatedGame>
+    );
+}
+
+export interface SeatedGameProps {
+    readonly entry: TemporaryGameEntry;
+    readonly scope: GroupScope;
+    readonly children: (seat: TemporaryGameSeat) => ReactNode;
+}
+
+/** Takes this browser's seat in the game's room, shows the game while it has one, and leaves with the page. */
+export function SeatedGame({ entry, scope, children }: SeatedGameProps) {
     const [seat, setSeat] = useState<TemporaryGameSeat>();
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
-    const { entry, scope } = props;
     useEffect(() => {
         const controller = new AbortController();
         const { signal } = controller;
@@ -227,7 +241,7 @@ export function GameSession<T>(props: GameSessionProps<T>) {
 
     return (
         <>
-            {seat ? <GameView {...props} seat={seat} /> : failed
+            {seat ? children(seat) : failed
                 ? (
                     <section role="alert">
                         Could not enter. The room may be full, expired or offline.
@@ -235,8 +249,8 @@ export function GameSession<T>(props: GameSessionProps<T>) {
                     </section>
                 )
                 : <p role="status">Connecting…</p>}
-            {seat?.returnUrl
-                ? <a href={seat.returnUrl} referrerPolicy="no-referrer">Return to Game Night</a>
+            {seat?.court
+                ? <a href={seat.court.returnUrl} referrerPolicy="no-referrer">Return to Game Night</a>
                 : <a href={location.pathname}>Exit game</a>}
         </>
     );
@@ -276,7 +290,7 @@ function GameView<T>({ seat, decodeView, children, received, renderPublic, gameT
                         Checking your seat… <button onClick={() => location.reload()}>Reconnect</button>
                     </p>
                 )}
-            {renderPublic && !seat.returnUrl && (
+            {renderPublic && !seat.court && (
                 <GameAudience
                     key={seat.sessionId}
                     seat={seat}

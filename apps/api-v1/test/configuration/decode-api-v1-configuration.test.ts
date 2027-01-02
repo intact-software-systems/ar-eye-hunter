@@ -166,6 +166,58 @@ test('Metered ICE uses the mandatory default region when no override is provided
     assert.equal(configuration.ice.region, 'eu');
 });
 
+test('Cloudflare ICE resolves its key and keeps Metered as a reserve only when both Metered values are set', () => {
+    const secrets = {
+        authenticationCredentialSecret: CONFIGURATION_SECRET_SENTINELS.authenticationCredentialSecret,
+        cloudflareTurnApiToken: CONFIGURATION_SECRET_SENTINELS.cloudflareTurnApiToken
+    };
+    const withoutReserve = validDecodeApiV1ConfigurationInput();
+    withoutReserve.environmentSource = { ice: { mode: 'cloudflare', keyId: 'turn-key' } };
+    withoutReserve.secretsSource = secrets;
+    const withReserve = validDecodeApiV1ConfigurationInput();
+    withReserve.environmentSource = { ice: { mode: 'cloudflare', keyId: 'turn-key', appName: 'rallar-production' } };
+    withReserve.secretsSource = { ...secrets, meteredApiKey: CONFIGURATION_SECRET_SENTINELS.meteredApiKey };
+
+    const { cacheTtlMs, rateLimit } = decodeApiV1Configuration(validDecodeApiV1ConfigurationInput()).ice;
+    const cloudflare = {
+        mode: 'cloudflare',
+        keyId: 'turn-key',
+        apiToken: CONFIGURATION_SECRET_SENTINELS.cloudflareTurnApiToken,
+        cacheTtlMs,
+        rateLimit
+    };
+    assert.deepEqual(decodeApiV1Configuration(withoutReserve).ice, { ...cloudflare, reserve: undefined });
+    assert.deepEqual(decodeApiV1Configuration(withReserve).ice, {
+        ...cloudflare,
+        reserve: { appName: 'rallar-production', apiKey: CONFIGURATION_SECRET_SENTINELS.meteredApiKey, region: 'eu' }
+    });
+});
+
+test('ICE rejects an incomplete provider pair and the values of a provider its mode does not use', () => {
+    const { cloudflareTurnApiToken, meteredApiKey } = CONFIGURATION_SECRET_SENTINELS;
+    const cases = [
+        { ice: { mode: 'cloudflare' }, secrets: { cloudflareTurnApiToken }, paths: ['ice.keyId'] },
+        { ice: { mode: 'cloudflare', keyId: 'turn-key' }, secrets: {}, paths: ['ice.apiToken'] },
+        { ice: { mode: 'cloudflare', keyId: 'turn-key', appName: 'rallar' }, secrets: { cloudflareTurnApiToken }, paths: ['ice.apiKey'] },
+        { ice: { mode: 'cloudflare', keyId: 'turn-key' }, secrets: { cloudflareTurnApiToken, meteredApiKey }, paths: ['ice.appName'] },
+        {
+            ice: { mode: 'metered', appName: 'rallar', keyId: 'turn-key' },
+            secrets: { meteredApiKey, cloudflareTurnApiToken },
+            paths: ['ice.apiToken', 'ice.keyId']
+        },
+        { ice: { mode: 'local', keyId: 'turn-key' }, secrets: { cloudflareTurnApiToken }, paths: ['ice.apiToken', 'ice.keyId'] }
+    ];
+    for (const testCase of cases) {
+        const input = validDecodeApiV1ConfigurationInput();
+        input.environmentSource = { ice: testCase.ice };
+        input.secretsSource = { ...(input.secretsSource as MutableApiV1ConfigurationSourceObject), ...testCase.secrets };
+
+        const error = captureConfigurationError(() => decodeApiV1Configuration(input));
+
+        assert.deepEqual(error.issues.map((issue) => issue.path), testCase.paths, JSON.stringify(testCase.ice));
+    }
+});
+
 test('local ICE ignores Metered region overrides', () => {
     const input = validDecodeApiV1ConfigurationInput();
     input.environmentSource = { ice: { region: 'us' } };
@@ -756,7 +808,8 @@ test('configuration decoder never retains or renders secret values in failures',
     setPath(input.defaultsSource, 'database.mode', 'postgres');
     setPath(input.defaultsSource, 'database.pubSub', 'postgres');
     setPath(input.defaultsSource, 'database.schemaInitialization', 'disabled');
-    setPath(input.defaultsSource, 'ice.mode', 'metered');
+    setPath(input.defaultsSource, 'ice.mode', 'cloudflare');
+    setPath(input.defaultsSource, 'ice.keyId', 'turn-key');
     setPath(input.defaultsSource, 'ice.appName', 'rallar');
     setPath(input.defaultsSource, 'ice.region', 'eu');
     setPath(input.defaultsSource, 'blackBox.operatorToken.mode', 'enabled');
@@ -790,6 +843,24 @@ test('production hardening validates the effective configuration and cannot be w
     assert.equal(error.issues.some((issue) => issue.path === 'database.mode'), true);
     assert.equal(error.issues.some((issue) => issue.path === 'publicApi.apiBaseUrl'), true);
     assert.equal(error.issues.some((issue) => issue.path === 'ice.mode'), true);
+});
+
+test('production hardening accepts either TURN provider', () => {
+    for (const ice of [{ mode: 'metered', appName: 'rallar' }, { mode: 'cloudflare', keyId: 'turn-key' }]) {
+        const input = validDecodeApiV1ConfigurationInput();
+        input.profileName = 'prod-hardened';
+        input.environmentSource = { ice };
+        input.secretsSource = {
+            ...(input.secretsSource as MutableApiV1ConfigurationSourceObject),
+            ...(ice.mode === 'metered'
+                ? { meteredApiKey: CONFIGURATION_SECRET_SENTINELS.meteredApiKey }
+                : { cloudflareTurnApiToken: CONFIGURATION_SECRET_SENTINELS.cloudflareTurnApiToken })
+        };
+
+        const error = captureConfigurationError(() => decodeApiV1Configuration(input));
+
+        assert.deepEqual(error.issues.filter((issue) => issue.path.startsWith('ice.')), [], ice.mode);
+    }
 });
 
 test('only the prod-hardened profile enables production hardening', () => {

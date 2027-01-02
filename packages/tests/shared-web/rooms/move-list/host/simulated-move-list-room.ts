@@ -18,6 +18,7 @@ import {
 } from '@shared/api/room-directors/room-director-succession-presence.ts';
 import { readRoomDirectorSuccession, type RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
 
 import { createManualTimers } from '../../../../shared/resilience/manual-timers.ts';
 import { createGroupSnapshotFixture } from '../../../authoritative-group-fixtures.ts';
@@ -56,10 +57,14 @@ export class SimulatedBrowser {
     isConnected = true;
     /** The room's events do not reach this page. */
     isDeaf = false;
+    /** When this page stood still and so stopped renewing its lease; null once it read the room again. */
+    stoodStillAtMs: number | null = null;
     list: HostedRoomMoveList;
     events: HostedRoomMoveList.RoomEvents | null = null;
     hear: RoomMoveListLink.Listener | null = null;
     private readonly room: SimulatedMoveListRoom;
+    /** What waits until the page runs again; null while it runs. */
+    private waiting: (() => void | Promise<void>)[] | null = null;
 
     constructor(room: SimulatedMoveListRoom, name: string, storage = new MemoryStorage()) {
         this.room = room;
@@ -81,12 +86,33 @@ export class SimulatedBrowser {
         let listId: string | undefined;
         let moves: RoomMoveList.Move[] = [];
         for (const update of this.updates) {
-            if (update.status === 'current' || update.status === 'ended') {
+            if (update.status === 'current') {
                 moves = update.list?.listId === listId ? [...moves, ...update.moves] : [...update.moves];
                 listId = update.list?.listId;
             }
         }
         return moves;
+    }
+
+    /** Runs a timer or an event of this page now, or once the page no longer stands still. */
+    async run(task: () => void | Promise<void>): Promise<void> {
+        if (this.waiting === null) {
+            return await task();
+        }
+        this.waiting.push(task);
+    }
+
+    standStill(): void {
+        this.waiting = [];
+        this.stoodStillAtMs = this.room.timers.nowMs();
+    }
+
+    async runAgain(): Promise<void> {
+        const tasks = this.waiting ?? [];
+        this.waiting = null;
+        for (const task of tasks) {
+            await task();
+        }
     }
 
     open(listId: string): ReturnType<HostedRoomMoveList['change']> {
@@ -195,6 +221,17 @@ export class SimulatedMoveListRoom {
         browser.events?.connectionReturned();
     }
 
+    /** The page stands still and nobody notices, until the server misses a renewal of its lease. */
+    freeze(name: string): void {
+        const browser = this.browser(name);
+        browser.standStill();
+        this.timers.schedule(() => {
+            if (browser.stoodStillAtMs !== null) {
+                this.closeSession(name);
+            }
+        }, LEASE_MS);
+    }
+
     /** The player leaves the room for good. */
     leave(name: string): void {
         this.vanish(name);
@@ -268,7 +305,7 @@ export class SimulatedMoveListRoom {
         const compareDeadline = (deadlineMs: number) => this.timers.nowMs() >= deadlineMs ? 'at-or-after' as const : 'before' as const;
         return new HostedRoomMoveList({
             room: ROOM,
-            timers: this.timers,
+            timers: this.timersOf(browser),
             storage: browser.storage,
             session: () => ({ clientId: name, sessionId: name }) as AuthSession,
             isConnected: () => browser.isConnected,
@@ -278,6 +315,7 @@ export class SimulatedMoveListRoom {
                     throw new Error('The server is out of reach.');
                 }
                 browser.view = this.snapshot;
+                browser.stoodStillAtMs = null;
             },
             nowEpochMs: () => this.timers.nowMs(),
             compareDeadline,
@@ -319,6 +357,23 @@ export class SimulatedMoveListRoom {
         });
     }
 
+    private timersOf(browser: SimulatedBrowser): Timers {
+        return {
+            nowMs: () => this.timers.nowMs(),
+            schedule: (run, delayMs) => {
+                let isCancelled = false;
+                const cancel = this.timers.schedule(
+                    () => browser.run(() => isCancelled ? undefined : run()),
+                    delayMs
+                );
+                return () => {
+                    isCancelled = true;
+                    cancel();
+                };
+            }
+        };
+    }
+
     private send(from: string, frame: RoomMoveListFrame, { sessionId, route }: RoomMoveListLink.Address): void {
         const text = JSON.stringify(frame);
         if (!validateRallarJsonPayload(frame).ok) {
@@ -332,10 +387,13 @@ export class SimulatedMoveListRoom {
             this.carried.push(carried);
             this.carry(carried).forEach((delayMs) =>
                 this.timers.schedule(() => {
-                    this.browsers.get(to)?.hear?.(decodeRoomMoveListFrame(JSON.parse(text)), {
-                        sessionId: from,
-                        route: route === 'stored' ? 'direct-or-stored' : route
-                    });
+                    const receiver = this.browsers.get(to);
+                    void receiver?.run(() =>
+                        receiver.hear?.(decodeRoomMoveListFrame(JSON.parse(text)), {
+                            sessionId: from,
+                            route: route === 'stored' ? 'direct-or-stored' : route
+                        })
+                    );
                 }, delayMs)
             );
         }
@@ -375,20 +433,22 @@ export class SimulatedMoveListRoom {
         for (const name of this.browsers.keys()) {
             this.timers.schedule(() => {
                 const browser = this.browsers.get(name);
-                if (browser?.isConnected && !browser.isDeaf && browser.view.group.snapshotVersion < snapshotVersion) {
-                    browser.view = next;
-                    browser.events?.roomChanged();
-                }
+                void browser?.run(() => {
+                    if (browser.isConnected && !browser.isDeaf && browser.view.group.snapshotVersion < snapshotVersion) {
+                        browser.view = next;
+                        browser.events?.roomChanged();
+                    }
+                });
             }, this.roomEventDelay(name));
         }
     }
 
     /** A page renews its own lease, and learns nothing of the renewals of others. */
-    private toOwnView({ name, view, isConnected }: SimulatedBrowser): GroupSnapshot {
+    private toOwnView({ name, view, isConnected, stoodStillAtMs }: SimulatedBrowser): GroupSnapshot {
         if (!isConnected) {
             return view;
         }
-        const nowMs = this.timers.nowMs();
+        const nowMs = stoodStillAtMs ?? this.timers.nowMs();
         const own = { principalId: name, sessionId: name, expiresAtEpochMs: nowMs + LEASE_MS };
         const succession = readRoomDirectorSuccession(view.group.metadata);
         // Its renewals never paused, so a lease that this view still shows did not end in between.

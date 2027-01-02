@@ -1,5 +1,5 @@
 {
-  "description": "No-browser API-v1 shared move list with two players. The server seats both from their presence and numbers and times each move; a stale number, other rules, a running list and a move after the end each get their own refusal code. A retried move returns its first receipt. One report leaves the result unconfirmed, equal reports agree, and a new list then replaces the finished one.",
+  "description": "No-browser API-v1 shared move list with two players. The server seats both from their presence and numbers and times each move; a stale number, other rules, a running list and a move after the end each get their own refusal code. A retried move returns its first receipt. One report leaves the result unconfirmed, equal reports agree, and a new list then replaces the finished one. A room that is no court of an event also opens a list under any id while one of its players is away.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -188,7 +188,8 @@
           "displayName": "Move list room {runId}",
           "kind": "room",
           "joinMode": "open",
-          "createdByPrincipalId": "{playeraClientId}"
+          "createdByPrincipalId": "{playeraClientId}",
+          "maxMembers": 2
         }
       },
       "expect": {
@@ -824,6 +825,100 @@
             "lastNumber": 0
           },
           "moves": []
+        }
+      }
+    },
+    {
+      "name": "playerAReportsOnTheSecondList",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-report-second-list-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "report",
+          "listId": "list-two-{runId}",
+          "lastNumber": 0,
+          "value": {
+            "winner": 1,
+            "points": 3
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "reported",
+          "result": {
+            "status": "unconfirmed",
+            "trust": "player-reported",
+            "lastNumber": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "disconnectPlayerBPresence",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{playerbSessionId}/disconnect/requests/movelist-playerb-disconnects-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "generationId": "movelist-generation-{runId}",
+          "principalId": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "aRoomThatIsNoCourtOpensAListWhileAPlayerIsAway",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-open-third-list-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "open",
+          "listId": "list-three-{runId}",
+          "rulesId": "rules@1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "opened",
+          "list": {
+            "listId": "list-three-{runId}",
+            "seats": [
+              {
+                "seat": 1,
+                "principalId": "{playeraClientId}"
+              }
+            ],
+            "lastNumber": 0,
+            "result": null
+          }
         }
       }
     }

@@ -25,6 +25,7 @@ import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } fr
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 const LARGEST_FRAME_BYTES = AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
@@ -59,15 +60,15 @@ describe('the room an application leaves for the page\'s own messages on a slow 
         expect(line.service.sendLive(pageMessage(AppTopics.rtcSignaling))).toBe('sent');
 
         expect(line.native.sent.slice(0, -1).map(computeUtf8ByteLength).every((bytes) => bytes <= LARGEST_FRAME_BYTES)).toBe(true);
-        expect(readMsgIds(line).slice(0, -1)).toEqual(['large-0', 'large-1']);
+        expect(readMsgIds(line).slice(0, -1)).toEqual(['large-0', 'large-1', 'large-2']);
     });
 
     it('takes a signal behind as many of the largest fast messages as the socket takes', async () => {
         const line = await openSlowLine();
 
-        const results = ['fast-0', 'fast-1', 'fast-2'].map((id) => line.service.sendLive(largestMessage('fast', id)));
+        const results = ['fast-0', 'fast-1', 'fast-2', 'fast-3'].map((id) => line.service.sendLive(largestMessage('fast', id)));
 
-        expect(results).toEqual(['sent', 'sent', 'congested']);
+        expect(results).toEqual(['sent', 'sent', 'sent', 'congested']);
         expect(line.service.sendLive(pageMessage(AppTopics.rtcSignaling))).toBe('sent');
     });
 
@@ -158,10 +159,13 @@ async function untilTheOutboxWaits(line: SlowLine): Promise<void> {
 }
 
 function readMsgIds(line: SlowLine): readonly string[] {
-    return line.native.sent.map((frame) => JSON.parse(frame).id.msgId);
+    return line.native.sent.map((frame) => decodeSentALMessage(frame).id.msgId);
 }
 
-/** A quote takes four bytes of a frame and two of a payload, so the frame is full before the payload is. */
+/**
+ * A quote takes four bytes of an envelope and two of a payload, so the envelope is full before the payload is. The slim form
+ * the socket sends holds the payload as it is, so this frame is half as large, and two of them stay just under the limit.
+ */
 function largestMessage(reliability: Reliability, msgId: string): ALMessage {
     const emptyBytes = computeALMessageEnvelopeBytes(roomMessage(reliability, msgId, '')).right!;
     const quotes = Math.floor((LARGEST_FRAME_BYTES - OUTBOX_ADDITION_BYTES - emptyBytes) / 4);

@@ -18,6 +18,7 @@ import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import { expect, it, onTestFinished } from 'vitest';
+import { decodeSentALMessage } from '../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
 import { createClientSnapshot } from '../state-sync/http/rest-state-snapshot-read-test-fixtures.ts';
@@ -242,7 +243,7 @@ function toClientSnapshotRow(session: SessionGeneration, nowEpochMs: number, com
 
 /** The session generations a written frame's client snapshot names; the row is one snapshot page. */
 export function toNamedGenerations(frame: string): readonly string[] {
-    const page = JSON.parse(decodePersistedALMessage(frame).payload.resource) as StateSnapshotPage;
+    const page = JSON.parse(decodeSentALMessage(frame).payload.resource) as StateSnapshotPage;
     const snapshot = JSON.parse(page.chunk) as ClientSnapshot;
     return snapshot.activeSessions.map((session) => `${session.sessionId}:${session.generationId}`);
 }

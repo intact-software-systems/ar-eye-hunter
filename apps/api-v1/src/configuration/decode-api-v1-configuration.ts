@@ -13,6 +13,7 @@ import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 
 import { orderCrdtDocumentPolicies } from '../crdt/order-crdt-document-policies.ts';
+import { decodeApiV1Ice } from '../ice/decode-api-v1-ice.ts';
 import { decodeApiV1Nearby } from '../nearby/decode-api-v1-nearby.ts';
 import { decodeApiV1Parties } from '../parties/decode-api-v1-parties.ts';
 import type {
@@ -27,7 +28,6 @@ import type {
     ApiV1DatabasePoolConfiguration,
     ApiV1FriendsConfiguration,
     ApiV1HttpConfiguration,
-    ApiV1IceConfiguration,
     ApiV1ObservabilityConfiguration,
     ApiV1OperatorTokenConfiguration,
     ApiV1PGliteEvidenceConfiguration,
@@ -123,7 +123,7 @@ export function decodeApiV1Configuration(
         parties: decodeApiV1Parties(decoder),
         topology: decodeTopology(decoder),
         appInbox: decodeAppInbox(decoder),
-        ice: decodeIce(decoder, secrets),
+        ice: decodeApiV1Ice(decoder, secrets),
         crdt: decodeCrdt(decoder),
         grantedWsTopics: roomWsTopics.grantedWsTopics,
         roomScopedWsTopics: roomWsTopics.roomScopedWsTopics,
@@ -651,43 +651,6 @@ function decodeAppInboxNewLaneHeldRows(decoder: ApiV1ConfigurationValueDecoder, 
         );
     }
     return newLaneHeldRows;
-}
-
-function decodeIce(
-    decoder: ApiV1ConfigurationValueDecoder,
-    secrets: ApiV1ConfigurationSecrets
-): ApiV1IceConfiguration {
-    const mode = decoder.enumeration('ice.mode', ['local', 'metered'] as const);
-    const cacheTtlMs = decoder.integer('ice.cacheTtlMs', 1);
-    const rateLimit = {
-        windowMs: decoder.integer('ice.rateLimit.windowMs', 1),
-        requests: decoder.replicaLimitShare('ice.rateLimit.requests', 1)
-    };
-    if (mode === 'metered') {
-        return {
-            mode,
-            appName: decoder.nonEmptyString('ice.appName'),
-            apiKey: decoder.requireSecret('meteredApiKey', secrets.meteredApiKey),
-            region: decoder.nonEmptyString('ice.region'),
-            cacheTtlMs,
-            rateLimit
-        };
-    }
-    if (decoder.hasValue('ice.appName')) {
-        decoder.invariant(
-            'ice.appName',
-            'local-ice-field',
-            'Local ICE does not accept a Metered provider app name.'
-        );
-    }
-    if (secrets.meteredApiKey !== undefined) {
-        decoder.invariant(
-            'ice.apiKey',
-            'local-ice-api-key',
-            'Local ICE does not accept a Metered API key.'
-        );
-    }
-    return { mode: 'local', cacheTtlMs, rateLimit };
 }
 
 function decodeCrdt(

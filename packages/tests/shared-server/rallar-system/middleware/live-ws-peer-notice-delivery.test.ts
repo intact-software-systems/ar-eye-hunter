@@ -9,6 +9,7 @@ import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
 import { createRallarMiddlewareTestRuntime } from './rallar-middleware-test-runtime.ts';
@@ -130,7 +131,7 @@ describe('middleware remote live WS notices', () => {
 
         expect(native.sent).toHaveLength(sentCount);
         if (sentCount > 0) {
-            expect(JSON.parse(String(native.sent[0])).payload.resource).toBe(JSON.stringify({ value: mode }));
+            expect(decodeSentALMessage(String(native.sent[0])).payload.resource).toBe(JSON.stringify({ value: mode }));
         }
     });
 

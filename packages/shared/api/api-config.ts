@@ -192,6 +192,33 @@ export interface IceConfig {
     readonly expiresAtEpochMs: number;
 }
 
+export function validateIceServers(value: ApiJsonValue | undefined): readonly string[] {
+    return Array.isArray(value)
+        ? value.flatMap(validateIceServer)
+        : ['ICE configuration must have an iceServers array.'];
+}
+
+function validateIceServer(server: ApiJsonValue): readonly string[] {
+    if (!isApiJsonObject(server)) {
+        return ['ICE server must be an object.'];
+    }
+    const issues: string[] = [];
+    const urls = typeof server.urls === 'string' ? [server.urls] : server.urls;
+    if (
+        !Array.isArray(urls) || urls.length === 0 ||
+        urls.some((url) => typeof url !== 'string' || url.trim().length === 0)
+    ) {
+        issues.push('ICE server must have non-empty URL strings.');
+    }
+    if (server.username !== undefined && typeof server.username !== 'string') {
+        issues.push('ICE server username must be a string.');
+    }
+    if (server.credential !== undefined && typeof server.credential !== 'string') {
+        issues.push('ICE server credential must be a string.');
+    }
+    return issues;
+}
+
 export interface LoginRequest {
     readonly username: string;
     readonly password: string;

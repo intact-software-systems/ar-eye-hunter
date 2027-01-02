@@ -81,8 +81,8 @@ export interface ScriptedTransportFaultPort extends TransportFaultPort, WebSocke
 type TransportFaultStage = 'readiness' | 'frame' | 'backpressure';
 
 /**
- * Both carriers write `JSON.stringify(ALMessage)`, so these facts are read out of the AL envelope:
- * the typeId sits under `payload`, and a control payload's own identities are a JSON string in
+ * Both carriers show a fault `JSON.stringify(ALMessage)`, whichever form the frame then takes, so these facts are read out of
+ * the AL envelope: the typeId sits under `payload`, and a control payload's own identities are a JSON string in
  * `payload.resource`.
  */
 interface SerializedFrameFacts {

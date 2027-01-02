@@ -10,7 +10,6 @@ import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/liv
 import { createServerPublishRoomAudienceReader } from '@shared-server/rallar-system/websocket/read-server-publish-room-audience.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import {
@@ -27,6 +26,7 @@ import {
 } from '@shared/websocket/json-web-socket-server.ts';
 
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createGroupSnapshot } from '../rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
@@ -285,5 +285,5 @@ function toScope(
 }
 
 function readReceivedTypeIds(player: TestWebSocket): readonly string[] {
-    return player.sent.map((sent) => decodePersistedALMessage(sent).payload.typeId);
+    return player.sent.map((sent) => decodeSentALMessage(sent).payload.typeId);
 }

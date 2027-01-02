@@ -723,9 +723,11 @@ between the connection gate and the sender gate:
    is counted as its refusal, with no NACK. `decodeALMessageValue`
    refuses a payload whose `payload.resource` is over 65,536 UTF-8 bytes, and an
    envelope whose compact JSON, counted in UTF-8 bytes after the parse, is over
-   131,072. On the socket path the raw frame already carries a payload's
-   re-escaped form, so limit 2 drops such a frame first; the decoder's envelope
-   check matters for the other carriers. It also refuses route ids over 128
+   131,072. A JSON frame already carries a payload's re-escaped form, so limit 2
+   drops such a frame first. A frame in the
+   [slim form](../../../../docs/rallar-api-reference.md#the-text-of-a-message-on-the-wire)
+   carries the payload as it is, so a frame under 128 KiB can hold an envelope
+   over it, which this check drops. It also refuses route ids over 128
    characters, collections over 256 entries, and a `ttlHops` or visited list
    over 64. The socket ingress records nothing for a frame that does not decode,
    and the service discards the answer, so this drop is silent too.

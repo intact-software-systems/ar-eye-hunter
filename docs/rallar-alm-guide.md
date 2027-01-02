@@ -525,7 +525,8 @@ application that numbers its own sends outside a room is not checked; mixing the
 
 These ship as preview, the first four by the ruling of 2026-11-27:
 
-- granted topics and subscriptions (`access: 'granted'`, `subscribe(listener)`);
+- granted topics and subscriptions (`access: 'granted'`, `subscribe(listener)`). One app uses them,
+  [Rallar Stage](../apps/rallar-stage/README.md), with local evidence only: it is not deployed;
 - signed receipts through relays;
 - ordered subscription entry;
 - `hop` and `subtree` receipts (`qos.ack` algorithms in

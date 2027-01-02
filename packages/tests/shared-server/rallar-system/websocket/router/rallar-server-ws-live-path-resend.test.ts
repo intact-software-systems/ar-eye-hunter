@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_NACK_TYPE_ID, isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import { UNREACHED_TRACK_RATE_CAPACITY_LIMITS } from '../../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import {
@@ -233,13 +233,13 @@ function createOrderedSend(fixture: LiveRoomClusterFixture, seq: number): ALMess
 
 /** The payload type of each control frame a socket was written. */
 function readControlTypeIds(socket: SimulatedWebSocket): readonly string[] {
-    return socket.sent.map((frame) => decodePersistedALMessage(frame).payload.typeId).filter(isALControlTypeId);
+    return socket.sent.map((frame) => decodeSentALMessage(frame).payload.typeId).filter(isALControlTypeId);
 }
 
 /** The deadline each message frame a socket was written carries. */
 function readMessageDeadlines(socket: SimulatedWebSocket): readonly (number | undefined)[] {
     return socket.sent
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((message) => !isALControlTypeId(message.payload.typeId))
         .map((message) => message.constraints?.expiresAtMs);
 }

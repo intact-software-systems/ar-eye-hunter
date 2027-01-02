@@ -11,6 +11,7 @@ import {
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -21,6 +22,7 @@ import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { createGroupSnapshot } from '../../../../packages/tests/shared-server/rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
 import { createOpenTestWebSocket } from '../../../../packages/tests/shared-server/rallar-system/websocket/test-support/open-test-websocket.ts';
+import { decodeSentALMessage } from '../../../../packages/tests/shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
 import {
     createLiveRoomRuntime,
@@ -52,7 +54,7 @@ for (const cacheState of ['cold', 'older-empty', 'same-tuple-expired'] as const)
 
             await runtime.router.route(message);
             assert.deepEqual(runtime.sent.map((send) => send.sessionId), ['session-2']);
-            assert.ok(runtime.sent.every((send) => send.encoded === JSON.stringify(message)));
+            assert.ok(runtime.sent.every((send) => send.encoded === toALWireText(message)));
             assert.equal(runtime.reads.snapshots, 1);
             assert.equal(runtime.reads.revisions, 0);
             assert.deepEqual(findGroupStateSnapshotByRef(snapshot.group, runtime.manager), cached);
@@ -85,7 +87,7 @@ test('API authorized broadcast keeps exclusions and closed connections out of th
         );
 
         await runtime.router.route(message);
-        assert.deepEqual(runtime.sent, [{ sessionId: 'session-2', encoded: JSON.stringify(message) }]);
+        assert.deepEqual(runtime.sent, [{ sessionId: 'session-2', encoded: toALWireText(message) }]);
     }
     finally {
         runtime.service.dispose();
@@ -110,7 +112,7 @@ test('authorized room authority requires the exact application, workspace, and r
             await runtime.router.route(message);
         }
         assert.deepEqual(
-            runtime.sent.filter((send) => decodePersistedALMessage(send.encoded).route.topicId === 'room.chat'),
+            runtime.sent.filter((send) => decodeSentALMessage(send.encoded).route.topicId === 'room.chat'),
             []
         );
     }
@@ -188,7 +190,7 @@ test('transformed proxy targets and public publishes never inherit room authorit
         assert.deepEqual(runtime.sent.map((send) => send.sessionId), ['outsider', 'session-2']);
         assert.equal(
             runtime.sent[0]?.encoded,
-            JSON.stringify({
+            toALWireText({
                 ...message,
                 targets: { mode: 'unicast', toPeerId: 'outsider' }
             })
@@ -274,12 +276,12 @@ test('a WS-carried room multicast reaches the other admitted members live and ne
 
         const accepted = await runtime.service.acceptIncomingMessage(message, 'session-1');
         assert.deepEqual(accepted.right, { kind: 'admitted' });
-        const roomSends = () => runtime.sent.filter((send) => decodePersistedALMessage(send.encoded).route.topicId === 'room.chat');
+        const roomSends = () => runtime.sent.filter((send) => decodeSentALMessage(send.encoded).route.topicId === 'room.chat');
         await waitForRoomSends(() => roomSends().length >= 2);
 
         assert.deepEqual(roomSends(), [
-            { sessionId: 'session-2', encoded: JSON.stringify(message) },
-            { sessionId: 'session-3', encoded: JSON.stringify(message) }
+            { sessionId: 'session-2', encoded: toALWireText(message) },
+            { sessionId: 'session-3', encoded: toALWireText(message) }
         ]);
     }
     finally {
@@ -308,7 +310,7 @@ test('a live-only receiver room multicast answers its origin with the admitted a
         );
 
         assert.deepEqual((await runtime.service.acceptIncomingMessage(message, 'session-1')).right, { kind: 'admitted' });
-        const roomSends = () => runtime.sent.filter((send) => decodePersistedALMessage(send.encoded).route.topicId === 'room.chat');
+        const roomSends = () => runtime.sent.filter((send) => decodeSentALMessage(send.encoded).route.topicId === 'room.chat');
         await waitForRoomSends(() => roomSends().length >= 2);
         for (const recipient of ['session-2', 'session-3']) {
             await runtime.service.acceptIncomingMessage(receiverAck(message, recipient), recipient);
