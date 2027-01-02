@@ -59,13 +59,25 @@ export function readPublicGames({ directory, apps }: GameCatalogInput): readonly
     }
     games.push(publishUnlinkedGame(directory, 'rallar-cards', Cards));
     games.push(publishUnlinkedGame(directory, 'rallar-party', Party));
+    games.push(
+        publishUnlinkedGame(directory, 'rallar-party', {
+            publicDescription: Party.beaconDescription,
+            publicArtwork: Party.beaconArtwork
+        })
+    );
     return games;
 }
 
 function publishUnlinkedGame(
     directory: string,
     key: 'rallar-cards' | 'rallar-party',
-    { publicDescription: game, publicArtwork }: typeof Cards | typeof Party
+    { publicDescription: game, publicArtwork }: {
+        publicDescription:
+            | typeof Cards.publicDescription
+            | typeof Party.publicDescription
+            | typeof Party.beaconDescription;
+        publicArtwork: string;
+    }
 ): PublicGame {
     return {
         gameKey: key + '/' + game.id,
@@ -79,7 +91,7 @@ function publishUnlinkedGame(
 }
 
 function publishArtwork(directory: string, key: string, image: string): string | undefined {
-    if (!/^\/[a-z0-9-]+\.(png|webp)$/.test(image)) {
+    if (image !== Party.beaconArtwork && !/^\/[a-z0-9-]+\.(png|webp)$/.test(image)) {
         return;
     }
     const source = new URL('../../apps/' + key + '/public' + image, import.meta.url);

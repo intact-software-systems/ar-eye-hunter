@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 
 import {
     startRejoinAfterSuspension,
@@ -10,6 +10,8 @@ import { createRallarRoomMatch, type RallarRoomMatch } from '@shared-web/browser
 import { isLostConnectionEnd } from '@shared-web/browser/session/is-lost-connection-end.ts';
 import { rejoinTemporaryGame, type TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
+
+import { GameMessagesContext } from './game-messages.ts';
 
 type RoomMatchActions = Pick<RallarRoomMatch, 'start' | 'play' | 'deal' | 'pass' | 'playAgain'>;
 
@@ -38,6 +40,7 @@ export function useRoomMatch(
     seat: TemporaryGameSeat,
     options: Omit<RallarRoomMatch.Options, 'matchId' | 'place'>
 ): RoomMatch | undefined {
+    const text = useContext(GameMessagesContext);
     const [opened, setOpened] = useState<OpenedMatch>();
     const [view, setView] = useState<RoomMatchView>();
     const [isStranded, setStranded] = useState(false);
@@ -70,17 +73,12 @@ export function useRoomMatch(
         view,
         ...opened.actions,
         reconnect: isStranded && hasSeat ? () => opened.wayBack.resume() : null,
-        seatEnd: hasSeat ? null : toSeatEnd(seat)
+        seatEnd: hasSeat
+            ? null
+            : seat.court
+            ? text.tableSeatEnded
+            : text.roomSeatEnded(ROOM_GUEST_LIFETIME_MS / 3_600_000)
     };
-}
-
-/** The server names no cause. Most seats in a private room end with the room, and the others are told how it works too. */
-function toSeatEnd({ court }: TemporaryGameSeat): string {
-    return court
-        ? 'Your seat at this table has ended.'
-        : `Your seat in this room has ended. A room lasts at most ${
-            ROOM_GUEST_LIFETIME_MS / 3_600_000
-        } hours. Exit the game to host or join another.`;
 }
 
 /** Takes the seat again after a lost connection. `setStranded` learns whether the page waits for its player instead. */

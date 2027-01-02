@@ -183,7 +183,7 @@ Table, Game Night, Cards and Party package the built assets and server entry
 together with `scripts/game-worker/build.ts`. The Worker serves the SPA,
 forwards same-origin API and WebSocket traffic and returns the page origin
 in the API settings. The API keeps rooms, and the turns of its game servers.
-Checkers and Hearts have no game server: the players' pages judge the moves of the room's move list.
+Checkers, Hearts and Beacon Dash have no game server: the players' pages judge the moves of the room's move list.
 
 All four deploy automatically with the other apps. The default API origin is
 `https://api.rallar.intactss.com`. To override it, use `TABLE_API_TARGET`,
@@ -211,7 +211,7 @@ evening runs:
   not roll the API back past this release once such a court was opened.
 
 The hosted API registers the same games on every replica. Game Night offers
-Checkers through Table, Hearts through Cards and Trivia through Party. Party
+Checkers through Table, Hearts through Cards, and Trivia and Beacon Dash through Party. Party
 also hosts standalone Sketch. Private
 rooms and event results stay out of public listings.
 

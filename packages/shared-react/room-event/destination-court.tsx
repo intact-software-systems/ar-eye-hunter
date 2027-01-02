@@ -9,9 +9,11 @@ interface DestinationCourtProps extends EventActions {
     readonly event: RallarRoomEvent;
     readonly view: RoomEvent.View;
     readonly index: number;
+    readonly destination?: Destination;
 }
 
 interface Destination {
+    readonly language?: string;
     readonly name: string;
     readonly app: string;
     readonly description: string;
@@ -51,17 +53,23 @@ const acceptedResults = {
 export function DestinationCourt(props: DestinationCourtProps) {
     const { view, index } = props;
     const { activity, capacity, availableSeats, accepted } = view.courts[index];
-    if (activity !== 'hearts' && activity !== 'checkers' && !(activity === 'trivia' && capacity === 6)) {
+    const destination = props.destination ??
+        (activity === 'hearts' || activity === 'checkers' || activity === 'trivia' && capacity === 6
+            ? destinations[activity]
+            : undefined);
+    if (!destination) {
         return <p>Unsupported game</p>;
     }
-    const { description, minimumPlayers = capacity, ...destination } = destinations[activity];
+    const { description, minimumPlayers = capacity } = destination;
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
             <div className="night-table">
                 <span>Table {index + 1} · {destination.name}</span>
                 <span>{capacity - availableSeats} of {capacity} seats taken</span>
             </div>
-            <p>{accepted ? destination.name + acceptedResults[accepted] : description}</p>
+            <p lang={accepted ? undefined : destination.language}>
+                {accepted ? destination.name + acceptedResults[accepted] : description}
+            </p>
             <CourtActions {...props} {...destination} minimumPlayers={minimumPlayers} />
         </section>
     );
