@@ -3,34 +3,27 @@ import type { CourtLaunch } from '@shared/api/room-events/court-destination.ts';
 import { decodeCourtReceipt, type CourtReceipt } from '@shared/api/room-events/court-receipt.ts';
 import type { CourtDestinationPolicy } from '@shared/api/room-guests/court-destination-policy.ts';
 
-import type { RoomOwnedAppData } from '../../../app-data/room-owned-app-data.ts';
 import type { RoomMoveListRepository } from '../../room-move-lists/room-move-list-repository.ts';
 import type { CourtResult } from './court-result.ts';
 import { readAgreedCourtResult } from './read-agreed-court-result.ts';
-import { readSavedCourtResult } from './read-saved-court-result.ts';
 
 export interface CourtResultSources {
-    readonly data: Pick<RoomOwnedAppData, 'read'>;
     readonly moveLists: Pick<RoomMoveListRepository, 'findList'>;
 }
 
-/** Collects the match from the source its deployment names. Only the event roster receives points. */
+/** Collects the match that its players agreed on. Only the event roster receives points. */
 export async function collectReceipt(
-    { data, moveLists }: CourtResultSources,
+    { moveLists }: CourtResultSources,
     launch: CourtLaunch,
     policy: CourtDestinationPolicy
 ): Promise<CourtReceipt> {
     const { destination, grants } = launch;
-    const { result: source } = policy;
     if (destination.activity !== policy.activity || !isSameGroupScope(destination.room, policy.destination)) {
         throw new TypeError('Wrong court deployment.');
     }
-    const { trust, digest, standings } = source.from === 'room-save'
-        ? await readSavedCourtResult(data, launch, { ...policy, result: source })
-        : await readAgreedCourtResult(moveLists, launch, policy);
+    const { digest, standings } = await readAgreedCourtResult(moveLists, launch, policy);
     return decodeCourtReceipt({
         destination,
-        trust,
         digest,
         awards: computeAwards(standings, grants, policy)
     });

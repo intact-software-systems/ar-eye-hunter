@@ -45,11 +45,6 @@ const destinations: Readonly<Record<'trivia' | 'hearts' | 'checkers', Destinatio
     }
 };
 
-const acceptedResults = {
-    'server-validated': ' result accepted',
-    'player-agreed': ' result agreed by the players'
-};
-
 export function DestinationCourt(props: DestinationCourtProps) {
     const { view, index } = props;
     const { activity, capacity, availableSeats, accepted } = view.courts[index];
@@ -68,7 +63,7 @@ export function DestinationCourt(props: DestinationCourtProps) {
                 <span>{capacity - availableSeats} of {capacity} seats taken</span>
             </div>
             <p lang={accepted ? undefined : destination.language}>
-                {accepted ? destination.name + acceptedResults[accepted] : description}
+                {accepted ? destination.name + ' result agreed by the players' : description}
             </p>
             <CourtActions {...props} {...destination} minimumPlayers={minimumPlayers} />
         </section>

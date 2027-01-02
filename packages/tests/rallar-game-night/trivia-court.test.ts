@@ -58,11 +58,9 @@ it('opens Trivia from a claimed seat and offers collection once two seats are ta
     expect(button({ ...alone, offer: { ...offer, occurrence: 1 } }, 'Open Trivia')).toBeUndefined();
 });
 
-it('says who confirmed a collected result', () => {
-    const accepted = (trust: 'server-validated' | 'player-agreed') => renderCourt({ ...view, courts: [{ ...court, accepted: trust }] }).textContent;
-    expect(accepted('server-validated')).toContain('Trivia result accepted');
-    expect(accepted('player-agreed')).toContain('Trivia result agreed by the players');
-    expect(accepted('player-agreed')).not.toContain('accepted');
+it('says that the players agreed on a collected result', () => {
+    const collected = renderCourt({ ...view, courts: [{ ...court, accepted: true }] }).textContent;
+    expect(collected).toContain('Trivia result agreed by the players');
 });
 
 it.each([

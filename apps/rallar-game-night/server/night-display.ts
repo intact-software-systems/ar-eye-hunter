@@ -4,7 +4,6 @@ import { ScreenPairing } from '../../../packages/shared-server/game/screen-pairi
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { isSameGroupRef } from '../../../packages/shared/api/api-type-utils.ts';
 import { validateRallarRouteId } from '../../../packages/shared/api/rallar-validation.ts';
-import type { CourtReceipt } from '../../../packages/shared/api/room-events/court-receipt.ts';
 import { decodeRoomEventView } from '../../../packages/shared/api/room-events/decode-room-event-view.ts';
 import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
 import { KeyedRateLimiter } from '../../../packages/shared/cache/keyed-rate-limiter.ts';
@@ -20,7 +19,7 @@ export interface NightTile {
     readonly round: number;
     readonly seats: number;
     readonly capacity: number;
-    readonly result: CourtReceipt['trust'] | null;
+    readonly hasResult: boolean;
 }
 
 export interface NightDisplay {
@@ -89,7 +88,7 @@ function toNightDisplay(event: RoomEvent.View): NightDisplay | undefined {
                 round: occurrence,
                 seats: capacity - availableSeats,
                 capacity,
-                result: accepted ?? null
+                hasResult: accepted === true
             });
         }
     }

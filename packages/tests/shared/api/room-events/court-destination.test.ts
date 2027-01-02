@@ -57,7 +57,7 @@ it('requires explicitly trusted launch and return destinations', async () => {
         destination: { applicationId: 'cards', workspaceId: 'default' },
         capacity: 4,
         protocol: 'hearts.v1',
-        result: { from: 'room-save', authority: 'cards', namespace: 'cards', storeName: 'hearts' },
+        result: { from: 'player-agreement' },
         launchUrl: 'https://cards.test/',
         returnUrl: 'https://table.test/'
     };
@@ -71,17 +71,13 @@ it('requires explicitly trusted launch and return destinations', async () => {
     for (const launchUrl of ['http://cards.test/', 'https://user@cards.test/', 'https://cards.test/?next=other', 'https://cards.test/#redirect']) {
         expect(() => decodeGuestEventPolicy({ ...policy, courtDestinations: [{ ...config, launchUrl }] })).toThrow();
     }
-    const agreement = { ...config, result: { from: 'player-agreement' } };
-    expect(decodeGuestEventPolicy({ ...policy, courtDestinations: [agreement] }).courtDestinations).toEqual([agreement]);
     for (
         const result of [
             undefined,
             {},
             { from: 'players' },
-            { ...agreement.result, authority: 'cards' },
-            { from: 'room-save' },
-            { ...config.result, storeName: '' },
-            { ...config.result, extra: true }
+            { ...config.result, extra: true },
+            { from: 'room-save', authority: 'cards', namespace: 'cards', storeName: 'hearts' }
         ]
     ) {
         expect(() => decodeGuestEventPolicy({ ...policy, courtDestinations: [{ ...config, result }] })).toThrow();
@@ -136,19 +132,17 @@ it('keeps redeemed players until release by abandonment or accepted result and p
     expect(changeRoomEvent({ ...removal, event: abandoned }).removed).toEqual(['p2']);
     const receipt = {
         destination,
-        trust: 'server-validated',
         digest: 'a'.repeat(64),
         awards: players.map((principalId, i) => ({ principalId, points: 3 - i }))
     };
     const accepted = decodeRoomEvent({ ...event, receipts: [receipt] });
     expect(() => decodeRoomEvent({ ...event, receipts: [receipt, receipt] })).toThrow();
-    expect(() => decodeRoomEvent({ ...event, receipts: [{ ...receipt, trust: 'player-reported' }] })).toThrow();
-    expect(() => decodeRoomEvent({ ...event, receipts: [{ ...receipt, trust: undefined }] })).toThrow();
+    expect(() => decodeRoomEvent({ ...event, receipts: [{ ...receipt, trust: 'player-agreed' }] })).toThrow();
     const collected = decodeRoomEventView(projectRoomEvent(accepted, 'host'));
-    expect(collected.courts[0]?.accepted).toBe('server-validated');
-    const agreed = decodeRoomEvent({ ...event, receipts: [{ ...receipt, trust: 'player-agreed' }] });
-    expect(decodeRoomEventView(projectRoomEvent(agreed, 'host')).courts[0]?.accepted).toBe('player-agreed');
-    expect(() => decodeRoomEventView({ ...collected, courts: [{ ...collected.courts[0], accepted: true }] })).toThrow();
+    expect(collected.courts[0]?.accepted).toBe(true);
+    for (const accepted of [false, 'player-agreed']) {
+        expect(() => decodeRoomEventView({ ...collected, courts: [{ ...collected.courts[0], accepted }] })).toThrow();
+    }
     expect(() => changeRoomEvent({ ...removal, event: accepted })).toThrow(/release/i);
     const rotated = decodeRoomEvent(changeRoomEvent({ ...input, event: accepted }));
     expect(changeRoomEvent({ ...removal, event: rotated }).removed).toEqual(['p2']);

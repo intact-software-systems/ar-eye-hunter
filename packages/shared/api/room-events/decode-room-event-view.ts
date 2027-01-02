@@ -4,11 +4,9 @@ import {
     requireEpoch,
     requireExactKeys,
     requireExactOptionalKeys,
-    requireOneOf,
     requirePositiveInteger
 } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
-import { COURT_RECEIPT_TRUSTS } from './court-receipt.ts';
 import { decodeCourtActivity } from './court-setup.ts';
 import {
     decodeEventOffer,
@@ -52,12 +50,13 @@ function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
     if (!row.capacity || !row.occurrence || row.availableSeats > row.capacity) {
         throw new TypeError('Invalid court availability.');
     }
+    if (row.accepted !== undefined && row.accepted !== true) {
+        throw new TypeError('Invalid court result.');
+    }
     return {
         groupId: assertValidRallarRouteId(row.groupId),
         capacity: row.capacity,
-        ...(row.accepted !== undefined && {
-            accepted: requireOneOf(row.accepted, COURT_RECEIPT_TRUSTS, 'Court result trust')
-        }),
+        ...(row.accepted && { accepted: true }),
         ...decodeCourtActivity(row.activity),
         occurrence: row.occurrence,
         availableSeats: row.availableSeats

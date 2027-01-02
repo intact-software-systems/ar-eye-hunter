@@ -107,7 +107,8 @@ export namespace RoomEvent {
         readonly closed: boolean;
         readonly courts: readonly (CourtSetup & {
             readonly occurrence: number;
-            readonly accepted?: CourtReceipt['trust'];
+            /** The result of this round was collected. */
+            readonly accepted?: true;
             readonly availableSeats: number;
         })[];
         readonly queue: Party | null;
@@ -160,15 +161,14 @@ export function projectRoomEvent(
 ): RoomEvent.View {
     if (event.transferred?.includes(principalId)) { throw new TypeError('Event participation has transferred.'); }
     if (event.removed.includes(principalId)) { throw new TypeError('Event access has ended.'); }
-    const courts = event.courts.map((court) => {
+    const courts = event.courts.map((court): RoomEvent.View['courts'][number] => {
         const { groupId, capacity, activity, occurrence, seats } = court;
-        const accepted = getCourtReceipt(event, court)?.trust;
         return {
             groupId,
             capacity,
             ...(activity && { activity }),
             occurrence,
-            ...(accepted && { accepted }),
+            ...(getCourtReceipt(event, court) && { accepted: true }),
             availableSeats: event.closed ? 0 : capacity - seats.length
         };
     });

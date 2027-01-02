@@ -618,10 +618,8 @@ test('the published event view accepts private queue and evening progress only i
     };
     assert.ok(accepts(view));
     assert.ok(accepts(progress), JSON.stringify(accepts.errors));
-    for (const accepted of ['server-validated', 'player-agreed']) {
-        assert.ok(accepts({ ...view, courts: [{ ...view.courts[0], accepted }] }), JSON.stringify(accepts.errors));
-    }
-    for (const accepted of [true, 'player-reported']) {
+    assert.ok(accepts({ ...view, courts: [{ ...view.courts[0], accepted: true }] }), JSON.stringify(accepts.errors));
+    for (const accepted of [false, 'player-agreed']) {
         assert.ok(!accepts({ ...view, courts: [{ ...view.courts[0], accepted }] }));
     }
     assert.ok(!accepts({ ...progress, queuePosition: 0 }));

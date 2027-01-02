@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { COURT_RECEIPT_TRUSTS } from '@shared/api/room-events/court-receipt.ts';
 import type { PendingDisplay } from '@shared/api/room-events/pending-display.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
@@ -11,8 +10,6 @@ import { isReaction } from '../reactions.ts';
 import type { NightDisplay, NightTile } from '../server/night-display.ts';
 import { Burst } from './reactions.tsx';
 import { requestDisplay } from './request-display.ts';
-
-const confirmedResults = { 'server-validated': 'Result confirmed', 'player-agreed': 'Result agreed' };
 
 type Screen = PendingDisplay | NightDisplay | { readonly status: 'offline' | 'revoked'; };
 
@@ -92,8 +89,8 @@ export function Television() {
                                 )}
                             </div>
                             <p>
-                                {tile.result
-                                    ? confirmedResults[tile.result]
+                                {tile.hasResult
+                                    ? 'Result agreed'
                                     : tile.seats + ' of ' + tile.capacity + ' seats taken'}
                             </p>
                         </article>
@@ -127,7 +124,7 @@ function toScreen(response: ApiJsonValue): Screen {
 function isTile(value: unknown): value is NightTile {
     return isApiJsonObject(value) && typeof value.activity === 'string' && typeof value.capacity === 'number' &&
         isNightCourt(value.activity, value.capacity) &&
-        (value.result === null || COURT_RECEIPT_TRUSTS.some((trust) => trust === value.result)) &&
+        typeof value.hasResult === 'boolean' &&
         typeof value.round === 'number' &&
         typeof value.seats === 'number' && Number.isInteger(value.seats) && value.seats >= 0 &&
         value.seats <= value.capacity;
