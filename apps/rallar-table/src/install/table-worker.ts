@@ -24,6 +24,9 @@ const prefix = 'rallar-table-library-';
 const release = typeof tableRelease === 'undefined' ? undefined : tableRelease;
 const cacheName = prefix + release?.version;
 
+/** A browser lets the worker focus or open a window only for a short time after a tap, in Firefox for one second. */
+const longestAnswerMs = 800;
+
 self.addEventListener('install', (event) => {
     if (release) {
         event.waitUntil(
@@ -156,14 +159,20 @@ async function readFriendPlayWindows() {
     return holder ? [holder, ...tabs.filter((tab) => tab !== holder)] : tabs;
 }
 
-/** The lock names its holder by another id than the worker does, so the tabs answer for themselves. A sleeping one holds no lock. */
+/**
+ * The lock names its holder by another id than the worker does, so the tabs answer for themselves. A tab that the phone
+ * put to sleep keeps the lock and does not answer, so after a while the first silent tab counts as the holder.
+ */
 async function findFriendPlayHolder(tabs: readonly WindowClient[]): Promise<WindowClient | undefined> {
     const holder = Promise.withResolvers<WindowClient | undefined>();
+    const silent = new Set(tabs);
     void Promise.all(tabs.map(async (tab) => {
         if (await holdsFriendPlay(tab)) {
             holder.resolve(tab);
         }
+        silent.delete(tab);
     })).then(() => holder.resolve(undefined));
+    setTimeout(() => holder.resolve(tabs.find((tab) => silent.has(tab))), longestAnswerMs);
     return await holder.promise;
 }
 

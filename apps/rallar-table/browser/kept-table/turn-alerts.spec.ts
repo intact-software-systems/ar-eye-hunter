@@ -3,6 +3,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { COURT_ALERT_OPENED } from '@shared-web/browser/rooms/events/court-alert-click.ts';
 import { AUTH_SESSION_STORAGE_KEY } from '@shared/api/api-config.ts';
 
+import { FRIEND_PLAY_QUESTION } from '../../src/online/friend-play-lock.ts';
 import { prepareDevice } from '../game-night/alerts/prepare-device.ts';
 import { keepNotifications, push, readNotifications, tapNotifications } from '../install/worker-notifications.ts';
 import { openPrivateLobby } from '../invitations/private-lobby.ts';
@@ -333,6 +334,32 @@ test('with two tabs a tap on a turn reaches the one with friend play, and a tabl
     await host.context().close();
     await guest.close();
 });
+
+for (const tabs of [1, 2]) {
+    test(`a tap opens the game although the tab with friend play does not answer, with ${tabs} open`, async ({ browser }) => {
+        test.setTimeout(60000);
+        const host = await openPhone(browser);
+        // A page of a browser test counts as visible and is never frozen, so this one only leaves the question open.
+        await host.addInitScript((question) => {
+            navigator.serviceWorker?.addEventListener('message', (event) => {
+                if (event.data === question) {
+                    event.stopImmediatePropagation();
+                }
+            });
+        }, FRIEND_PLAY_QUESTION);
+        await openPrivateLobby(host, checkersTitle);
+        if (tabs === 2) {
+            const front = await host.context().newPage();
+            await front.goto('/');
+            await front.bringToFront();
+            await expect(front.getByRole('heading', { name: 'Game library' })).toBeVisible();
+        }
+        await push(host, turnAlert('0123456789abcdef'));
+        expect(await tapNotifications(host)).toEqual([]);
+        await expect(host.getByText('Sign in to continue at this table.')).toBeVisible({ timeout: 30000 });
+        await host.context().close();
+    });
+}
 
 test('a tap in a running computer game asks first, and a table that is gone says so', async ({ browser }) => {
     test.setTimeout(120000);
