@@ -1,5 +1,5 @@
 import { Either } from '../../resilience/Either.ts';
-import { ExclusionKeyedAdmission } from '../../resilience/exclusion-keyed-admission.ts';
+import { ExclusionKeyedAdmission, isOverlappingExclusionKey } from '../../resilience/exclusion-keyed-admission.ts';
 import { toError } from '../../resilience/to-error.ts';
 import { isNotReadyException } from '../resource-inbox/not-ready-exception.ts';
 import type { DequeueController } from './dequeue-controller.ts';
@@ -56,6 +56,11 @@ export namespace DequeueLaneFlight {
     }
 }
 
+interface WaitingKeyedEntry<V> {
+    readonly exclusionKey: string;
+    readonly value: V;
+}
+
 interface DequeueEntryInput<K, V, T> {
     readonly key: K;
     readonly value: V;
@@ -74,6 +79,8 @@ export class DequeueLaneFlight<K, V, T> {
     private readonly input: DequeueLaneFlight.Input<K, V>;
     private readonly admission: ExclusionKeyedAdmission;
     private readonly unreleased = new Map<Promise<DequeueLaneFlight.Settlement<K, V, T>>, K>();
+    /** The keyed entries whose compute has not started, in the order they were added. */
+    private readonly waitingKeyed = new Map<K, WaitingKeyedEntry<V>>();
     private firstError: Error | undefined;
 
     constructor(input: DequeueLaneFlight.Input<K, V>) {
@@ -95,6 +102,17 @@ export class DequeueLaneFlight<K, V, T> {
 
     getUnreleasedKeys(): K[] {
         return [...this.unreleased.values()];
+    }
+
+    /**
+     * The entries that wait to compute under this exclusion key, oldest first. They end at the first waiting entry whose
+     * key only overlaps it, such as a scope-wide one: that entry computes before those behind it.
+     */
+    getWaitingInTurn(exclusionKey: string): readonly V[] {
+        const overlapping = [...this.waitingKeyed.values()]
+            .filter((waiting) => isOverlappingExclusionKey(waiting.exclusionKey, exclusionKey));
+        const end = overlapping.findIndex((waiting) => waiting.exclusionKey !== exclusionKey);
+        return overlapping.slice(0, end < 0 ? undefined : end).map((waiting) => waiting.value);
     }
 
     getFreePlaceCount(): number {
@@ -143,18 +161,21 @@ export class DequeueLaneFlight<K, V, T> {
         work: DequeueLaneFlight.Work<K, V, T>
     ): Promise<DequeueLaneFlight.Settlement<K, V, T>> {
         this.input.failedReleases?.recordClaimed(key);
+        const exclusionKey = this.input.toExclusionKey?.(key, value);
+        if (exclusionKey !== undefined) {
+            this.waitingKeyed.set(key, { exclusionKey, value });
+        }
         const released = this.admission
-            .admit(
-                this.input.toExclusionKey?.(key, value),
-                () =>
-                    computeDequeueEntry({
-                        key,
-                        value,
-                        computer: work.computer,
-                        log: work.log,
-                        purpose: 'compute'
-                    })
-            )
+            .admit(exclusionKey, () => {
+                this.waitingKeyed.delete(key);
+                return computeDequeueEntry({
+                    key,
+                    value,
+                    computer: work.computer,
+                    log: work.log,
+                    purpose: 'compute'
+                });
+            })
             .then((computed) => this.releaseEntry(key, computed, work.release));
         const settlement: Promise<DequeueLaneFlight.Settlement<K, V, T>> = released
             .then((entry) => ({ key, released: entry }), (error) => {

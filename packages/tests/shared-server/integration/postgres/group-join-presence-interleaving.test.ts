@@ -31,12 +31,18 @@ const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.ski
 const requestIdFor = createPostgresTestRequestIdFactory();
 
 const NEW_LANE_CONCURRENCY = 4;
-/** The draining per-pass lane, and the standing flight the API server runs with its committed default hold. */
-const LANES = [{ name: 'a draining lane', newLaneHeldRows: undefined }, { name: 'a standing flight', newLaneHeldRows: 16 }] as const;
+/**
+ * The draining per-pass lane, and the standing flight the API server runs with its committed default hold. Only the
+ * flight's claims leave a presence connect queued behind its room's waiting joins.
+ */
+const LANES = [
+    { connects: 'commits other members\' presence connects while a join waits on the group row', name: 'a draining lane', newLaneHeldRows: undefined },
+    { connects: 'leaves other members\' presence connects queued while a join waits on the group row', name: 'a standing flight', newLaneHeldRows: 16 }
+] as const;
 
 describe('Postgres group joins and presence in one AppInbox lane', () => {
     postgresIt.each(LANES)(
-        'commits other members\' presence connects while a join waits on the group row, and keeps joins in claim order, on $name',
+        '$connects, and keeps joins in claim order, on $name',
         async ({ newLaneHeldRows }) => {
             const databaseUrl = requirePostgresDatabaseUrl();
             const setupSql = await createRuntimeStatePostgresSql(databaseUrl, 2);
@@ -76,11 +82,21 @@ describe('Postgres group joins and presence in one AppInbox lane', () => {
                 settled.catch(() => undefined);
                 await lock.waitForBlockedWriter();
 
-                await vi.waitFor(async () => {
-                    for (const connect of [bobConnect, carolConnect]) {
-                        expect(await readAppInboxRowState(setupSql, connect.queueKey)).toMatchObject({ status: EntityStatus.COMPLETED, hasResult: true });
+                const connects = [bobConnect, carolConnect];
+                if (newLaneHeldRows === undefined) {
+                    await vi.waitFor(async () => {
+                        for (const connect of connects) {
+                            expect(await readAppInboxRowState(setupSql, connect.queueKey)).toMatchObject({ status: EntityStatus.COMPLETED, hasResult: true });
+                        }
+                    }, { timeout: 10_000, interval: 20 });
+                }
+                else {
+                    // Many passes run in this time, each of which could claim the connects.
+                    await new Promise((resolve) => setTimeout(resolve, 300));
+                    for (const connect of connects) {
+                        expect(await readAppInboxRowState(setupSql, connect.queueKey)).toEqual({ status: EntityStatus.NEW, attempts: 0, hasResult: false });
                     }
-                }, { timeout: 10_000, interval: 20 });
+                }
                 expect(await readAppInboxRowState(setupSql, firstJoin.queueKey)).toMatchObject({ status: EntityStatus.RESERVED, hasResult: false });
                 expect(await readAppInboxRowState(setupSql, secondJoin.queueKey)).toMatchObject({ hasResult: false });
 

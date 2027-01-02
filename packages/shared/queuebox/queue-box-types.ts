@@ -324,6 +324,25 @@ export type ResourceInboxClaimOrder = 'queue' | 'oldest-per-context';
 /** A claim of context heads: each context's first eligible row, none of a context the caller already served. */
 export interface ResourceInboxContextClaim {
     readonly excludedContextIds: ReadonlySet<string>;
+    /** Only the PostgreSQL store, the one that servers share, applies it. */
+    readonly topicPrecedence?: ResourceInboxTopicPrecedence;
+}
+
+/**
+ * Rows of one topic are not claimed while an unfinished row of another topic exists in the same family of contexts. A
+ * family is the contexts that share the part of their id before the delimiter.
+ */
+export interface ResourceInboxTopicPrecedence {
+    readonly precedingTopicId: string;
+    readonly waitingTopicId: string;
+    readonly contextFamilyDelimiter: string;
+    /** A waiting row waits at most this long after it was enqueued, whatever still precedes it. */
+    readonly maxWaitMs: number;
+    /**
+     * While another claimer holds preceding rows of a family, no more of them are claimed here, so one claimer at a time
+     * works through them. A hold counts for this long after its claim: one that stopped keeps nobody waiting longer.
+     */
+    readonly precedingHoldMs: number;
 }
 
 export interface ResourceInboxReservationRequest {
