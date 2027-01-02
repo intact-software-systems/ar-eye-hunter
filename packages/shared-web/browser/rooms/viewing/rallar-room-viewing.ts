@@ -35,7 +35,7 @@ const ANSWER_WAIT_MS = 10_000;
 
 const REFUSAL_MESSAGES: Readonly<Record<RoomViewingChange.Refusal, string>> = {
     'not-present-player': 'Only a player who is in the room can agree.',
-    'not-member': 'You are not a member of this room any more, so your agreement has ended.',
+    'not-member': 'You are no longer in this room, so your agreement has ended.',
     'stale-choice': 'Somebody withdrew, or you entered again. Look at it and decide again.',
     'stale-subject': 'The players are agreeing to show something else now. Look at it and decide again.'
 };
@@ -93,7 +93,7 @@ export class RallarRoomViewing extends AuthenticatedResource<RoomViewing.Member,
      */
     async withdraw(): Promise<void> {
         if (!await this.supersede({ action: 'withdraw' })) {
-            this.setError('Your agreement was not withdrawn. Enter the room again and withdraw it.');
+            this.setError('Your agreement was not withdrawn. Enter the room and try again.');
         }
     }
 }
