@@ -32,7 +32,6 @@ Object.assign(process.env, {
     ...createTemporaryGameEnvironment({
         origin,
         port: Number(process.env.TABLE_API_PORT ?? 8080),
-        bindings: [],
         roomPoliciesByApplication: {
             ...defaults.group.temporaryRoomPoliciesByApplication,
             [cardsScope.applicationId]: temporaryPlayerRoomPolicy(hearts.capacity)

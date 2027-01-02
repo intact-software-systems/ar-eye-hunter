@@ -130,10 +130,7 @@ and watch links. Players already in the game can keep playing.
 Run `npm --workspace rallar-party test`, `npm --workspace rallar-party run build`
 and `npm --workspace rallar-party run test:browser`. The Chromium journey starts
 both servers itself and plays five real answer windows. Stop local servers
-before running it. For a standalone persistent API run `bun server/api.ts`
-from this directory with strict read authorization, Sketch's room data binding,
-stable credentials, a persistent database and queue workers. The local clock
-comparison assumes calibration and decision on the same node.
+before running it.
 
 ## Production Worker
 
@@ -141,4 +138,4 @@ Follow the [game deployment runbook](../../docs/production-deployment.md#game-wo
 Allow both [public addresses](../../docs/production-deployment.md#public-addresses) of the Worker on the game API.
 Use `PARTY_API_TARGET` for an alternate HTTPS API origin.
 
-The shared API-v1 replicas on Hetzner keep Trivia's move lists and run Sketch.
+The shared API-v1 replicas on Hetzner keep the move lists of Trivia and Beacon Dash.

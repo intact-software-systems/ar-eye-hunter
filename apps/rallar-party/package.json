@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:api": "bun run --no-env-file server/local-api.ts",
+    "dev:api": "bun run --no-env-file --preload ./local-api.ts ../api-v1/src/main.ts",
     "build": "npm run typecheck && vite build",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json",
+    "typecheck": "tsc --noEmit",
     "test": "cd ../.. && vitest run packages/tests/rallar-party",
     "test:browser": "playwright test"
   },

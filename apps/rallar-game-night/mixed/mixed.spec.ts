@@ -15,12 +15,10 @@ interface EveningPages {
 
 const cardsOrigin = 'http://127.0.0.1:5381';
 
-test('the shared API serves only Sketch itself, and only to guests', async ({ request }) => {
+test('the shared API serves no game itself', async ({ request }) => {
     // The API redirects a path that it does not have.
-    for (const [application, status] of [['rallar-party-sketch', 401], ['rallar-party', 302]] as const) {
-        const response = await request.get('/api/games/' + application + '/default/unassigned', { maxRedirects: 0 });
-        expect(response.status()).toBe(status);
-    }
+    const response = await request.get('/api/games/rallar-party/default/unassigned', { maxRedirects: 0 });
+    expect(response.status()).toBe(302);
 });
 
 test('six players reunite for Trivia, swap courts and recover after a Cards outage', async ({ browser, page }) => {

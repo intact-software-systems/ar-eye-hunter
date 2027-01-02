@@ -18,6 +18,5 @@
       "@shared/*": ["../../packages/shared/*"]
     }
   },
-  "include": ["src", "server", "browser", "*.ts"],
-  "exclude": ["server/api.ts", "server/local-api.ts"]
+  "include": ["src", "server", "browser", "*.ts"]
 }

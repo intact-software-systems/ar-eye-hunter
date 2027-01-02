@@ -148,9 +148,9 @@ maps server secrets. The notes below explain selected settings. See the
   configuration reader supplies, and a profile or the environment variable
   overrides that.
 - The [production controller](../../../../docs/production-deployment.md#game-workers)
-  serves all private games on the `prod` profile. Explicit room, event and binding
+  serves the rooms of all private games on the `prod` profile. Explicit room and event
   tables replace their defaults. Configuration checks and startup reject tables
-  missing a required game binding or policy, and CORS lists missing a game origin.
+  missing a required policy, and CORS lists missing a game origin.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
 - Only the dev profile with strict state reads supports party offers. Parties stay
   private until their leader publishes. The first 24 published candidates are checked against current blocks.

@@ -1,5 +1,3 @@
-import type { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
-import type { TemporaryGame } from '@shared-server/game/temporary-game.ts';
 import type { GroupScope } from '@shared/api/group-types.ts';
 import { decodeTemporaryRoomPolicy, type TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 
@@ -12,16 +10,7 @@ import {
     publicDescription as trivia,
     triviaRoom
 } from '../../../rallar-party/public-description.ts';
-import { sketchGame } from '../../../rallar-party/server/sketch-game.ts';
-import { sketchCapacity } from '../../../rallar-party/sketch.ts';
-import type { ServeApiApplicationInput } from '../runtime/serve-api-application.ts';
-import { installTemporaryGame } from './serve-temporary-game.ts';
 import { temporaryPlayerRoomPolicy } from './temporary-game-environment.ts';
-
-export interface HostedGame {
-    readonly binding: RoomOwnedAppData.Binding;
-    install(api: ServeApiApplicationInput): void;
-}
 
 const night = publicOrigins('rallar-game-night');
 const table = publicOrigins('rallar-table');
@@ -33,20 +22,13 @@ export const gameOrigins = [...night, ...table, ...cards, ...party];
 // A launch starts and ends on the public address only, so Game Night on its workers.dev address is refused one.
 export const gameNight = nightEventPolicy({ night: night[0], table: table[0], cards: cards[0], party: party[0] });
 
-/** The rooms of every app whose players come with a temporary account, also where the players' pages judge the game. */
+/** The rooms of every app whose players come with a temporary account. */
 export const hostedRooms: Readonly<Record<string, TemporaryRoomPolicy>> = Object.fromEntries([
     toHostedRoom(cardsScope, hearts.capacity),
     toHostedRoom(triviaRoom.scope, trivia.capacity),
-    toHostedRoom(beaconScope, beacon.capacity),
-    toHostedRoom(sketchGame.binding, sketchCapacity)
+    toHostedRoom(beaconScope, beacon.capacity)
 ]);
-
-export const hostedGames: readonly HostedGame[] = [toHostedGame(sketchGame)];
 
 function toHostedRoom({ applicationId, workspaceId }: GroupScope, capacity: number): [string, TemporaryRoomPolicy] {
     return [applicationId, decodeTemporaryRoomPolicy({ ...temporaryPlayerRoomPolicy(capacity), workspaceId })];
-}
-
-function toHostedGame<State>(game: TemporaryGame<State>): HostedGame {
-    return { binding: game.binding, install: (api) => installTemporaryGame(api, game) };
 }

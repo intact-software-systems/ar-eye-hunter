@@ -5,7 +5,6 @@ import { beaconDescription, beaconScope } from '../../../rallar-party/public-des
 import { readHostedApi } from '../../src/game/read-hosted-api.ts';
 import { createApiProcessConfigurationInput } from '../../src/runtime/create-api-process-configuration-input.ts';
 import { REPLICA_LINK_ENVIRONMENT } from '../configuration/api-v1-configuration-test-fixture.ts';
-import { preparePGliteTracedRallarServer } from '../db/pglite-traced-rallar-test-runtime.ts';
 
 const input = createApiProcessConfigurationInput();
 const workers = ['rallar-table', 'rallar-game-night', 'rallar-cards', 'rallar-party'];
@@ -26,21 +25,19 @@ function read(overrides: Record<string, string> = {}) {
 }
 
 describe('private games on the controller API', () => {
-    it('keeps existing applications and hosts all private games on the production API', async () => {
-        const { configuration, games } = await read();
+    it('keeps existing applications and knows the rooms of all private games on the production API', async () => {
+        const configuration = await read();
         const group = configuration.group;
         expect(configuration.database.mode).toBe('postgres');
         expect(configuration.stateApi.strictReadAuthorization).toBe(true);
         expect(group.temporaryRoomPoliciesByApplication.dropworks).toBeDefined();
         expect(group.temporaryRoomPoliciesByApplication['grumpy-town']).toBeDefined();
         expect(group.guestEventPoliciesByApplication['pickup-event']).toBeDefined();
-        expect(games.map((game) => game.binding.storeName)).toEqual(['sketch']);
-        expect(group.roomOwnedAppDataBindings.map((binding) => binding.storeName)).toEqual(['sketch']);
+        expect(group.roomOwnedAppDataBindings).toEqual([]);
         for (
             const [application, capacity] of [
                 ['rallar-cards', 4],
                 ['rallar-party', 6],
-                ['rallar-party-sketch', 2],
                 [beaconScope.applicationId, beaconDescription.capacity]
             ] as const
         ) {
@@ -91,8 +88,9 @@ describe('private games on the controller API', () => {
     });
 
     it('leaves local API processes with their own application policies', async () => {
-        const { games } = await readHostedApi({ ...input, environment: { RALLAR_AUTH_CREDENTIAL_SECRET: crypto.randomUUID() } });
-        expect(games).toHaveLength(0);
+        const { group } = await readHostedApi({ ...input, environment: { RALLAR_AUTH_CREDENTIAL_SECRET: crypto.randomUUID() } });
+        expect(group.temporaryRoomPoliciesByApplication[beaconScope.applicationId]).toBeUndefined();
+        expect(group.guestEventPoliciesByApplication['rallar-game-night']).toBeUndefined();
     });
 
     it('refuses incompatible private game configuration before opening a database', async () => {
@@ -102,32 +100,10 @@ describe('private games on the controller API', () => {
             const others = origins.filter((origin) => origin !== missing).join(',');
             await expect(read({ CORS_ORIGINS: others }), missing).rejects.toThrow('Worker origin');
         }
-        await expect(read({ RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]' })).rejects.toThrow('room-owned binding');
         await expect(read({ RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: '{}' })).rejects.toThrow('room policy');
-        const { temporaryRoomPoliciesByApplication: { 'rallar-cards': cards, ...others } } = (await read()).configuration.group;
+        const { temporaryRoomPoliciesByApplication: { 'rallar-cards': cards, ...others } } = (await read()).group;
         expect(cards).toBeDefined();
         await expect(read({ RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify(others) })).rejects.toThrow('rallar-cards');
         await expect(read({ RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: '{}' })).rejects.toThrow('event policy');
     });
 });
-
-it('serves Sketch to guests only, and no other game', async () => {
-    const { games, configuration } = await read();
-    const server = await preparePGliteTracedRallarServer({
-        group: { roomOwnedAppDataBindings: configuration.group.roomOwnedAppDataBindings.map((binding) => ({ ...binding })) },
-        stateApi: { strictReadAuthorization: true }
-    });
-    try {
-        for (const game of games) {
-            game.install(server);
-        }
-        server.rallar.start();
-        const readStatus = async (path: string) => (await server.app.request('/api/games/' + path)).status;
-        expect(await readStatus('rallar-party-sketch/default/private-room')).toBe(401);
-        expect(await readStatus('rallar-party/default/private-room')).toBe(404);
-        expect(await readStatus('rallar-party/default/publications/unlisted/watch')).toBe(404);
-    }
-    finally {
-        await server.stop();
-    }
-}, 30000);

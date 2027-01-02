@@ -62,7 +62,6 @@ describe('the automatic update of the API', () => {
         { name: '#1453, a player who leaves after the server ended their presence', files: ['apps/api-v1/resources/api-v1-openapi.yaml', apiFile] },
         { name: 'a private game handler', files: ['apps/api-v1/src/game/hosted-games.ts'] },
         { name: 'Game Night destinations', files: ['apps/rallar-game-night/night-event-policy.ts'] },
-        { name: 'Sketch rules', files: ['apps/rallar-party/sketch.ts'] },
         { name: 'the rules version of Hearts', files: ['apps/rallar-cards/public-description.ts'] },
         { name: 'the rules version of Trivia', files: ['apps/rallar-party/public-description.ts'] },
         { name: 'a migration', files: ['apps/api-v1/prisma/migrations/1/migration.sql'] },
@@ -82,6 +81,7 @@ describe('the automatic update of the API', () => {
         pageFile,
         'apps/rallar-cards/src/hearts-entry.tsx',
         'apps/rallar-cards/src/hearts/hearts-rules.ts',
+        'apps/rallar-party/local-api.ts',
         'apps/rallar-party/src/trivia/trivia-pack.ts',
         'packages/shared-web/browser/rallar.ts',
         'packages/shared/README.md',
@@ -184,7 +184,14 @@ describe('the automatic update of the API', () => {
 
         expect(loaded.length).toBeGreaterThan(1_000);
         expect(uncounted).toEqual([]);
-        // Beacon Dash runs in its players' pages. The API only knows its description, for the settings of Game Night.
-        expect(loaded.filter((file) => file.includes('beacon'))).toEqual([]);
+        // Every game runs in its players' pages. The API only knows their descriptions, for its rooms and Game Night.
+        expect(loaded.filter((file) => file.startsWith('apps/') && !file.startsWith('apps/api-v1/')).sort()).toEqual([
+            'apps/rallar-cards/public-description.ts',
+            'apps/rallar-game-night/night-activities.ts',
+            'apps/rallar-game-night/night-event-policy.ts',
+            'apps/rallar-party/public-description.ts',
+            'apps/rallar-table/public-description.ts',
+            'apps/rallar-table/src/games.ts'
+        ]);
     }, 30_000);
 });
