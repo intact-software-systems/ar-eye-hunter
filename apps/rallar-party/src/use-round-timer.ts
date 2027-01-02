@@ -1,14 +1,20 @@
+import { useEffect, useState } from 'react';
+
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { tryRunInIntervals } from '@shared/resilience/try-with-policy.ts';
-import { useEffect, useState } from 'react';
+
+import { compareServerTime } from './use-server-time-passed.ts';
 
 interface WindowTimes {
     readonly opens: number;
     readonly closes: number;
 }
 
+// Only an open round returns a number. Countdown digits are display text like other waiting states.
+type RoundTimer = number | `${number}` | 'Checking time' | 'Connecting' | 'Time up';
+
 export function useRoundTimer(round: WindowTimes, closed: boolean) {
-    const [timer, setTimer] = useState<string | number>('Checking time');
+    const [timer, setTimer] = useState<RoundTimer>('Checking time');
     useEffect(() => {
         if (closed) {
             return;
@@ -32,20 +38,22 @@ export function useRoundTimer(round: WindowTimes, closed: boolean) {
     return timer;
 }
 
-function readTimer(round: WindowTimes) {
+function readTimer(round: WindowTimes): RoundTimer {
     if (!rallar.isConnected()) {
         return 'Connecting';
     }
-    const authority = { maxAuthorityOffsetMs: 0 };
-    const close = rallar.compareDeadline(round.closes, authority);
+    const close = compareServerTime(round.closes);
     if (close === 'at-or-after') {
         return 'Time up';
     }
-    if (close !== 'before' || rallar.compareDeadline(round.opens, authority) !== 'at-or-after') {
+    const now = rallar.advanced.middleware().serverTime.readWindow().right;
+    if (close !== 'before' || !now || now.latestEpochMs >= round.closes) {
         return 'Checking time';
     }
-    const now = rallar.advanced.middleware().serverTime.readWindow().right;
-    return now && now.latestEpochMs < round.closes
+    if (now.latestEpochMs < round.opens) {
+        return `${Math.ceil((round.opens - now.latestEpochMs) / 1000)}`;
+    }
+    return compareServerTime(round.opens) === 'at-or-after'
         ? Math.ceil((round.closes - now.latestEpochMs) / 1000)
         : 'Checking time';
 }

@@ -17,7 +17,7 @@ Checkers opens Table's library because the game query is part of a room
 invitation. Relic Hunters and AR Eye Hunter open their landing pages. No link forwards
 the search or the referring URL.
 
-Hearts and Trivia are searchable by game or app name. Each shows the game objective
+Hearts, Trivia and Beacon Dash are searchable by game or app name. Each shows the game objective
 and maximum player count. The build reads only
 the [Cards](../rallar-cards/public-description.ts) and
 [Party](../rallar-party/public-description.ts) descriptions. Neither app has

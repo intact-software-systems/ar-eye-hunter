@@ -3,10 +3,19 @@ import { createRoot } from 'react-dom/client';
 
 import { CatalogueBrand, CatalogueCard } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { hasPublicGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
-import { TemporaryGame, type TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
+import {
+    TemporaryGame,
+    type TemporaryGamePlay,
+    type TemporaryGameProps
+} from '@shared-react/temporary-game/temporary-game.tsx';
 import { readTemporaryGameCourt } from '@shared-web/game/temporary-game-seat.ts';
 
-import { publicArtwork, publicDescription } from '../public-description.ts';
+import {
+    beaconArtwork,
+    beaconDescription,
+    publicArtwork,
+    publicDescription
+} from '../public-description.ts';
 import {
     capacity,
     decodeTriviaView,
@@ -19,45 +28,70 @@ import {
     type TriviaScreen,
     type TriviaView
 } from '../trivia.ts';
+import { beaconCards, type BeaconLanguage } from './beacon-catalogue.ts';
+import { beaconText, useBeaconLanguage } from './beacon-language.ts';
 import { renderPublicTrivia, TriviaRound } from './trivia-round.tsx';
 import { useRoundTimer } from './use-round-timer.ts';
 import '@shared-react/game-catalogue/game-catalogue.css';
 import '@shared-react/game-catalogue/guest-catalogue.css';
 import './trivia.css';
 
+const BeaconDash = lazy(() => import('./beacon-entry.tsx'));
+const typing = location.pathname === '/beacon-dash';
 const Sketch = lazy(() => import('./sketch-entry.tsx'));
 const drawing = location.pathname === '/sketch';
-const court = drawing || hasPublicGameLink(location.search) ? undefined : readTemporaryGameCourt();
+const court = typing || drawing || hasPublicGameLink(location.search) ? undefined : readTemporaryGameCourt();
 
-const partyGames = {
-    title: 'Party games',
-    rules: (
-        <>
-            <h2>Trivia</h2>
-            <p>Choose and confirm an answer in 20 seconds. {publicDescription.objective}</p>
-            <h2>Sketch</h2>
-            <p>Draw a secret word and share the picture. Your partner guesses the word before time runs out.</p>
-        </>
-    ),
-    host: {
-        title: publicDescription.name,
-        category: 'Quiz · Up to ' + capacity + ' players',
-        image: publicArtwork,
-        description: 'Pick your answer before time runs out.'
-    },
-    otherGames: (
-        <CatalogueCard
-            image="/sketch.webp"
-            title="Sketch"
-            category="Drawing · 2 players"
-            description="Draw a clue for your friend to guess."
-            action="Open Sketch"
-            href="/sketch"
-        />
-    )
-};
+function toPartyCatalogue(language: BeaconLanguage): NonNullable<TemporaryGameProps<TriviaView>['catalogue']> {
+    return {
+        title: 'Party games',
+        rules: (
+            <>
+                <h2>Trivia</h2>
+                <p>Choose and confirm an answer in 20 seconds. {publicDescription.objective}</p>
+                <h2>{beaconDescription.name}</h2>
+                <p lang={language}>{beaconText[language].objective} {beaconText[language].rules}</p>
+                <h2>Sketch</h2>
+                <p>Draw a secret word and share the picture. Your partner guesses the word before time runs out.</p>
+            </>
+        ),
+        host: {
+            title: publicDescription.name,
+            category: 'Quiz · Up to ' + capacity + ' players',
+            image: publicArtwork,
+            description: 'Pick your answer before time runs out.'
+        },
+        otherGames: (
+            <>
+                <div lang={language} style={{ display: 'grid' }}>
+                    <CatalogueCard
+                        image={beaconArtwork}
+                        title={beaconDescription.name}
+                        {...beaconCards[language]}
+                        href="/beacon-dash"
+                    />
+                </div>
+                <CatalogueCard
+                    image="/sketch.webp"
+                    title="Sketch"
+                    category="Drawing · 2 players"
+                    description="Draw a clue for your friend to guess."
+                    action="Open Sketch"
+                    href="/sketch"
+                />
+            </>
+        )
+    };
+}
 
 function Party() {
+    if (typing) {
+        return (
+            <Suspense fallback={<main role="status">Beacon Dash…</main>}>
+                <BeaconDash />
+            </Suspense>
+        );
+    }
     if (drawing) {
         return (
             <Suspense fallback={<main role="status">Loading Sketch…</main>}>
@@ -65,12 +99,17 @@ function Party() {
             </Suspense>
         );
     }
+    return <TriviaLibrary />;
+}
+
+function TriviaLibrary() {
+    const { language } = useBeaconLanguage();
     if (court === null) {
         return <main role="alert">This link is invalid. Reopen Trivia from Game Night.</main>;
     }
     return (
         <TemporaryGame
-            catalogue={partyGames}
+            catalogue={toPartyCatalogue(language)}
             court={court}
             scope={triviaScope}
             capacity={capacity}
@@ -249,7 +288,7 @@ if (root) {
     createRoot(root).render(
         <div className="game-catalogue">
             <CatalogueBrand name="Rallar Party">
-                {drawing && <a href="/">Trivia</a>}
+                {(drawing || typing) && <a href="/">Trivia</a>}
             </CatalogueBrand>
             <div className="party">
                 <Party />

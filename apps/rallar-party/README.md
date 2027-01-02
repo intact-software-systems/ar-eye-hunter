@@ -1,6 +1,6 @@
 # Rallar Party
 
-Trivia and Sketch use temporary accounts for private games. No registration is required. Reload in the same browser to recover an active seat. Arena publication requires separate consent.
+Trivia, Sketch and Beacon Dash use temporary accounts for private games. No registration is required. Reload in the same browser to recover an active seat. Publishing a Trivia game in Arena requires separate consent.
 
 Start a private Trivia game from the repository root with Node 26 and Bun. Run
 `npm --workspace rallar-party run dev:api` and `npm --workspace rallar-party run dev`
@@ -19,7 +19,61 @@ While the host is away, any seated player can start, advance and begin the
 rematch. If everyone from an unfinished game has left, the people in the room
 can start a new one.
 
+## Beacon Dash
+
+Open `/beacon-dash` and choose the menu language on this device. The host picks
+English, Norsk bokmål, Japanese rōmaji or Japanese kana for everyone. Practice
+locally, then choose **Host Beacon Dash** and share the private link or QR.
+Use **Invite one watcher** to share a separate read-only view. Removing the
+watcher closes both links while the seated players continue.
+
+The lobby shows who is there. With two through six racers, anyone there can
+choose **Start race**. Whoever comes later watches that race. Ten seconds after the
+start the first of five 20-second heats opens. Type the displayed word. Correct
+words submit automatically. Backspace fixes mistakes. Each complete word
+earns one point per character in the canonical guide. Alternative spellings
+score equally. Use the on-screen Æ, Ø and Å keys or a Japanese input method
+as needed. Commit kana readings before the cutoff.
+
+After the cutoff each page sends its own score. Once all scores are in, or ten
+seconds after the cutoff without one, any racer can choose **Next heat**. Reloading
+the tab keeps the words of the running heat. A tie shares the rank. Any player
+can choose **Play again** to race again on the same course, also when every racer
+of an unfinished race has left. Host a new room to
+change course.
+
+The Norwegian and Japanese menu texts need a review by a native speaker.
+
+### How the race works
+
+The race runs in the players' pages over the [move list of the room](../../packages/shared-web/browser/rooms/README.md).
+The server numbers and stamps every move and knows nothing about the game.
+
+- [Entry](src/beacon-entry.tsx) restores a seat or opens an invitation. [Seat](src/beacon-seat.tsx) reads
+  the course from the room and joins its race.
+- [Replay](src/replay-beacon-race.ts) has every rule: when a heat opens and closes, which score and which `next`
+  count, the points and the ranks. All pages get the same race from the same moves.
+- [Lobby](src/beacon-lobby.tsx), [race](src/beacon-race.tsx), [heat](src/beacon-heat.tsx) and
+  [input](src/beacon-input.tsx) show it.
+- The page [counts its own words](src/own-word-count.ts) in the tab's session storage. It
+  [sends one score](src/use-due-move.ts) for each heat after the cutoff, and again until the race shows it. The first
+  seat without a score sends at once. Each other one [waits for its turn](src/compute-seat-turn.ts), at most 4.2 seconds.
+  When a score of the last heat stays away, a page ends that heat by itself.
+- [Progress](src/use-beacon-progress.ts) of the others during a heat is for show only. It goes over direct connections
+  between the pages. Without one, a page shows no progress of the others and the race goes on.
+- All pages report the ranks at the end. In a court the result counts once they agree, and the page says so.
+- After an outage the page returns by itself and shows the race as it is then.
+
+[Game Night](../rallar-game-night/night-event-policy.ts) has an activity for each course and takes the agreed result. What
+it and the API need to know stands in the [public description](public-description.ts), without rules or words.
+
 ## Playing from Game Night
+
+For Beacon Dash, claim a seat in the [evening](../rallar-game-night/README.md).
+Open Party from your seat. Two to six people can race. Anyone in the court can
+start, and any racer can advance. Return to the evening after the
+fifth heat, once every racer's page confirmed the result, for collection. While
+a page is missing, the others name who is away. Opening the game again from the evening confirms the result. The lobby TV stays on anonymous table status.
 
 In an evening with a six-seat Trivia court, each player claims a seat
 and opens Trivia from Game Night. The quiz needs two to six players.
@@ -119,7 +173,7 @@ Sketch has no Game Night or Arena integration.
 
 For a configured deployment, add a two-player temporary room policy with
 one spectator under `rallar-party-sketch`. Register its room-owned binding
-in workspace `default`, namespace `rallar-party`, store `sketch`. Serve both
+in workspace `default`, namespace `rallar-party`, store `sketch`. Serve all Party
 paths from the same origin.
 
 ## Production Worker
