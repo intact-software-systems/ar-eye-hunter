@@ -28,7 +28,7 @@ export function computeNewGroupCohortAdmission(input: NewGroupCohortAdmissionInp
     }
     if (
         created.outcome !== 'write' || created.guard.kind !== 'group' || created.guard.operation !== 'insert' ||
-        created.lifecyclePolicy === null || input.creation.read.expiredGroupEntry !== null
+        created.lifecyclePolicy === null
     ) {
         throw new TypeError('A new cohort requires a fresh exclusive room identity');
     }

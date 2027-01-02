@@ -1,11 +1,5 @@
-import {
-    comparePublicationGrantPrincipalIds,
-    type GroupPublicationGrant
-} from '@shared/api/group-publication/group-publication-grants.ts';
 import type {
-    GroupMember,
-    GroupPresenceSession,
-    GroupPresenceSummary,
+    Group,
     GroupRef,
     GroupScope,
     GroupSnapshot
@@ -20,6 +14,7 @@ import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../../run
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { GroupSnapshotPage, GroupSnapshotPageOptions } from '../group-state-service-contracts.ts';
 import type { GroupStateCurrentSnapshotCache } from '../snapshot/group-state-current-snapshot-cache.ts';
+import { ListedGroupReader } from '../snapshot/listed-group-reader.ts';
 import { canonicalStoredGroup, toGroupStateAuthorityGuard } from './aggregate/group-aggregate-repository.ts';
 import {
     decodeGroupStateGroupStorageKey,
@@ -28,11 +23,7 @@ import {
 } from './aggregate/group-aggregate-storage-keys.ts';
 import {
     assembleGroupStateSnapshot,
-    collectGroupStateValuesByGroupId,
-    type GroupStateScopeSnapshotRead,
-    type GroupStateSnapshotAssemblyInput,
-    type GroupStateSnapshotPageGroup,
-    type GroupStateSnapshotPageScan
+    type GroupStateSnapshotAssemblyInput
 } from './assemble-group-state-snapshot.ts';
 import {
     assertDecodedGroupScope,
@@ -41,26 +32,18 @@ import {
     toLiveGroupStateEntryValue,
     type GroupStateAuthoritativeSnapshot
 } from './group-state-persistence-contracts.ts';
-import {
-    GROUPS_NAMESPACE,
-    MEMBERS_NAMESPACE,
-    PRESENCE_SUMMARIES_NAMESPACE,
-    PUBLICATION_GRANTS_NAMESPACE
-} from './group-state-runtime-namespaces.ts';
+import { GROUPS_NAMESPACE } from './group-state-runtime-namespaces.ts';
 import { canonicalStoredMember } from './membership/group-membership-repository.ts';
-import { decodeGroupStateMemberStorageKey } from './membership/group-membership-storage-key.ts';
 import { canonicalStoredSession, canonicalStoredSummary } from './presence/group-presence-repository.ts';
-import { decodeGroupStatePresenceSessionStorageKey } from './presence/group-presence-storage-keys.ts';
-import {
-    canonicalStoredPublicationGrant,
-    canonicalStoredPublicationGrants
-} from './publication/group-publication-grant-codec.ts';
-import { decodeGroupStatePublicationGrantStorageKey } from './publication/group-publication-grant-storage-key.ts';
 import {
     readGroupStateAuthorityBatch,
+    readGroupStateScopeRows,
+    readGroupStateSnapshotBatch,
     readVersionedGroupStateSnapshotBatch,
-    toLivePresenceSessionsSelector,
-    type GroupStateAuthorityBatchRead
+    toGroupStateAuthorityBatchRead,
+    toGroupStateAuthoritySelectors,
+    type GroupStateAuthorityBatchRead,
+    type GroupStateScopeRows
 } from './read-group-state-authority.ts';
 import {
     readGroupStateSnapshotsForPrincipal,
@@ -76,49 +59,39 @@ export interface VersionedGroupSnapshot {
     readonly version: RuntimeStateReadBatchVersion | null;
 }
 
-/** One page group's children, as read before the group was read again. */
-interface GroupStateSnapshotPageCandidate {
-    readonly entry: GroupStateSnapshotPageGroup['entry'];
-    readonly members: readonly GroupMember[];
-    readonly summary: GroupPresenceSummary | undefined;
-    readonly sessions: readonly GroupPresenceSession[];
-    readonly publicationGrants: readonly GroupPublicationGrant[];
+interface GroupStateSnapshotPageScan {
+    readonly groups: readonly Group[];
+    readonly hasMore: boolean;
 }
 
 export abstract class GroupStateSnapshotRepository extends RuntimeStateJsonStore {
-    constructor(repository: RuntimeStateRepositoryLike) {
-        super(repository);
-    }
-
-    protected abstract listMembers(ref: GroupRef): Promise<readonly GroupMember[]>;
-
-    protected abstract findPresenceSummaryEntry(
-        ref: GroupRef
-    ): Promise<RuntimeStateEntryValue<GroupPresenceSummary> | undefined>;
+    protected readonly listedGroups = new ListedGroupReader();
 
     async listSnapshots(scope: GroupScope): Promise<readonly GroupSnapshot[]> {
         const observedAtEpochMs = Date.now();
-        const read = await this.readScopeSnapshot(scope, observedAtEpochMs);
-        const beforeByKey = new Map(read.groupsBefore.map((stored) => [stored.entry.key, stored]));
+        const scopeRows = await readGroupStateScopeRows(this.repository, scope, observedAtEpochMs);
         const snapshots = await Promise.all(
-            read.groupsAfter.map(async (stored) => {
-                const before = beforeByKey.get(stored.entry.key);
-                if (!before || before.entry.revision !== stored.entry.revision) {
-                    return await this.readSnapshot(stored.value);
-                }
-                return this.toSnapshot({
-                    group: stored.value,
-                    members: read.membersByGroupId.get(stored.value.groupId) ?? [],
-                    summary: read.summariesByGroupId.get(stored.value.groupId),
-                    authoritativeSessions: read.sessionsByGroupId.get(stored.value.groupId) ?? [],
-                    publicationGrants: read.publicationGrantsByGroupId.get(stored.value.groupId) ?? [],
-                    groupRevision: stored.value.snapshotVersion,
-                    observedAtEpochMs,
-                    sessionLeaseFields: 'authoritative'
-                });
-            })
+            scopeRows.map(async (rows) =>
+                await this.listedGroups.read(() => this.toScopeSnapshot(scope, rows, observedAtEpochMs))
+            )
         );
         return snapshots.filter((snapshot): snapshot is GroupSnapshot => snapshot !== undefined);
+    }
+
+    private toScopeSnapshot(
+        scope: GroupScope,
+        rows: GroupStateScopeRows,
+        observedAtEpochMs: number
+    ): GroupSnapshot | undefined {
+        const ref = decodeStoredGroupStateKey(rows.groupKey, decodeGroupStateGroupStorageKey);
+        assertDecodedGroupScope(ref, scope, rows.groupKey);
+        const batch = toGroupStateAuthorityBatchRead({
+            ref,
+            selectors: toGroupStateAuthoritySelectors(ref),
+            selections: rows.selections,
+            observedAtEpochMs
+        });
+        return this.toStableAuthoritativeSnapshot(ref, batch, observedAtEpochMs)?.snapshot;
     }
 
     /** The principal's groups with the statements the read issued. */
@@ -132,105 +105,33 @@ export abstract class GroupStateSnapshotRepository extends RuntimeStateJsonStore
             scope,
             principalId,
             observedAtEpochMs: Date.now(),
+            listedGroups: this.listedGroups,
             readSnapshot: async (ref) => await this.readSnapshot(ref),
             currentSnapshots
         });
-    }
-
-    private async readScopeSnapshot(
-        scope: GroupScope,
-        observedAtEpochMs: number
-    ): Promise<GroupStateScopeSnapshotRead> {
-        const keyPrefix = `${groupStateScopeStorageKey(scope)}:`;
-        const groupsBeforeRaw = await this.listJsonEntryValues(GROUPS_NAMESPACE, keyPrefix);
-        const [memberEntriesRaw, summaryEntriesRaw, sessionEntriesRaw, grantEntriesRaw] = await Promise.all([
-            this.listJsonEntryValues(MEMBERS_NAMESPACE, keyPrefix),
-            this.listJsonEntryValues(PRESENCE_SUMMARIES_NAMESPACE, keyPrefix),
-            this.listSelectedJsonEntryValues(toLivePresenceSessionsSelector(keyPrefix, observedAtEpochMs)),
-            this.listJsonEntryValues(PUBLICATION_GRANTS_NAMESPACE, keyPrefix)
-        ]);
-        const groupsAfterRaw = await this.listJsonEntryValues(GROUPS_NAMESPACE, keyPrefix);
-        const groupsBefore = groupsBeforeRaw.flatMap((stored) => canonicalStoredGroup(stored, scope) ?? []);
-        const groupsAfter = groupsAfterRaw.flatMap((stored) => canonicalStoredGroup(stored, scope) ?? []);
-        const members = memberEntriesRaw.map((stored) => toScopeMember(stored, scope));
-        const summaries = summaryEntriesRaw.map((stored) => toScopeSummary(stored, scope));
-        const sessions = sessionEntriesRaw.map((stored) => toScopeSession(stored, scope));
-        const grants = grantEntriesRaw.map((stored) => toScopePublicationGrant(stored, scope));
-        return {
-            groupsBefore,
-            groupsAfter,
-            membersByGroupId: collectGroupStateValuesByGroupId(members),
-            summariesByGroupId: new Map(summaries.map((summary) => [summary.groupId, summary])),
-            sessionsByGroupId: collectGroupStateValuesByGroupId(sessions),
-            publicationGrantsByGroupId: new Map(
-                [...collectGroupStateValuesByGroupId(grants)].map(([groupId, values]) => [
-                    groupId,
-                    values.sort((left, right) =>
-                        comparePublicationGrantPrincipalIds(left.principalId, right.principalId)
-                    )
-                ])
-            )
-        };
     }
 
     async listSnapshotsPage(
         scope: GroupScope,
         options: GroupSnapshotPageOptions
     ): Promise<GroupSnapshotPage> {
-        const observedAtEpochMs = Date.now();
         const page = await this.readSnapshotPageGroups(scope, options);
-        const candidates = await this.readSnapshotPageCandidates(page.groups, observedAtEpochMs);
-        const groupsAfterRaw = await this.listJsonEntryValuesByKeys(
-            GROUPS_NAMESPACE,
-            page.groups.map(({ entry }) => entry.key)
+        const snapshots = await Promise.all(
+            page.groups.map(async (group) => await this.listedGroups.read(() => this.readPageSnapshot(group)))
         );
-        const groupsAfter = groupsAfterRaw.flatMap((stored) => canonicalStoredGroup(stored, scope) ?? []);
-        const afterByKey = new Map(groupsAfter.map((stored) => [stored.entry.key, stored]));
-        const resolved = await Promise.all(
-            candidates.map(async (candidate) => {
-                const after = afterByKey.get(candidate.entry.key);
-                if (!after) {
-                    return undefined;
-                }
-                if (after.entry.revision !== candidate.entry.revision) {
-                    return await this.readSnapshot(after.value);
-                }
-                return this.toSnapshot({
-                    group: after.value,
-                    members: candidate.members,
-                    summary: candidate.summary,
-                    authoritativeSessions: candidate.sessions,
-                    publicationGrants: candidate.publicationGrants,
-                    groupRevision: after.value.snapshotVersion,
-                    observedAtEpochMs,
-                    sessionLeaseFields: 'authoritative'
-                });
-            })
-        );
+        const last = page.groups.at(-1);
         return {
-            snapshots: resolved.filter((snapshot): snapshot is GroupSnapshot => snapshot !== undefined),
+            snapshots: snapshots.filter((snapshot): snapshot is GroupSnapshot => snapshot !== undefined),
             scannedGroupCount: page.groups.length,
             hasMore: page.hasMore,
-            nextGroupKey: page.groups.at(-1)?.entry.key
+            nextGroupKey: last === undefined ? undefined : groupStateGroupStorageKey(last)
         };
     }
 
-    /** Each page group's children, read before the groups are read again to find the ones that changed meanwhile. */
-    private async readSnapshotPageCandidates(
-        pageGroups: readonly GroupStateSnapshotPageGroup[],
-        observedAtEpochMs: number
-    ): Promise<readonly GroupStateSnapshotPageCandidate[]> {
-        return await Promise.all(
-            pageGroups.map(async ({ entry, group }) => {
-                const [members, summary, sessions] = await Promise.all([
-                    this.listMembers(group),
-                    this.findPresenceSummaryEntry(group),
-                    this.readLivePresenceSessions(group, observedAtEpochMs)
-                ]);
-                const publicationGrants = await this.listPublicationGrants(group);
-                return { entry, members, summary: summary?.value, sessions, publicationGrants };
-            })
-        );
+    private async readPageSnapshot(ref: GroupRef): Promise<GroupSnapshot | undefined> {
+        const observedAtEpochMs = Date.now();
+        const batch = await readGroupStateSnapshotBatch(this.repository, ref, observedAtEpochMs);
+        return this.toStableAuthoritativeSnapshot(ref, batch, observedAtEpochMs)?.snapshot;
     }
 
     private async readSnapshotPageGroups(
@@ -239,40 +140,34 @@ export abstract class GroupStateSnapshotRepository extends RuntimeStateJsonStore
     ): Promise<GroupStateSnapshotPageScan> {
         const limit = Math.max(1, Math.floor(options.limit));
         const rawPageLimit = limit + 1;
-        const pageGroups: GroupStateSnapshotPageGroup[] = [];
+        const groups: Group[] = [];
         let afterKey = options.afterKey;
-        let hasMore = false;
-
-        while (!hasMore) {
-            const groupEntries = await this.listEntriesPage(
+        while (true) {
+            const entries = await this.listEntriesPage(
                 GROUPS_NAMESPACE,
                 `${groupStateScopeStorageKey(scope)}:`,
                 { afterKey, limit: rawPageLimit }
             );
-            if (groupEntries.length === 0) {
-                break;
-            }
-            for (const entry of groupEntries) {
+            for (const entry of entries) {
                 afterKey = entry.key;
-                const groupValue = await this.toLiveJsonValue(GROUPS_NAMESPACE, entry);
-                if (groupValue === undefined) {
-                    continue;
-                }
-                const group = canonicalStoredGroup({ entry, value: groupValue }, scope)?.value;
+                const group = await this.listedGroups.read(() => this.toLiveGroup(entry, scope));
                 if (group === undefined) {
                     continue;
                 }
-                if (pageGroups.length === limit) {
-                    hasMore = true;
-                    break;
+                if (groups.length === limit) {
+                    return { groups, hasMore: true };
                 }
-                pageGroups.push({ entry, group });
+                groups.push(group);
             }
-            if (groupEntries.length < rawPageLimit) {
-                break;
+            if (entries.length < rawPageLimit) {
+                return { groups, hasMore: false };
             }
         }
-        return { groups: pageGroups, hasMore };
+    }
+
+    private async toLiveGroup(entry: RuntimeStateEntry, scope: GroupScope): Promise<Group | undefined> {
+        const stored = await this.toLiveJsonEntryValue(GROUPS_NAMESPACE, entry);
+        return stored === undefined ? undefined : canonicalStoredGroup(stored, scope)?.value;
     }
 
     async readSnapshot(ref: GroupRef): Promise<GroupSnapshot | undefined> {
@@ -340,24 +235,6 @@ export abstract class GroupStateSnapshotRepository extends RuntimeStateJsonStore
         };
     }
 
-    private async listPublicationGrants(ref: GroupRef): Promise<readonly GroupPublicationGrant[]> {
-        const stored = await this.listJsonEntryValues(
-            PUBLICATION_GRANTS_NAMESPACE,
-            `${groupStateGroupStorageKey(ref)}:`
-        );
-        return canonicalStoredPublicationGrants(stored, ref).map((entry) => entry.value);
-    }
-
-    private async readLivePresenceSessions(
-        ref: GroupRef,
-        observedAtEpochMs: number
-    ): Promise<readonly GroupPresenceSession[]> {
-        const stored = await this.listSelectedJsonEntryValues(
-            toLivePresenceSessionsSelector(`${groupStateGroupStorageKey(ref)}:`, observedAtEpochMs)
-        );
-        return stored.map((entry) => canonicalStoredSession(entry, ref).value);
-    }
-
     protected override async toLiveJsonEntryValue(
         namespace: string,
         entry: RuntimeStateEntry
@@ -372,34 +249,4 @@ export abstract class GroupStateSnapshotRepository extends RuntimeStateJsonStore
             (storageKey, message) => new GroupStateRepositoryInvariantCorruptionError(storageKey, message)
         );
     }
-}
-
-function toScopeMember(stored: RuntimeStateEntryValue<JsonWireValue>, scope: GroupScope): GroupMember {
-    assertDecodedGroupScope(
-        decodeStoredGroupStateKey(stored.entry.key, decodeGroupStateMemberStorageKey),
-        scope,
-        stored.entry.key
-    );
-    return canonicalStoredMember(stored).value;
-}
-
-function toScopeSummary(stored: RuntimeStateEntryValue<JsonWireValue>, scope: GroupScope): GroupPresenceSummary {
-    const decoded = decodeStoredGroupStateKey(stored.entry.key, decodeGroupStateGroupStorageKey);
-    assertDecodedGroupScope(decoded, scope, stored.entry.key);
-    return canonicalStoredSummary(stored, decoded).value;
-}
-
-function toScopePublicationGrant(
-    stored: RuntimeStateEntryValue<JsonWireValue>,
-    scope: GroupScope
-): GroupPublicationGrant {
-    const decoded = decodeStoredGroupStateKey(stored.entry.key, decodeGroupStatePublicationGrantStorageKey);
-    assertDecodedGroupScope(decoded, scope, stored.entry.key);
-    return canonicalStoredPublicationGrant(stored, decoded).value;
-}
-
-function toScopeSession(stored: RuntimeStateEntryValue<JsonWireValue>, scope: GroupScope): GroupPresenceSession {
-    const decoded = decodeStoredGroupStateKey(stored.entry.key, decodeGroupStatePresenceSessionStorageKey);
-    assertDecodedGroupScope(decoded, scope, stored.entry.key);
-    return canonicalStoredSession(stored).value;
 }

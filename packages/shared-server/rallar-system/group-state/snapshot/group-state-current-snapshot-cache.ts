@@ -7,6 +7,7 @@ import {
 
 import type { RuntimeStateReadBatchVersionReader } from '../../../runtime-state/read-batch/runtime-state-read-batch.ts';
 import { groupStateGroupStorageKey } from '../persistence/aggregate/group-aggregate-storage-keys.ts';
+import { GroupStateRepositoryInvariantCorruptionError } from '../persistence/group-state-persistence-contracts.ts';
 import type { GroupStateSnapshotRepository } from '../persistence/group-state-snapshot-repository.ts';
 import { readGroupStateSnapshotVersions } from '../persistence/read-group-state-authority.ts';
 
@@ -25,6 +26,9 @@ export interface GroupStateCurrentSnapshotReads {
     readonly reads: number;
 }
 
+/** Null for a group without a live row, and the error for one whose rows cannot be read. */
+type ReadGroupSnapshot = GroupSnapshot | GroupStateRepositoryInvariantCorruptionError | null;
+
 /**
  * The current group snapshot, as durable as a full read. Groups with a kept snapshot cost one revision probe together
  * while unchanged; any other read is one statement per group that returns the rows with their version. A kept snapshot
@@ -33,7 +37,7 @@ export interface GroupStateCurrentSnapshotReads {
  */
 export class GroupStateCurrentSnapshotCache {
     /** Null keeps a group without a live row, under the version of the rows it leaves, until a write moves them. */
-    private readonly cache: VersionProbedReadThroughCache<GroupRef, GroupSnapshot | null>;
+    private readonly cache: VersionProbedReadThroughCache<GroupRef, ReadGroupSnapshot>;
     private readonly dependencies: GroupStateCurrentSnapshotCacheDependencies;
 
     public constructor(dependencies: GroupStateCurrentSnapshotCacheDependencies) {
@@ -57,14 +61,25 @@ export class GroupStateCurrentSnapshotCache {
         versionReader = this.dependencies.versionReader
     ): Promise<GroupSnapshot | undefined> {
         const read = await this.cache.readMany([ref], this.toStoreReads(versionReader));
-        return read.values[0] ?? undefined;
+        const [snapshot] = read.values;
+        if (snapshot instanceof GroupStateRepositoryInvariantCorruptionError) {
+            throw snapshot;
+        }
+        return snapshot ?? undefined;
     }
 
-    /** The snapshots in ref order, every kept group probed by one statement. */
+    /**
+     * The snapshots in ref order, every kept group probed by one statement. A group whose rows cannot be read is
+     * undefined and does not fail the others; its own read says why.
+     */
     public async readSnapshots(refs: readonly GroupRef[]): Promise<GroupStateCurrentSnapshotReads> {
         const read = await this.cache.readMany(refs);
         return {
-            snapshots: read.values.map((snapshot) => snapshot ?? undefined),
+            snapshots: read.values.map((snapshot) =>
+                snapshot === null || snapshot instanceof GroupStateRepositoryInvariantCorruptionError
+                    ? undefined
+                    : snapshot
+            ),
             probes: read.probes,
             reads: read.reads
         };
@@ -72,24 +87,33 @@ export class GroupStateCurrentSnapshotCache {
 
     private toStoreReads(
         versionReader: RuntimeStateReadBatchVersionReader
-    ): VersionProbedStoreReads<GroupRef, GroupSnapshot | null> {
+    ): VersionProbedStoreReads<GroupRef, ReadGroupSnapshot> {
         const { repository, nowEpochMs } = this.dependencies;
         return {
             readVersions: async (refs) => await readGroupStateSnapshotVersions(versionReader, refs, nowEpochMs()),
             readValue: async (ref) => {
                 const observedAtEpochMs = nowEpochMs();
-                const read = await repository.readVersionedSnapshot(versionReader, ref, observedAtEpochMs);
-                return {
-                    value: read.snapshot ?? null,
-                    version: read.version?.version ?? null,
-                    validUntilEpochMs: computeVersionProbedValidUntil(
-                        [
-                            ...(read.version?.expireAtEpochMs ?? []),
-                            ...(read.snapshot === undefined ? [] : toSnapshotExpiries(read.snapshot))
-                        ],
-                        observedAtEpochMs
-                    )
-                };
+                try {
+                    const read = await repository.readVersionedSnapshot(versionReader, ref, observedAtEpochMs);
+                    return {
+                        value: read.snapshot ?? null,
+                        version: read.version?.version ?? null,
+                        validUntilEpochMs: computeVersionProbedValidUntil(
+                            [
+                                ...(read.version?.expireAtEpochMs ?? []),
+                                ...(read.snapshot === undefined ? [] : toSnapshotExpiries(read.snapshot))
+                            ],
+                            observedAtEpochMs
+                        )
+                    };
+                }
+                catch (error) {
+                    if (error instanceof GroupStateRepositoryInvariantCorruptionError) {
+                        // Without a version it answers this read and is never kept.
+                        return { value: error, version: null, validUntilEpochMs: null };
+                    }
+                    throw error;
+                }
             }
         };
     }
