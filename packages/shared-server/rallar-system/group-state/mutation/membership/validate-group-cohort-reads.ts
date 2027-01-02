@@ -5,6 +5,7 @@ import type { GroupMutationRead } from '../group-mutation-contracts.ts';
 import { assertGroupMutationFacts } from '../state-validation/assert-group-mutation-facts.ts';
 import { assertGroupMutationRead } from '../state-validation/assert-group-mutation-read.ts';
 import type { GroupCohortAdmissionParticipant } from './compute-group-cohort-admission.ts';
+import { hasSameGroupAdmissionRows } from './stage-group-admission.ts';
 
 export function validateGroupCohortReads(
     participants: readonly GroupCohortAdmissionParticipant[],
@@ -32,12 +33,7 @@ export function validateGroupCohortReads(
         if (!isSameGroupRef(first.command.aggregateRef, participant.command.aggregateRef)) {
             throw new TypeError('Group cohort participants must name the same destination');
         }
-        if (
-            participant.read.lobbyState?.lobby?.entry.value !== first.read.lobbyState?.lobby?.entry.value ||
-            participant.read.lobbyState?.lobby?.entry.revision !== first.read.lobbyState?.lobby?.entry.revision ||
-            participant.read.group?.entry.revision !== first.read.group?.entry.revision ||
-            participant.read.group?.entry.value !== first.read.group?.entry.value
-        ) {
+        if (!hasSameGroupAdmissionRows(participant.read, first.read)) {
             return false;
         }
     }

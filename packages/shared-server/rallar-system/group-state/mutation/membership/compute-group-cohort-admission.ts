@@ -1,8 +1,5 @@
 import type { GroupPolicyDenied, GroupPolicyReasonCode } from '@shared/api/group-policy-types.ts';
-import type { GroupMember } from '@shared/api/group-types.ts';
 
-import type { RuntimeStateEntryValue } from '../../../../runtime-state/runtime-state-json-store.ts';
-import { stageGroupLobbyRead } from '../../lobby/stage-group-lobby-read.ts';
 import { GroupPolicyDeniedError } from '../../policy/group-policy-result.ts';
 import type {
     GroupMutationCommand,
@@ -11,6 +8,7 @@ import type {
     GroupMutationRead
 } from '../group-mutation-contracts.ts';
 import { computeGroupMutation } from '../orchestration/compute-group-mutation.ts';
+import { computeNextGroupAdmissionStage, toGroupAdmissionStage } from './stage-group-admission.ts';
 import { validateGroupCohortReads } from './validate-group-cohort-reads.ts';
 
 export interface GroupCohortAdmissionFailure {
@@ -63,19 +61,11 @@ function stageAdmissions(
     participants: readonly GroupCohortAdmissionParticipant[],
     initialGroup: NonNullable<GroupMutationRead['group']>
 ): GroupCohortAdmissionResult {
-    const first = participants[0];
-    let group = initialGroup;
-    let activeMembers = first.read.activeMembers;
-    let sessionReservations = first.read.sessionReservations;
-    let lobbyState = first.read.lobbyState;
-    if (lobbyState) {
-        const accounts = new Map(
-            participants
-                .flatMap((participant) => participant.read.lobbyState?.accounts ?? [])
-                .map((account) => [account.principalId, account])
-        );
-        lobbyState = { ...lobbyState, accounts: [...accounts.values()] };
-    }
+    let stage = toGroupAdmissionStage(
+        initialGroup,
+        participants[0].read,
+        participants.map((participant) => participant.read)
+    );
     const admittedPrincipals = new Set<string>();
     const mutations: GroupMutationComputedWrite[] = [];
     for (const participant of participants) {
@@ -83,7 +73,7 @@ function stageAdmissions(
         if (admittedPrincipals.has(principalId)) {
             continue;
         }
-        const read: GroupMutationRead = { ...participant.read, group, activeMembers, sessionReservations, lobbyState };
+        const read: GroupMutationRead = { ...participant.read, ...stage };
         const decision = computeParticipantAdmission(participant, read);
         if (decision.status !== 'admitted') {
             return decision;
@@ -93,55 +83,10 @@ function stageAdmissions(
         if (!computed) {
             continue;
         }
-        if (computed.guard.kind !== 'group') {
-            throw new TypeError('Group admission must guard its group');
-        }
-        group = stageAdmissionEntry(group, computed.guard.value, new Date(participant.facts.nowEpochMs).toISOString());
-        if (computed.sessionReservationWrite !== null) {
-            if (sessionReservations === null) {
-                throw new TypeError('Scheduled move admission requires reservation state');
-            }
-            sessionReservations = stageAdmissionEntry(
-                sessionReservations,
-                computed.sessionReservationWrite.value,
-                sessionReservations.entry.updatedTimestamp
-            );
-        }
-        lobbyState = stageGroupLobbyRead(lobbyState, computed.lobbyEffects, participant.facts.nowEpochMs);
-        activeMembers = replaceActiveMembers(activeMembers, computed.members);
+        stage = computeNextGroupAdmissionStage(stage, computed, participant.facts.nowEpochMs);
         mutations.push(computed);
     }
     return { status: 'admitted', mutations };
-}
-
-/** The next participant observes the preceding guarded write at its successor revision. */
-function stageAdmissionEntry<T>(
-    current: RuntimeStateEntryValue<T>,
-    value: T,
-    updatedTimestamp: string
-): RuntimeStateEntryValue<T> {
-    return {
-        value,
-        entry: {
-            ...current.entry,
-            value: JSON.stringify(value),
-            revision: current.entry.revision + 1,
-            updatedTimestamp
-        }
-    };
-}
-
-/** The active members the next write of one transaction meets after this one changed some of them. */
-export function replaceActiveMembers(
-    current: readonly GroupMember[] | null,
-    changes: readonly GroupMember[]
-): readonly GroupMember[] {
-    if (current === null) {
-        throw new TypeError('Consecutive group writes require the active members');
-    }
-    const changed = new Set(changes.map((member) => member.principalId));
-    return [...current.filter((member) => !changed.has(member.principalId)), ...changes]
-        .filter((member) => member.status === 'active');
 }
 
 function computeSessionLimitFailure(
