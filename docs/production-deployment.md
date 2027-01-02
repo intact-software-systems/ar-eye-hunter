@@ -217,9 +217,11 @@ and bindings before stopping services. If the controller overrides
 Table for its 18 games. An alternate API must serve the same contracts.
 Keep Table, Cards, Party and Game Night on the same API.
 
-Update Game Night last. A choice of game works only once the API, Table and
-Game Night are all updated: the API permits the game, Table opens its board
-and Game Night offers it.
+A newly offered game works only once the API, Table and Game Night are all
+updated: the API permits the game, Table opens its board and Game Night offers
+it. The Workers publish together in no fixed order and the API on its own, so
+such a game can be refused for a short time during a release. The games offered
+before keep working.
 
 Confirm that each selected route requires guest authorization. With test
 guests on an approved deployment, create an invitation, join in another

@@ -472,7 +472,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
   Keep all prior keys. Keep the existing smaller games' representation.
 - Reason: Complete 19×19 trials reached 165,690 bytes with one character per point. Every prior
   position remains relevant for enforcing superko, including on the reconnecting player's board.
-- Code and tests: `apps/rallar-table/src/party/games.ts`, `apps/rallar-table/src/go/stones.ts`,
+- Code and tests: `apps/rallar-table/public-description.ts`, `apps/rallar-table/src/go/stones.ts`,
   `apps/rallar-table/server/create-referee.ts`, `apps/rallar-table/tests/large-go.test.ts`,
   `apps/rallar-table/browser/large-go.spec.ts`
 - Source: [Advanced classics, larger Go](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#later-outcomes-and-decisions-to-earn)
@@ -490,7 +490,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 - Reason: The deeper search scored more wins than losses against Hard in these four small paired
   trials and found a forced Four in a Row win missed on Hard. Mancala split its six games evenly.
   The trial supports offering alternatives, with no guarantee of a win or rating at any level.
-- Code and tests: `apps/rallar-table/src/library/difficulty.ts`, `apps/rallar-table/src/search-turn.ts`,
+- Code and tests: `apps/rallar-table/src/library/computer-levels.ts`, `apps/rallar-table/src/search-turn.ts`,
   `apps/rallar-table/browser/difficulty.spec.ts`, `apps/rallar-table/tests/four-in-a-row.test.ts`
 - Source: [Advanced classics, stronger opponents](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#later-outcomes-and-decisions-to-earn)
 

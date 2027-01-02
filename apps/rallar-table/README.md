@@ -380,7 +380,11 @@ the API controls guest creation. Use trusted HTTPS on a shared network for camer
 
 Define a stable ID and rules version in `src/games.ts` for a host-run game.
 For a server-run game, add the title and player counts to `serverGames` in
-`public-description.ts`. Include either kind in `tableGames`. Register lazy setup, rules
+`public-description.ts`. Include either kind in `tableGames`. The standalone Game Night
+then offers it, unless `gamesBeyondReplay` in the same file names it: a game with dice or
+hidden values cannot be replayed from the room's move list. When you change the rules of a
+game that it does offer, raise its number in `courtRulesVersions` as well, so that an old and
+a new page do not replay the same moves differently. Register lazy setup, rules
 and friend match views in `src/catalogue.ts`. Keep the game ID
 stable across the catalogue and rules. Implement TableRules in the feature with its position,
 complete action, decoders, notation, computer strategy and board. GameSetup passes the
