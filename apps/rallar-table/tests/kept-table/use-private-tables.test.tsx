@@ -8,7 +8,7 @@ import { readGuestEventAccess } from '@shared-web/browser/rooms/events/guest-eve
 import type { RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
 
 import { forgetRoomVisit, useDatedRoomVisits, type RoomVisit } from '../../src/game-night/game-night-visits.ts';
-import { usePrivateTables } from '../../src/kept-table/private-tables.ts';
+import { usePrivateTables } from '../../src/kept-table/use-private-tables.ts';
 import { scope } from './table-fixture.ts';
 
 vi.mock('../../src/game-night/game-night-visits.ts', () => ({ useDatedRoomVisits: vi.fn(), forgetRoomVisit: vi.fn() }));

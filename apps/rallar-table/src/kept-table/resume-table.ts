@@ -8,9 +8,9 @@ import { gameNightNavigation, type FriendVisit } from '../game-night/game-night-
 import { forgetRoomVisit } from '../game-night/game-night-visits.ts';
 import { openPrivateTable } from '../private/open-private-table.ts';
 import { scope } from '../table-participants.ts';
-import { toOpenElsewhereRefusal } from '../table-refusal.ts';
 import type { TableRoom } from '../table-room.ts';
 import { resolveJoinedTable } from './kept-table.ts';
+import { toOpenElsewhereRefusal } from './table-refusal.ts';
 
 /** Left says why there is no way back to the table now, in words for the player. A table that is gone is forgotten. */
 export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Promise<Either<string, TableRoom>> {

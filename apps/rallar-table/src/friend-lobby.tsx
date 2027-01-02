@@ -126,12 +126,7 @@ function ActiveLobby(props: ActiveLobbyProps) {
                         lobby={lobby}
                     />
                 )}
-                {!privateLink && (
-                    <AccountAccess
-                        lobby={lobby}
-                        optional={!!game && !invitation && !gameNightNavigation.friendTable}
-                    />
-                )}
+                {!privateLink && <AccountAccess lobby={lobby} optional={!!game && !invitation} />}
                 {table && <Waiting table={table} ready={() => setReady(true)} onEnd={props.onEnd} />}
                 {user && !table && !props.friends && !privateLink && (
                     <ChooseTable
@@ -240,9 +235,10 @@ function AccountAccess(
     { lobby, optional }: { readonly lobby: ReturnType<typeof useLobby>; readonly optional: boolean; }
 ) {
     const { user, table, login, asksInvitationCode, signOut } = lobby;
+    const isTableWaiting = gameNightNavigation.friendTable !== undefined;
     return (
         <>
-            {!user && !table && (optional
+            {!user && !table && (optional && !isTableWaiting
                 ? (
                     <details open={!!takeAccountInvitationCode()}>
                         <summary>Use a Rallar account</summary>
