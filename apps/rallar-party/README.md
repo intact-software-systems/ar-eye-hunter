@@ -1,6 +1,6 @@
 # Rallar Party
 
-Trivia, Sketch and Beacon Dash use temporary accounts for private games. No registration is required. Reload in the same browser to recover an active seat.
+Trivia and Beacon Dash use temporary accounts for private games. No registration is required. Reload in the same browser to recover an active seat.
 
 Start a private Trivia game from the repository root with Node 26 and Bun. Run
 `npm --workspace rallar-party run dev:api` and `npm --workspace rallar-party run dev`
@@ -134,35 +134,6 @@ before running it. For a standalone persistent API run `bun server/api.ts`
 from this directory with strict read authorization, Sketch's room data binding,
 stable credentials, a persistent database and queue workers. The local clock
 comparison assumes calibration and decision on the same node.
-
-## Sketch
-
-Choose **Sketch** or open `/sketch`. The host invites
-one partner and optionally one watcher. Once the partner arrives, choose
-**Start drawing**. The artist has a 12 by 12 pad. Tap or drag to draw,
-start on ink to erase, or move with arrow keys and press Space. Drafts
-stay on the device until **Share drawing**. Reloading loses unshared work.
-
-Both players share a two-minute deadline and earn one point together if
-the partner solves the drawing in three guesses. Use a single English word.
-The game checks each guess privately. The partner sees the answer when
-the round ends. A watcher sees the shared picture, time, remaining attempts
-and outcome. The watcher never receives the word or guesses. Choose
-**Exit game** and host another room to play again.
-
-[Sketch](server/sketch-game.ts) uses the same temporary rooms, guest roles,
-an AppInbox action for each turn and a deadline kept by the server. A single
-artist submits one picture, so there are no concurrent edits for a CRDT to
-merge. Guesses require an authoritative score and must stay out of room
-messages. The save contains the submitted picture, prompt and outcome.
-Treat invited viewers as trusted. Keep public play disabled until content
-reporting, moderation, retention and deletion have approved owners.
-Sketch has no Game Night or Arena integration.
-
-For a configured deployment, add a two-player temporary room policy with
-one spectator under `rallar-party-sketch`. Register its room-owned binding
-in workspace `default`, namespace `rallar-party`, store `sketch`. Serve all Party
-paths from the same origin.
 
 ## Production Worker
 

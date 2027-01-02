@@ -21,9 +21,7 @@ import './trivia.css';
 
 const BeaconDash = lazy(() => import('./beacon-entry.tsx'));
 const typing = location.pathname === '/beacon-dash';
-const Sketch = lazy(() => import('./sketch-entry.tsx'));
-const drawing = location.pathname === '/sketch';
-const court = typing || drawing ? undefined : readTemporaryGameCourt();
+const court = typing ? undefined : readTemporaryGameCourt();
 
 function toPartyCatalogue(language: BeaconLanguage): GuestCatalogue {
     return {
@@ -34,8 +32,6 @@ function toPartyCatalogue(language: BeaconLanguage): GuestCatalogue {
                 <p>Choose and confirm an answer in 20 seconds. {publicDescription.objective}</p>
                 <h2>{beaconDescription.name}</h2>
                 <p lang={language}>{beaconText[language].objective} {beaconText[language].rules}</p>
-                <h2>Sketch</h2>
-                <p>Draw a secret word and share the picture. Your partner guesses the word before time runs out.</p>
             </>
         ),
         host: {
@@ -45,24 +41,14 @@ function toPartyCatalogue(language: BeaconLanguage): GuestCatalogue {
             description: 'Pick your answer before time runs out.'
         },
         otherGames: (
-            <>
-                <div lang={language} style={{ display: 'grid' }}>
-                    <CatalogueCard
-                        image={beaconArtwork}
-                        title={beaconDescription.name}
-                        {...beaconCards[language]}
-                        href="/beacon-dash"
-                    />
-                </div>
+            <div lang={language} style={{ display: 'grid' }}>
                 <CatalogueCard
-                    image="/sketch.webp"
-                    title="Sketch"
-                    category="Drawing · 2 players"
-                    description="Draw a clue for your friend to guess."
-                    action="Open Sketch"
-                    href="/sketch"
+                    image={beaconArtwork}
+                    title={beaconDescription.name}
+                    {...beaconCards[language]}
+                    href="/beacon-dash"
                 />
-            </>
+            </div>
         )
     };
 }
@@ -72,13 +58,6 @@ function Party() {
         return (
             <Suspense fallback={<main role="status">Beacon Dash…</main>}>
                 <BeaconDash />
-            </Suspense>
-        );
-    }
-    if (drawing) {
-        return (
-            <Suspense fallback={<main role="status">Loading Sketch…</main>}>
-                <Sketch />
             </Suspense>
         );
     }
@@ -112,7 +91,7 @@ if (root) {
     createRoot(root).render(
         <div className="game-catalogue">
             <CatalogueBrand name="Rallar Party">
-                {(drawing || typing) && <a href="/">Trivia</a>}
+                {typing && <a href="/">Trivia</a>}
             </CatalogueBrand>
             <div className="party">
                 <Party />

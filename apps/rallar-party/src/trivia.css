@@ -111,7 +111,7 @@ ol strong { margin-left: auto; }
 .party > a { color: var(--muted); }
 summary { font-weight: 650; color: var(--accent); padding: .8rem 0; border-top: 1px solid #a9b9aa; }
 details img { margin: 1rem auto; display: block; background: white; }
-details input, .sketch input { width: 100%; font: inherit; padding: .75rem; border: 1px solid #637c72; border-radius: .5rem; }
+details input { width: 100%; font: inherit; padding: .75rem; border: 1px solid #637c72; border-radius: .5rem; }
 
 @media (min-width: 42rem) {
     main.screen { max-width: 68rem; font-size: clamp(1.2rem, 3vmin, 2rem); }
