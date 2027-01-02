@@ -22,33 +22,27 @@ const UNSURE_STATE: Readonly<Record<RoomViewingChange['action'], string>> = {
 
 /** Where a player agrees that people outside the room may watch, sees how far that is, and stops it. */
 export function RoomViewingPanel({ viewing, whatViewersSee, viewerPage }: RoomViewingPanelProps) {
-    const { view, error } = viewing;
     const page = toViewerPage(viewerPage, location.href);
     return (
         <section className="panel stack" aria-label="Let people watch">
             <h3>Let people watch</h3>
             <p>{whatViewersSee}</p>
-            {view
-                ? <RoomViewingChoice viewing={viewing} view={view} page={page} />
-                : !error && <p role="status">Checking who has agreed…</p>}
-            {error && <p role="alert">{error}</p>}
+            <RoomViewingChoice viewing={viewing} page={page} />
+            {viewing.error && <p role="alert">{viewing.error}</p>}
         </section>
     );
 }
 
 interface RoomViewingChoiceProps extends Pick<RoomViewingPanelProps, 'viewing'> {
-    readonly view: RoomViewing.Member;
     readonly page: URL;
 }
 
-function RoomViewingChoice({ viewing, view, page }: RoomViewingChoiceProps) {
-    const { subjectId, isPlayer, underWay, unanswered, agree, withdraw } = viewing;
+function RoomViewingChoice({ viewing, page }: RoomViewingChoiceProps) {
+    const { view, subjectId, isPlayer, underWay, canWithdraw, agree, withdraw } = viewing;
     const status = useRef<HTMLParagraphElement>(null);
-    const isForThis = view.subjectId === subjectId;
+    const isForThis = view?.subjectId === subjectId;
     const isOpen = isForThis && view.open;
-    const hasAgreed = isForThis && view.agreed;
-    const needsChoice = isPlayer && !hasAgreed;
-    const unsure = unanswered === 'agree' && hasAgreed ? null : unanswered;
+    const needsChoice = view !== null && isPlayer && !(isForThis && view.agreed);
     const link = isOpen && view.viewingId !== null
         ? toRoomViewingLink(page, view.viewingId)
         : undefined;
@@ -60,24 +54,20 @@ function RoomViewingChoice({ viewing, view, page }: RoomViewingChoiceProps) {
     return (
         <>
             {needsChoice && <AgreementTerms />}
-            {view.subjectId !== null && !isForThis && (
+            {view !== null && view.subjectId !== null && !isForThis && (
                 <p>
                     The players agreed to show something else, not what this page shows now. This needs a new agreement
                     from every player. The old link stops working as soon as one of them agrees.
                 </p>
             )}
             <p role="status" ref={status} tabIndex={-1}>
-                Players who agreed: {isForThis ? view.agreedCount : 0} of {view.playerCount}. {unsure
-                    ? UNSURE_STATE[unsure]
-                    : `${toOwnState({ view, isForThis, isPlayer })} ${
-                        isOpen ? 'Anyone with the link can watch now.' : 'Nobody outside can watch this now.'
-                    }`}
+                {toStatus(viewing)}
             </p>
             {link && <RoomViewingLink key={link} link={link} />}
             {needsChoice && (
                 <button type="button" disabled={underWay !== null} onClick={() => decide(agree)}>I agree</button>
             )}
-            {(view.agreed || underWay || unsure) && (
+            {canWithdraw && (
                 <button
                     type="button"
                     disabled={underWay === 'withdraw'}
@@ -97,19 +87,34 @@ function AgreementTerms() {
             <li>Watching starts when every player has agreed.</li>
             <li>Any player can stop it at once.</li>
             <li>
-                Your agreement stays when you close this page or are away, until you take it back or leave the room.
+                Your agreement stays when you close this page or are away. It ends when you take it back, leave the room
+                or change role, and when the players agree to something else.
             </li>
             <li>What somebody already saw or recorded cannot be taken back.</li>
         </ul>
     );
 }
 
-interface OwnState extends Pick<RoomViewingControls, 'isPlayer'> {
-    readonly view: RoomViewing.Member;
-    readonly isForThis: boolean;
+function toStatus({ view, error, subjectId, isPlayer, unanswered }: RoomViewingControls): string {
+    if (view === null) {
+        return unanswered
+            ? UNSURE_STATE[unanswered]
+            : error
+            ? 'This page cannot see who has agreed.'
+            : 'Checking who has agreed…';
+    }
+    const isForThis = view.subjectId === subjectId;
+    const count = `Players who agreed: ${isForThis ? view.agreedCount : 0} of ${view.playerCount}.`;
+    if (unanswered) {
+        return `${count} ${UNSURE_STATE[unanswered]}`;
+    }
+    const openness = isForThis && view.open
+        ? 'Anyone with the link can watch now.'
+        : 'Nobody outside can watch this now.';
+    return `${count} ${toOwnState(view, isForThis, isPlayer)} ${openness}`;
 }
 
-function toOwnState({ view, isForThis, isPlayer }: OwnState): string {
+function toOwnState(view: RoomViewing.Member, isForThis: boolean, isPlayer: boolean): string {
     if (view.agreed) {
         return isForThis ? 'You agreed.' : 'Your agreement is for the other one.';
     }

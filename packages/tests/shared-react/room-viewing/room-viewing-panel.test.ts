@@ -45,7 +45,9 @@ describe('agreeing', () => {
                 'Anyone who gets the link can watch without joining',
                 'every player has agreed',
                 'Any player can stop it at once',
-                'stays when you close this page or are away, until you take it back or leave the room',
+                'stays when you close this page or are away',
+                'ends when you take it back, leave the room or change role',
+                'and when the players agree to something else',
                 'already saw or recorded cannot be taken back'
             ]
         ) {
@@ -124,6 +126,93 @@ describe('agreeing', () => {
         expect([page.text('status'), page.buttons()]).toEqual([expect.stringContaining('You have not agreed.'), ['I agree']]);
     });
 
+    it('lets the player take it back while nothing can be read', async () => {
+        await page.show();
+        page.beforeAnswer = page.beforeRead = () => Promise.reject(new TypeError('connection lost'));
+        await page.press('I agree');
+        await page.change({});
+        await pass(2_500);
+        expect(page.text('status')).toBe('We do not know whether your agreement arrived.');
+        expect(page.buttons()).toEqual(['Take back my agreement']);
+        page.beforeAnswer = page.beforeRead = async () => undefined;
+        await page.press('Take back my agreement');
+        expect(page.changes.at(-1)).toEqual({ room: 'one', action: 'withdraw' });
+        expect([page.text('status'), page.text('alert')]).toEqual([expect.stringContaining('You have not agreed.'), undefined]);
+    });
+
+    it.each([
+        ['agreed when the page was last able to read', true],
+        ['may have agreed before this page was opened', false]
+    ])('lets somebody take it back who %s', async (_, wasRead) => {
+        page.subjectId = 'match-1';
+        page.agreed = ['ada'];
+        const lose = () => Promise.reject(new TypeError('connection lost'));
+        page.beforeRead = wasRead ? async () => undefined : lose;
+        await page.show();
+        page.beforeRead = lose;
+        await page.change({});
+        await pass(2_500);
+        expect(page.text('status')).toContain('cannot see who has agreed');
+        expect(page.buttons()).toEqual(['Take back my agreement']);
+        await page.press('Take back my agreement');
+        expect(page.changes).toEqual([{ room: 'one', action: 'withdraw' }]);
+    });
+
+    it('does not doubt an agreement again once a read has shown it', async () => {
+        await page.show();
+        page.beforeAnswer = () => Promise.reject(new TypeError('connection lost'));
+        await page.press('I agree');
+        await page.change({ subjectId: 'match-1', agreed: ['ada'] });
+        expect(page.text('alert')).toBeUndefined();
+        await page.change({ subjectId: 'match-2', agreed: ['ben'] });
+        expect(page.text('status')).toContain('You have not agreed.');
+        expect(page.buttons()).toEqual(['I agree']);
+    });
+
+    it.each(
+        [
+            ['somebody withdrew', () => page.change({ withdrawalCount: 1 }), 'You have not agreed.', ['I agree']],
+            ['the players agreed to something else', () => page.change({ subjectId: 'match-2', agreed: ['ben'] }), 'You have not agreed.', ['I agree']],
+            ['the player became a spectator', () => page.becomeSpectator(), 'Only players can agree.', []]
+        ] as const
+    )('no longer doubts an unanswered agreement once %s, because the server refuses it now', async (_, change, state, buttons) => {
+        await page.show();
+        page.beforeAnswer = () => Promise.reject(new TypeError('connection lost'));
+        await page.press('I agree');
+        await change();
+        expect(page.text('status')).toContain(state);
+        expect(page.buttons()).toEqual(buttons);
+    });
+
+    it('no longer doubts an unanswered withdrawal once a read shows it', async () => {
+        page.subjectId = 'match-1';
+        page.agreed = ['ada'];
+        await page.show();
+        page.beforeAnswer = () => Promise.reject(new TypeError('connection lost'));
+        await page.press('Take back my agreement');
+        await page.change({});
+        expect(page.text('status')).toContain('We do not know whether you took your agreement back.');
+        await page.change({ agreed: [], withdrawalCount: 1 });
+        expect(page.text('status')).toContain('You have not agreed.');
+        expect([page.text('alert'), page.buttons()]).toEqual([undefined, ['I agree']]);
+    });
+
+    it('tells in plain words that the server did not answer in time', async () => {
+        await page.show();
+        page.beforeAnswer = () => new Promise(() => {});
+        await page.press('I agree');
+        await pass(10_000);
+        expect(page.text('alert')).toBe('The server did not answer in time.');
+    });
+
+    it('keeps the keyboard’s place in the panel when the pressed button goes away', async () => {
+        await page.show();
+        page.button('I agree')!.focus();
+        await page.press('I agree');
+        expect(page.button('I agree')).toBeUndefined();
+        expect(document.activeElement?.getAttribute('role')).toBe('status');
+    });
+
     it('tells why the server refused', async () => {
         await page.show();
         page.refusal = 'stale-choice';
@@ -145,6 +234,18 @@ describe('agreeing', () => {
         page.guestLease = { admittedAtEpochMs: Date.now() - 1_000, expiresAtEpochMs: Date.now() - 1_000 + ROOM_GUEST_LIFETIME_MS };
         page.serverEpochMs = undefined;
         await page.show();
+        expect(page.buttons()).toEqual(['I agree']);
+    });
+
+    it('lets a guest with a slow clock agree as soon as the page knows the server’s time', async () => {
+        const serverEpochMs = Date.now();
+        vi.spyOn(Date, 'now').mockReturnValue(serverEpochMs - 60_000);
+        page.guestLease = { admittedAtEpochMs: serverEpochMs - 1_000, expiresAtEpochMs: serverEpochMs - 1_000 + ROOM_GUEST_LIFETIME_MS };
+        page.serverEpochMs = undefined;
+        await page.show();
+        expect(page.text('status')).toContain('Only players can agree.');
+        page.serverEpochMs = serverEpochMs;
+        await pass(1_000);
         expect(page.buttons()).toEqual(['I agree']);
     });
 

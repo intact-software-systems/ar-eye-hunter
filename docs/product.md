@@ -464,7 +464,8 @@ A React app uses the parts in `@shared-react/room-viewing/` for both sides. They
 On the players' side, `useRoomViewing` owns the agreement and the sender for one room. Call it once, in the component that lives as
 long as the player is in the room, and after entering it. A new `state` object is shown at once. `RoomViewingPanel` explains
 what agreeing means, counts who agreed without naming anybody, and offers the buttons and the link. A player can take an
-agreement back while it is still on its way. When its answer was lost, the panel says that nobody knows whether it arrived. The panel can be opened and
+agreement back while it is still on its way. When its answer was lost, the panel says so until a read
+shows what became of it. While nothing can be read, a player who may have agreed can still take it back. The panel can be opened and
 closed without stopping the view. `whatViewersSee` is the app's own sentence on what viewers see and what they do not.
 
 ```tsx

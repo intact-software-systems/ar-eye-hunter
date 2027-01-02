@@ -37,6 +37,7 @@ export class PlayerRoomPage {
     readCount = 0;
     subjectId: string | null = null;
     agreed: string[] = [];
+    withdrawalCount = 0;
     /** What the next change waits for, before the server answers it. */
     beforeAnswer: () => Promise<void> = async () => undefined;
     beforeRead: () => Promise<void> = async () => undefined;
@@ -59,6 +60,7 @@ export class PlayerRoomPage {
 
     constructor() {
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+        document.body.append(this.container);
         configureApiClient({ apiBaseUrl: '' });
         vi.stubGlobal('fetch', this.fetch);
     }
@@ -71,7 +73,7 @@ export class PlayerRoomPage {
     }
 
     /** Another player decides, comes or goes: the server changes and the room's page hears of it. */
-    async change(change: Partial<Pick<PlayerRoomPage, 'subjectId' | 'agreed'>>): Promise<void> {
+    async change(change: Partial<Pick<PlayerRoomPage, 'subjectId' | 'agreed' | 'withdrawalCount'>>): Promise<void> {
         Object.assign(this, change);
         await act(async () => this.push.returnTo(this.room));
     }
@@ -87,6 +89,7 @@ export class PlayerRoomPage {
 
     async close(): Promise<void> {
         await act(async () => this.root.unmount());
+        this.container.remove();
         configureApiClient({});
     }
 
@@ -124,6 +127,7 @@ export class PlayerRoomPage {
             this.subjectId = subjectId;
             return Response.json({ status: 'agreed' });
         }
+        this.withdrawalCount++;
         this.agreed = this.agreed.filter((player) => player !== 'ada');
         return Response.json({ status: 'withdrawn' });
     };
@@ -139,7 +143,7 @@ export class PlayerRoomPage {
             playerCount,
             open,
             viewingId: open && !isSpectator ? 'viewing-1' : null,
-            choiceToken: 'token'
+            choiceToken: `${this.role}-${this.withdrawalCount}`
         };
     }
 
