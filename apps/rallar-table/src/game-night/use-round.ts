@@ -1,10 +1,8 @@
 import {
     useContext,
     useEffect,
-    useMemo,
     useRef,
-    useState,
-    type RefObject
+    useState
 } from 'react';
 
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
@@ -31,60 +29,26 @@ export interface RoundConnection extends RoundSelection {
 type RoundStatus = 'joining' | 'online' | 'pending' | 'offline' | 'denied' | 'gone';
 
 interface RoundDisplay {
-    readonly seen: RefObject<RoundTicket | undefined>;
-    readonly event?: RallarRoomEvent;
-    readonly setInterrupted?: RoundConnection['setInterrupted'];
     update(view: RoundView | undefined): void;
     setStatus(status: RoundStatus): void;
 }
 
 export function useRound({ game, lobbyId, groupId, occurrence, watch, event, setInterrupted }: RoundConnection) {
-    const ticket = useMemo(() => ({ game, lobbyId, groupId, occurrence, watch }), [
-        game,
-        lobbyId,
-        groupId,
-        occurrence,
-        watch
-    ]);
-    const round = useRoundSocket(ticket, { event, setInterrupted });
-    useRoundObservations({ watch, occurrence, event, status: round.status, view: round.view, attempt: round.attempt });
-    return round;
-}
-
-type RoundTicket = Omit<RoundConnection, 'event' | 'setInterrupted'> | {
-    readonly kind: 'destination';
-    readonly game: NightGame;
-    readonly groupId: string;
-    readonly matchId: string;
-};
-
-export function useRoundSocket(
-    ticket: RoundTicket,
-    source: Pick<RoundConnection, 'event' | 'setInterrupted'> | { readonly hasOpening: boolean; }
-) {
-    const { event, setInterrupted } = 'event' in source ? source : { event: undefined, setInterrupted: undefined };
-    const hasOpening = 'hasOpening' in source && source.hasOpening;
     const [view, update] = useState<RoundView>();
     const [status, setStatus] = useState<RoundStatus>('joining');
     const [attempt, reconnect] = useState(0);
+    useRoundObservations({ watch, occurrence, event, status, view, attempt });
     const socket = useRef<WebSocket | null>(null);
-    const seen = useRef<RoundTicket>(undefined);
-    // The other page can save the opening while this referee socket is down.
-    useEffect(() => {
-        if (hasOpening) {
-            seen.current = ticket;
-        }
-    }, [hasOpening, ticket]);
     useEffect(() => {
         const ws = new WebSocket('/table-round');
         socket.current = ws;
-        connectRound(ws, ticket, { seen, update, setStatus, event, setInterrupted });
+        connectRound(ws, { game, lobbyId, groupId, occurrence, watch, event, setInterrupted }, { update, setStatus });
         return () => {
             socket.current = null;
             ws.onopen = ws.onmessage = ws.onclose = null;
             ws.close();
         };
-    }, [ticket, event, setInterrupted, attempt]);
+    }, [game, lobbyId, groupId, occurrence, watch, event, setInterrupted, attempt]);
 
     function send(action?: ApiJsonValue) {
         const ws = socket.current;
@@ -106,26 +70,20 @@ export function useRoundSocket(
         setStatus('joining');
         reconnect((n) => n + 1);
     }
-    return { view, status, send, retry, attempt };
+    return { view, status, send, retry };
 }
 
 function connectRound(
     ws: WebSocket,
-    ticket: RoundTicket,
-    { seen, update, setStatus, event, setInterrupted }: RoundDisplay
+    { game, lobbyId, groupId, occurrence, watch, event, setInterrupted }: RoundConnection,
+    { update, setStatus }: RoundDisplay
 ) {
-    ws.onopen = () => {
-        const request = 'kind' in ticket ? { ...ticket, reconnect: seen.current === ticket } : ticket;
-        ws.send(JSON.stringify({ ...credentials(), ...request }));
-    };
+    ws.onopen = () => ws.send(JSON.stringify({ ...credentials(), game, lobbyId, groupId, occurrence, watch }));
     ws.onmessage = (message) => {
         const next: RoundView = JSON.parse(message.data);
-        if (next.game !== ticket.game) {
+        if (next.game !== game) {
             ws.close(4004);
             return;
-        }
-        if (next.match) {
-            seen.current = ticket;
         }
         update(next);
         setInterrupted?.(next.interrupted);
@@ -139,7 +97,7 @@ function connectRound(
         else {
             setStatus('offline');
         }
-        void event?.refresh();
+        void event.refresh();
     };
 }
 

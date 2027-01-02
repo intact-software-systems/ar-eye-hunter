@@ -9,7 +9,7 @@ import {
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
 
 import { enterEvening } from '../../../apps/rallar-game-night/src/evening.ts';
-import { eventGames } from '../../../apps/rallar-table/fixtures/event-games.ts';
+import { replayedGames } from '../../../apps/rallar-table/fixtures/event-games.ts';
 
 vi.mock('@shared-web/browser/rooms/events/guest-lobby.ts', () => ({
     joinGuestLobby: async ({ displayName }: { displayName: string; }) => displayName,
@@ -60,7 +60,7 @@ it('recovers a verified invitation after a failed night write without accepting 
     await expect(enterEvening(replacement, 'Taylor', signal)).resolves.toMatchObject(verified);
 });
 
-it.each(eventGames)('creates a six-person lobby with %s, Hearts and Trivia', async (game) => {
+it.each(replayedGames)('creates a six-person lobby with %s, Hearts and Trivia', async (game) => {
     let proposal;
     vi.stubGlobal('fetch', async (_url: string, request: RequestInit) => {
         proposal = JSON.parse(String(request.body));
@@ -85,7 +85,7 @@ it('asks for the pending game before replaying a lost host request and preserves
 
     await expect(enterEvening(original, 'Robin', signal)).rejects.toThrow();
     expect(sent.map(({ game }) => game)).toEqual(['chess']);
-    await expect(enterEvening({ kind: 'host', game: 'battleship' }, 'Robin', signal))
+    await expect(enterEvening({ kind: 'host', game: 'reversi' }, 'Robin', signal))
         .resolves.toEqual({ kind: 'pending', game: 'chess' });
     expect(sent.map(({ game }) => game)).toEqual(['chess']);
     await expect(enterEvening(original, 'Robin', signal)).rejects.toMatchObject({ status: 400 });

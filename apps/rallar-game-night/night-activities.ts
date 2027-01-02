@@ -1,17 +1,17 @@
 import { heartsCourt } from '../rallar-cards/public-description.ts';
 import { minimumPlayers, publicDescription as trivia } from '../rallar-party/public-description.ts';
-import {
-    isEventGame,
-    nightGames,
-    type NightGame
-} from '../rallar-table/public-description.ts';
+import { replayedGames, type ReplayedGame } from '../rallar-table/replayed-games.ts';
 
-export const activityNames = { ...nightGames, [heartsCourt.id]: heartsCourt.name, [trivia.id]: trivia.name };
+export type NightActivity = NightDestination['id'];
+
+export const activityNames = Object.fromEntries(
+    [...replayedGames, heartsCourt, trivia].map(({ id, name }) => [id, name])
+) as Readonly<Record<NightActivity, string>>;
 export const courtCapacities = { table: 2, [heartsCourt.id]: heartsCourt.capacity, [trivia.id]: trivia.capacity };
 
 interface TableCourt {
-    readonly id: NightGame;
-    readonly name: typeof nightGames[NightGame];
+    readonly id: ReplayedGame;
+    readonly name: string;
     readonly capacity: number;
     readonly app: 'Table';
     readonly description: string;
@@ -37,10 +37,11 @@ export function resolveNightDestination(activity: string | undefined): NightDest
     if (activity === trivia.id) {
         return triviaCourt;
     }
-    if (isEventGame(activity)) {
+    const game = replayedGames.find(({ id }) => id === activity);
+    if (game) {
         return {
-            id: activity,
-            name: nightGames[activity],
+            id: game.id,
+            name: game.name,
             capacity: courtCapacities.table,
             app: 'Table',
             description: 'Two players. Open the board in Table from your own seat.',
@@ -49,6 +50,6 @@ export function resolveNightDestination(activity: string | undefined): NightDest
     }
 }
 
-export function isNightCourt(activity: string | undefined, capacity: number): activity is keyof typeof activityNames {
+export function isNightCourt(activity: string | undefined, capacity: number): activity is NightActivity {
     return resolveNightDestination(activity)?.capacity === capacity;
 }

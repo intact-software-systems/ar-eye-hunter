@@ -11,7 +11,7 @@ import {
     triviaProtocol,
     triviaScope
 } from '../rallar-party/trivia.ts';
-import { tableGames, tableRulesId } from '../rallar-table/public-description.ts';
+import { replayedGames, toTableCourtPath, toTableRulesId } from '../rallar-table/replayed-games.ts';
 import { courtCapacities } from './night-activities.ts';
 
 interface NightOrigins {
@@ -25,12 +25,12 @@ export function nightEventPolicy(origins: NightOrigins) {
     const { namespace, storeName } = triviaGame.binding;
     const returnUrl = origins.night + '/';
     const courtDestinations = [
-        ...tableGames.map(({ id: activity }) => ({
-            activity,
+        ...replayedGames.map((game) => ({
+            activity: game.id,
             destination: { applicationId: 'rallar-table', workspaceId: 'default' },
-            launchUrl: origins.table + (activity === 'checkers' ? '/checkers-court' : '/table-court/' + activity),
+            launchUrl: origins.table + toTableCourtPath(game.id),
             returnUrl,
-            protocol: tableRulesId(activity),
+            protocol: toTableRulesId(game),
             capacity: courtCapacities.table,
             result: { from: 'player-agreement' }
         })),

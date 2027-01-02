@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 
 import type { RoomMatch } from './use-room-match.ts';
@@ -25,25 +23,11 @@ interface RoomMatchNoticesProps extends Pick<RoomMatch, 'view' | 'reconnect' | '
 }
 
 /** What the page of a match waits for, and the way back once the page does not return by itself. */
-export function RoomMatchNotices(props: RoomMatchNoticesProps) {
-    const { view: { isConnected, isFull, ownMove, refusal }, words } = props;
-    return (
-        <RoomMatchStatus {...props}>
-            {isConnected && !isFull && <p role="status">{words.away}</p>}
-            {ownMove === 'sending' && <p role="status">Sending your move…</p>}
-            {ownMove === 'unanswered' && <p role="status">Your move has not arrived yet. Trying again…</p>}
-            {refusal && <p role="alert">{`Your move did not count${refusals[refusal] ?? ''}.`}</p>}
-        </RoomMatchStatus>
-    );
-}
-
-interface RoomMatchStatusProps extends RoomMatchNoticesProps {
-    readonly children?: ReactNode;
-}
-
-/** Connection and result feedback, also for lists on which the player does not move directly. */
-export function RoomMatchStatus({ view, reconnect, seatEnd, words, children }: RoomMatchStatusProps) {
-    const { status, isConnected, hasRead, error } = view;
+export function RoomMatchNotices(
+    { view, reconnect, seatEnd, words }: RoomMatchNoticesProps
+) {
+    const { status, isConnected, hasRead, error, isFull, ownMove, refusal } = view;
+    const isPlaying = status === 'playing';
     const ending = words.endings[status];
     if (seatEnd) {
         return <p role="alert">{seatEnd}</p>;
@@ -59,7 +43,10 @@ export function RoomMatchStatus({ view, reconnect, seatEnd, words, children }: R
                     This page is not connected. <button onClick={reconnect}>Play here</button>
                 </p>
             )}
-            {status === 'playing' && children}
+            {isPlaying && isConnected && !isFull && <p role="status">{words.away}</p>}
+            {isPlaying && ownMove === 'sending' && <p role="status">Sending your move…</p>}
+            {isPlaying && ownMove === 'unanswered' && <p role="status">Your move has not arrived yet. Trying again…</p>}
+            {isPlaying && refusal && <p role="alert">{`Your move did not count${refusals[refusal] ?? ''}.`}</p>}
         </>
     );
 }
