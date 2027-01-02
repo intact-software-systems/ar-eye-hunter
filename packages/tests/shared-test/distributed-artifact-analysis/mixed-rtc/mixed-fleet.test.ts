@@ -399,14 +399,13 @@ const runtime = { runtimeId: 'private-runtime', generation: 1 };
 const ordinals: Record<string, { event: number; result: number | undefined; }> = {
     [control.rootCommandId]: { event: 16, result: undefined },
     'rtc-absence-ensure-group': { event: 1, result: 1 },
-    'rtc-absence-ensure-member': { event: 2, result: 2 },
-    'rtc-absence-connect': { event: 3, result: 3 },
-    'mixed-connected': { event: 6, result: 4 },
-    'rtc-absence-send-control': { event: 10, result: 5 },
-    'rtc-absence-positive-control': { event: 11, result: 6 },
-    'rtc-absence-no-leak-probe': { event: 12, result: 7 },
-    'rtc-absence-no-send-failures': { event: 13, result: 8 },
-    'rtc-absence-stats': { event: 15, result: 9 }
+    'rtc-absence-connect': { event: 3, result: 2 },
+    'mixed-connected': { event: 6, result: 3 },
+    'rtc-absence-send-control': { event: 10, result: 4 },
+    'rtc-absence-positive-control': { event: 11, result: 5 },
+    'rtc-absence-no-leak-probe': { event: 12, result: 6 },
+    'rtc-absence-no-send-failures': { event: 13, result: 7 },
+    'rtc-absence-stats': { event: 15, result: 8 }
 };
 const statsSnapshot = {
     atEpochMs: 15,
@@ -595,8 +594,8 @@ it('reports an explicit failed wait without a value separately from absent comma
 const recipeSummary = {
     recipeId: 'rtc-absence-wait-recipe',
     invocation: { invocationId: 'private-invocation', recipeBodyId: 'private-body', eventHistory: { mode: 'full' } },
-    childResultCount: 9,
-    passed: 9,
+    childResultCount: 8,
+    passed: 8,
     failed: 0
 };
 
@@ -612,12 +611,12 @@ it('distinguishes a failed connection barrier from a missing send', () => {
     expect(observed.sent).toBe(0);
 });
 
-it('reports the nine-command runtime outcome even if all seven displayed child events are absent', () => {
+it('reports the eight-command runtime outcome even if all seven displayed child events are absent', () => {
     const trial = createPartialTrial();
     const root = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
     const report = computeFleetReceipts({ ...trial, events: [root] });
     expect(report.commandOnly[0]).toMatchObject({
-        recipe: { status: 'success', childResultCount: 9, passed: 9, failed: 0 },
+        recipe: { status: 'success', childResultCount: 8, passed: 8, failed: 0 },
         steps: Array(7).fill({ status: 'missing' }),
         sent: 0
     });
@@ -630,24 +629,24 @@ it('reports a failed recipe alongside its failed wait without changing receipt o
     const wait = createCommandRow('rtc-absence-positive-control', 'wait', undefined);
     const events = [...trial.commands.slice(0, 3), wait, ...trial.events.slice(trial.commands.length)];
     const root = createCommandRow(control.rootCommandId, 'recipe.run', undefined);
-    const value = { ...recipeSummary, childResultCount: 6, passed: 5, failed: 1 };
+    const value = { ...recipeSummary, childResultCount: 5, passed: 4, failed: 1 };
     const failed = { ...root, value: { ...root.value, payload: { ...root.value.payload, value } } };
     const report = computeFleetReceipts({ ...trial, events: [failed, ...events] });
     const baseline = computeFleetReceipts({ ...trial, events });
     expect(report).toEqual({
         ...baseline,
-        commandOnly: [{ ...baseline.commandOnly[0], recipe: { status: 'failed', childResultCount: 6, passed: 5, failed: 1 } }]
+        commandOnly: [{ ...baseline.commandOnly[0], recipe: { status: 'failed', childResultCount: 5, passed: 4, failed: 1 } }]
     });
     expect(JSON.stringify(report)).not.toMatch(/private-|trial/);
     const impossible = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
     expect(computeFleetReceipts({ ...trial, events: [...events, impossible] }).commandOnly[0].recipe).toEqual({ status: 'ambiguous' });
 });
 
-it.each(['rtc-absence-ensure-group', 'rtc-absence-ensure-member'])(
-    'checks %s failure against success without changing the displayed steps or receipts',
-    async (id) => {
+it(
+    'checks an ensure-group failure against success without changing the displayed steps or receipts',
+    async () => {
         const trial = createPartialTrial();
-        const failure = createCommandRow(id, 'http.request', undefined);
+        const failure = createCommandRow('rtc-absence-ensure-group', 'http.request', undefined);
         const root = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
         const rows = [root, failure, ...trial.events];
         const retained = await readFleetEvents(new Response(rows.toReversed().map((row) => JSON.stringify(row)).join('\n')), 'trial');
@@ -673,23 +672,21 @@ it('preserves conflicting step IDs without retaining a setup response', async ()
     expect(computeFleetReceipts({ ...trial, events: retained })).toEqual(direct);
 });
 
-it('keeps an early membership failure and discards HTTP bodies and unrelated setup results', async () => {
+it('keeps an early group failure and discards HTTP bodies and unrelated setup results', async () => {
     const trial = createPartialTrial();
-    const group = createCommandRow('rtc-absence-ensure-group', 'http.request', { body: 'private-http' });
-    const member = createCommandRow('rtc-absence-ensure-member', 'http.request', undefined);
-    const foreign = createCommandRow('rtc-absence-ensure-member', 'http.request', { body: 'private-http' });
+    const group = createCommandRow('rtc-absence-ensure-group', 'http.request', undefined);
+    const foreign = createCommandRow('rtc-absence-ensure-group', 'http.request', { body: 'private-http' });
     const root = createCommandRow(control.rootCommandId, 'recipe.run', undefined);
-    const counts = { childResultCount: 2, passed: 1, failed: 1 };
+    const counts = { childResultCount: 1, passed: 0, failed: 1 };
     const payload = { ...root.value.payload, value: { ...recipeSummary, ...counts } };
     const rows = [
         group,
-        member,
         { ...foreign, value: { ...foreign.value, control: { ...control, rootCommandId: 'foreign' } } },
         { ...foreign, rootCommandId: 'foreign' },
-        { ...root, value: { ...root.value, history: { ...runtime, ordinal: 3 }, payload } }
+        { ...root, value: { ...root.value, history: { ...runtime, ordinal: 2 }, payload } }
     ];
     const retained = await readFleetEvents(new Response(rows.map((row) => JSON.stringify(row)).join('\n')), 'trial');
-    expect.soft(retained).toHaveLength(3);
+    expect.soft(retained).toHaveLength(2);
     expect(JSON.stringify(retained)).not.toMatch(/private-http|private-error|foreign/);
     for (const events of [rows, retained.toReversed()]) {
         expect(computeFleetReceipts({ ...trial, events }).commandOnly[0]).toMatchObject({
@@ -702,12 +699,12 @@ it('keeps an early membership failure and discards HTTP bodies and unrelated set
 
 it.each([
     { connect: false, ordinal: 1, status: 'ambiguous' },
-    { connect: false, ordinal: 9, status: 'ambiguous' },
-    { connect: false, ordinal: 10, status: 'success' },
+    { connect: false, ordinal: 8, status: 'ambiguous' },
+    { connect: false, ordinal: 9, status: 'success' },
     { connect: true, ordinal: 21, status: 'ambiguous' },
     { connect: true, ordinal: 26, status: 'ambiguous' },
     { connect: true, ordinal: 27, status: 'success' }
-])('requires room for all nine child results before ordinal $ordinal with connect=$connect', async ({ connect, ordinal, status }) => {
+])('requires room for all eight child results before ordinal $ordinal with connect=$connect', async ({ connect, ordinal, status }) => {
     const trial = createPartialTrial();
     const root = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
     const first = trial.commands[0];
@@ -749,8 +746,8 @@ it('rejects a recipe summary carrying an otherwise valid and unused result captu
 });
 
 it.each([
-    { completedCommands: 2, totalCommands: 9, expected: { status: 'failed', childResultCount: 2, passed: 2, failed: 0 } },
-    { completedCommands: 3, totalCommands: 9, expected: { status: 'ambiguous' } },
+    { completedCommands: 2, totalCommands: 8, expected: { status: 'failed', childResultCount: 2, passed: 2, failed: 0 } },
+    { completedCommands: 3, totalCommands: 8, expected: { status: 'ambiguous' } },
     { completedCommands: 2, totalCommands: 7, expected: { status: 'ambiguous' } }
 ])(
     'checks recorded deadline counts $completedCommands/$totalCommands before dropping timeout details',
@@ -776,13 +773,13 @@ it('isolates replayed, duplicate, conflicting and malformed recipe evidence from
     const payload = event.payload;
     const invalidValues = [
         { recipeId: 'other' },
-        { passed: 8 },
-        { passed: 8, failed: 1 },
+        { passed: 7 },
+        { passed: 7, failed: 1 },
         { childResultCount: 7, passed: 7 },
-        { childResultCount: 10, passed: 10 },
-        { childResultCount: '9' },
-        { passed: 10, failed: -1 },
-        { failed: 0.5, passed: 8.5 },
+        { childResultCount: 9, passed: 9 },
+        { childResultCount: '8' },
+        { passed: 9, failed: -1 },
+        { failed: 0.5, passed: 7.5 },
         { cancelled: true },
         { timedOut: true },
         { replayed: true },
@@ -846,7 +843,7 @@ it('allows a deadline or cancellation before a child fails but never counts mult
             ['cancelled', { cancelled: true }, failed],
             ['failed', {}, ambiguous],
             ['failed', { passed: 0, failed: 2 }, ambiguous],
-            ['failed', { timedOut: true, passed: 9, childResultCount: 9 }, ambiguous]
+            ['failed', { timedOut: true, passed: 8, childResultCount: 8 }, ambiguous]
         ] as const
     ) {
         const value = { ...recipeSummary, ...counts, ...flags };

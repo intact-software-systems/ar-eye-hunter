@@ -9,18 +9,20 @@ import { decodeDistributedRunManifest } from '@shared-test/rallar-bb-test/distri
 import type { RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 
 function expectCoordinatedControl(commands: RallarBlackBoxTestRecipe['commands'], groupId: string): void {
-    expect(commands[2]).toMatchObject({
+    expect(commands[0]).toMatchObject({ kind: 'http.request', commandId: 'rtc-absence-ensure-group' });
+    expect(commands[1]).toMatchObject({
         kind: 'rtc.connect',
         roomId: groupId,
-        readiness: { minReadyPeers: 1, timeoutMs: 30000 }
+        rallar: { roomJoinAttempts: 4, rejoin: 'after-suspension' },
+        readiness: { minReadyPeers: 1, timeoutMs: 60000 }
     });
-    expect(commands[3]).toEqual({
+    expect(commands[2]).toEqual({
         kind: 'barrier',
         commandId: 'mixed-connected',
         barrierId: 'mixed-connected',
-        timeoutMs: 60000
+        timeoutMs: 90000
     });
-    expect(commands[4]).toMatchObject({
+    expect(commands[3]).toMatchObject({
         kind: 'rtc.send',
         commandId: 'rtc-absence-send-control',
         timeoutMs: 18000,
@@ -53,13 +55,12 @@ it('prepares separate rooms with one browser per provider and refuses unsafe or 
                 distributedRunId: 'dist-' + runId,
                 group: { groupId: runId },
                 rtcCaptureMode: 'native',
-                metadata: { recommendedTerminalTimeoutSeconds: 374 },
+                metadata: { recommendedTerminalTimeoutSeconds: 399 },
                 targetPolicy: { expectedParticipantCount: 2 }
             });
             const commands = manifest.recipes[0].recipe.commands;
-            expect(commands[1].request.path).toContain('/groups/' + runId + '/members/');
             expectCoordinatedControl(commands, runId);
-            expect(commands[5].match.equals).toEqual(commands[4].send.data.topic);
+            expect(commands[4].match.equals).toEqual(commands[3].send.data.topic);
         }
         for (const invalid of ['mixed-1', '../escape', 'a'.repeat(65)]) {
             expect(prepare(invalid).status).not.toBe(0);
@@ -79,7 +80,7 @@ it('materializes the complete fleet in one isolated room and rejects unbounded c
         expect(prepare('5').status).toBe(0);
         const manifest = JSON.parse(readFileSync(join(root, 'trial', 'manifest.json'), 'utf8'));
         expect(manifest.targetPolicy.expectedParticipantCount).toBe(10);
-        expect(manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(419);
+        expect(manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(444);
         const commands = manifest.recipes[0].recipe.commands;
         expectCoordinatedControl(commands, 'trial');
     }
@@ -102,7 +103,7 @@ it.each([
         const manifest = JSON.parse(readFileSync(join(root, 'large', 'manifest.json'), 'utf8'));
         expect(decodeDistributedRunManifest(manifest).left).toBeUndefined();
         expect(manifest.targetPolicy.expectedParticipantCount).toBe(Number(github) + Number(cloudflare));
-        expect(manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(419);
+        expect(manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(444);
         expect(manifest.group.groupId).toBe('large');
         expectCoordinatedControl(manifest.recipes[0].recipe.commands, 'large');
         const result = spawnSync(
@@ -134,15 +135,18 @@ it.each(['--endurance', '--endurance-active'])('prepares %s with only the reques
         ).right;
         expect(manifest?.targetPolicy.expectedParticipantCount).toBe(40);
         const commands = manifest?.recipes[0].recipe?.commands;
-        expect(commands?.map((command) => command.kind)).toEqual(['http.request', 'http.request', 'rtc.connect']);
-        expect(commands?.[2]).toMatchObject({ roomId: 'endurance', timeoutMs: 135000 });
+        expect(commands?.map((command) => command.kind)).toEqual(['http.request', 'rtc.connect']);
+        expect(commands?.[1]).toMatchObject({ roomId: 'endurance', timeoutMs: 135000, rallar: { timeoutMs: 65000 } });
+        // It observes what one join and one connection become, so nothing may join or connect again behind it.
+        expect(commands?.[1]).not.toHaveProperty('rallar.roomJoinAttempts');
+        expect(commands?.[1]).not.toHaveProperty('rallar.rejoin');
         if (mode === '--endurance-active') {
-            expect(commands?.[2]).toMatchObject({
-                readiness: { minReadyPeers: 1, timeoutMs: 30000, intervalMs: 100 }
+            expect(commands?.[1]).toMatchObject({
+                readiness: { minReadyPeers: 1, timeoutMs: 60000, intervalMs: 100 }
             });
         }
         else {
-            expect(commands?.[2]).not.toHaveProperty('readiness');
+            expect(commands?.[1]).not.toHaveProperty('readiness');
         }
     }
     finally {
