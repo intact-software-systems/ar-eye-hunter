@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 
-import { CourtBoard } from '../../src/checkers/court-board.tsx';
+import { replayCourts } from '../../../src/game-night/destination/replay-courts.ts';
+
+const { CourtTable } = await replayCourts.checkers();
 
 const playing: RoomMatchView = {
     status: 'playing',
@@ -26,7 +28,7 @@ const toPage = (
     seatEnd: string | null = null
 ): string =>
     renderToStaticMarkup(
-        <CourtBoard view={{ ...playing, ...view }} play={() => {}} reconnect={reconnect} seatEnd={seatEnd} />
+        <CourtTable name="Checkers" view={{ ...playing, ...view }} play={() => {}} reconnect={reconnect} seatEnd={seatEnd} />
     );
 const canMove = (page: string): boolean => /<button[^>]*aria-label="c3 [^>]*>/u.exec(page)?.[0].includes('disabled') === false;
 

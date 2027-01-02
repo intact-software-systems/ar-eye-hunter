@@ -108,7 +108,12 @@ export function Broadcast(props: Omit<RoundConnection, 'watch' | 'setInterrupted
     }, [result, finished]);
     return (
         <div data-game={props.game} className="night-round">
-            <RoundSurface round={round} mode="watch" ended={!!result || !!round.view?.interrupted} />
+            <RoundStatus round={round} mode="watch" />
+            {round.view?.match && (
+                <div className="play">
+                    <PlayingSurface round={round} ended={!!result || round.view.interrupted} />
+                </div>
+            )}
         </div>
     );
 }
@@ -121,8 +126,15 @@ export function RoundTable(props: RoundTableProps) {
     const ended = !!(match?.result || view?.interrupted);
     return (
         <section aria-label={nightGames[props.game] + ' round'} data-game={props.game} className="night-round">
-            <RoundSurface round={round} mode={props.watch ? 'watch' : 'play'} ended={ended} />
-            {match && <History match={match} />}
+            <RoundStatus round={round} mode={props.watch ? 'watch' : 'play'} />
+            {match && (
+                <>
+                    <div className="play">
+                        <PlayingSurface round={round} ended={ended} />
+                    </div>
+                    <History match={match} />
+                </>
+            )}
             {ended && !props.watch && <p>Once the host releases the table, choose Play next to queue again.</p>}
             {(props.watch || ended) && <button onClick={props.onBack}>Back to lobby</button>}
             {!props.watch && match && !ended && (confirm
@@ -140,27 +152,8 @@ export function RoundTable(props: RoundTableProps) {
     );
 }
 
-interface RoundSurfaceProps {
-    readonly round: ReturnType<typeof useRound>;
-    readonly mode: 'play' | 'watch';
-    readonly ended: boolean;
-}
-
-export function RoundSurface({ round, mode, ended }: RoundSurfaceProps) {
-    return (
-        <>
-            <RoundStatus round={round} mode={mode} />
-            {round.view?.match && (
-                <div className="play">
-                    <RoundBoard
-                        view={round.view}
-                        send={round.status === 'online' ? round.send : undefined}
-                        ended={ended}
-                    />
-                </div>
-            )}
-        </>
-    );
+function PlayingSurface({ round, ended }: { readonly round: ReturnType<typeof useRound>; readonly ended: boolean; }) {
+    return <RoundBoard view={round.view} send={round.status === 'online' ? round.send : undefined} ended={ended} />;
 }
 
 interface RoundBoardProps {

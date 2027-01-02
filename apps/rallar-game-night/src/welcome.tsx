@@ -7,11 +7,8 @@ import {
 import { CatalogueCard, CatalogueHeading } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { InvitationPreview, privateHostingNotice } from '@shared-react/temporary-game/game-invitations.tsx';
 
-import {
-    isEventGame,
-    nightGames,
-    tableGames
-} from '../../rallar-table/public-description.ts';
+import { nightGames } from '../../rallar-table/public-description.ts';
+import { isReplayedGame, replayedGames } from '../../rallar-table/replayed-games.ts';
 import {
     enterEvening,
     type Entry,
@@ -81,7 +78,7 @@ function submitEvening({ entry, busy, enter }: WelcomeFormProps, form: HTMLFormE
         return enter(entry, name);
     }
     const game = fields.get('game');
-    if (typeof game === 'string' && isEventGame(game)) {
+    if (typeof game === 'string' && isReplayedGame(game)) {
         return enter({ kind: 'host', game }, name);
     }
 }
@@ -112,7 +109,7 @@ export function WelcomeForm(props: WelcomeFormProps) {
                     <label>
                         Table game
                         <select name="game" defaultValue={entry.game} disabled={busy}>
-                            {tableGames.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                            {replayedGames.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                         </select>
                     </label>
                 )}

@@ -59,28 +59,40 @@ test('Four in a Row resumes at the same column and both pages collect one award'
     await guest.close();
 });
 
-test('a private fleet stays off the event move list and abandonment clears both seats', async ({ page, browser }) => {
+test('Mancala gives a bonus turn, loads no other board and asks no game server', async ({ page, browser }) => {
     const guest = await browser.newPage();
-    let appends = 0;
+    const boards = new Set<string>();
+    const sockets = new Set<string>();
     for (const player of [page, guest]) {
         player.on('request', (request) => {
-            if (
-                request.method() === 'POST' && request.url().includes('/move-list/') &&
-                request.postData()?.includes('"append"')
-            ) {
-                appends++;
+            const board = /\/src\/([^/]+)\/[^/]+-(?:board|game)\.tsx/u.exec(request.url());
+            if (board) {
+                boards.add(board[1]);
             }
         });
+        player.on('websocket', (socket) => sockets.add(new URL(socket.url()).pathname));
     }
-    const [first, second] = await openTable(page, guest, 'battleship');
-    await expect(first.getByRole('button', { name: 'Deploy fleet' })).toBeEnabled();
-    const opening = appends;
-    expect(opening).toBeGreaterThan(0);
-    await first.getByRole('button', { name: 'Deploy fleet' }).click();
-    await expect(second.getByRole('button', { name: 'Deploy fleet' })).toBeEnabled();
-    expect(appends).toBe(opening);
+    const [teal, amber] = await openTable(page, guest, 'mancala');
+    const pit = (player: Page, number: number) =>
+        player.getByRole('button', { name: new RegExp('pit ' + number + '\\b', 'iu') });
+    // Four seeds from the third pit end in Teal's own store.
+    await pit(teal, 3).click();
+    await expect(amber.getByText('Teal 1 · Amber 0')).toBeVisible();
+    await expect(teal.getByText('Your turn', { exact: true })).toBeVisible();
+    await expect(amber.getByText('Opponent’s turn')).toBeVisible();
+    await teal.reload();
+    await pit(teal, 1).click();
+    await expect(amber.getByText('Your turn', { exact: true })).toBeVisible();
+    await amber.getByRole('button', { name: 'Resign', exact: true }).click();
+    await amber.getByRole('button', { name: 'Confirm resignation' }).click();
+    for (const [player, label] of [[teal, 'You won'], [amber, 'You lost']] as const) {
+        await expect(player.getByText(label)).toBeVisible();
+        await expect(player.getByText('Both players confirmed the result.')).toBeVisible();
+    }
+    expect([...boards]).toEqual(['mancala']);
+    expect([...sockets].filter((path) => path.includes('table'))).toEqual([]);
     await returnToNight([page, guest]);
-    await page.getByRole('button', { name: 'Abandon Battleship' }).click();
+    await page.getByRole('button', { name: 'Abandon Mancala' }).click();
     await page.getByRole('button', { name: 'Confirm abandonment' }).click();
     await expect(guest.getByText('0 of 2 seats taken')).toBeVisible();
     await expect(page.getByText(/Evening points/)).toHaveCount(0);

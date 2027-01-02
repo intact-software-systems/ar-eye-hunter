@@ -38,27 +38,14 @@ export interface LobbyAccess extends EventAccess {
     readonly courts: RoomEvent.View['courts'];
 }
 
-interface CourtAccess extends EventAccess {
+export interface RoundAccess extends EventAccess {
+    readonly kind: 'court';
     readonly game: NightGame;
     readonly principalId: string;
     readonly groupId: string;
     readonly occurrence: number;
     readonly capacity: number;
-}
-
-interface LocalCourtAccess extends CourtAccess {
-    readonly kind: 'court';
-    readonly seatClaim: number | null;
-}
-
-export type RoundAccess = LocalCourtAccess | DestinationAccess;
-
-export interface DestinationAccess extends CourtAccess {
-    readonly kind: 'destination';
-    readonly courtId: string;
-    readonly seatClaim: string;
-    readonly validUntil: number;
-    readonly reconnect: boolean;
+    readonly offerRevision: number | null;
 }
 
 interface TableEvent extends RoomEvent.View {
@@ -101,7 +88,7 @@ export async function readTableEvent(target: string, ticket: ApiJsonValue) {
 export async function verifyRound(
     target: string,
     ticket: ApiJsonValue
-): Promise<LobbyAccess | LocalCourtAccess | StandingsAccess | 1013 | 4001 | 4004> {
+): Promise<LobbyAccess | RoundAccess | StandingsAccess | 1013 | 4001 | 4004> {
     const request = toEventRequest(target, ticket);
     if (!request || !isApiJsonObject(ticket)) {
         return 4001;
@@ -151,7 +138,7 @@ async function readEvent({ groups, lobbyId, credentials }: EventRequest): Promis
 async function readRoundAccess(
     request: EventRequest,
     requested: CourtRequest | 'lobby' | 'standings'
-): Promise<LobbyAccess | LocalCourtAccess | StandingsAccess | 4001 | 4004> {
+): Promise<LobbyAccess | RoundAccess | StandingsAccess | 4001 | 4004> {
     const event = await readEvent(request);
     if (typeof event === 'number') {
         return event;
@@ -199,7 +186,7 @@ async function readCourtAccess(
     event: TableEvent,
     request: EventRequest,
     { groupId, occurrence, watch, game }: CourtRequest
-): Promise<LocalCourtAccess | 4001 | 4004> {
+): Promise<RoundAccess | 4001 | 4004> {
     const { groups, lobbyId, credentials } = request;
     if (event.matchedActivity !== undefined && game !== event.matchedActivity) {
         return 4001;
@@ -222,7 +209,7 @@ async function readCourtAccess(
         closesAt: event.closesAt
     };
     if (watch) {
-        return await hasActiveEventSession(event, request) ? { ...access, seatClaim: null } : 4001;
+        return await hasActiveEventSession(event, request) ? { ...access, offerRevision: null } : 4001;
     }
     const { offer } = event;
     if (
@@ -231,5 +218,5 @@ async function readCourtAccess(
     ) {
         return 4001;
     }
-    return { ...access, seatClaim: offer.offerRevision };
+    return { ...access, offerRevision: offer.offerRevision };
 }

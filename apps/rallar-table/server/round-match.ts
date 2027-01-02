@@ -40,19 +40,6 @@ import {
 } from './classic-rules.ts';
 import type { RoundAccess } from './verify-round.ts';
 
-interface RoundAttendance {
-    readonly roster: readonly RoundAccess[];
-    readonly players: readonly RoundAccess[];
-    readonly capacity: number;
-    readonly started: boolean;
-    readonly interrupted: boolean;
-}
-
-interface RoundSeats {
-    readonly roster: readonly RoundAccess[];
-    readonly connected: readonly Seat[];
-}
-
 interface EventMatch<Game extends NightGame, P extends TurnState> {
     readonly game: Game;
     readonly match: Match<P>;
@@ -171,46 +158,14 @@ export function isRoundPaused(play: RoundMatch | undefined, connected: readonly 
     return timed && isTimedTurn(play) ? !connected.includes(play.match.position.side) : connected.length < 2;
 }
 
-export function isCurrentSeat(previous: RoundAccess, current: RoundAccess, now: number) {
-    if (
-        current.groupId !== previous.groupId || current.lobbyId !== previous.lobbyId ||
-        current.game !== previous.game || current.occurrence !== previous.occurrence ||
-        current.closesAt !== previous.closesAt || current.closesAt <= now ||
-        current.principalId !== previous.principalId || current.seatClaim !== previous.seatClaim
-    ) {
-        return false;
-    }
-    if (current.kind === 'destination') {
-        return previous.kind === 'destination' && current.courtId === previous.courtId && now < current.validUntil;
-    }
-    return previous.kind === 'court';
-}
-
-export function computeRoundSeats(attendance: RoundAttendance): RoundSeats {
-    const { players, capacity, started, interrupted } = attendance;
-    const roster = !started && !interrupted && players.length === capacity
-        ? [...players].sort(compareSeats)
-        : attendance.roster;
-    const playerSeats = players.map((player) => resolveSeat(roster, player));
-    const connected = playerSeats.filter((seat) => seat !== null);
-    if (roster.length && capacity === 1) {
-        connected.push(1);
-    }
-    return { roster, connected };
-}
-
-function compareSeats(left: RoundAccess, right: RoundAccess) {
-    if (
-        typeof left.seatClaim === 'number' && typeof right.seatClaim === 'number' && left.seatClaim !== right.seatClaim
-    ) {
-        return left.seatClaim - right.seatClaim;
-    }
-    return left.principalId < right.principalId ? -1 : 1;
+export function compareSeats(left: RoundAccess, right: RoundAccess) {
+    return Number(left.offerRevision) - Number(right.offerRevision) ||
+        (left.principalId < right.principalId ? -1 : 1);
 }
 
 export function resolveSeat(roster: readonly RoundAccess[], access: RoundAccess): Seat | null {
     const seat = roster.findIndex((player) =>
-        player.principalId === access.principalId && player.seatClaim === access.seatClaim
+        player.principalId === access.principalId && player.offerRevision === access.offerRevision
     );
     return seat === 0 || seat === 1 ? seat : null;
 }

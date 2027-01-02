@@ -4,7 +4,6 @@ import { createDefaultBackgroundTimers } from '../../../packages/shared/resilien
 import { startRepeating } from '../../../packages/shared/resilience/timing/start-repeating.ts';
 
 import { createTableScreenPairing } from './create-table-screen-pairing.ts';
-import { DestinationRounds } from './destination-rounds.ts';
 import { EventCourts } from './event-courts.ts';
 import { GameNight } from './game-night.ts';
 import { Offers } from './offers.ts';
@@ -25,7 +24,6 @@ interface TableServices {
     readonly rooms: Map<string, Room>;
     readonly offers: Offers;
     readonly courts: EventCourts;
-    readonly destinations: DestinationRounds;
     readonly screens: ScreenPairing;
 }
 
@@ -46,14 +44,13 @@ export function createTableHost(target: string, snapshots?: () => Promise<TableS
     const rooms = new Map<string, Room>();
     const offers = new Offers();
     const timers = createDefaultBackgroundTimers();
-    const roundDependencies = {
+    const courts = new EventCourts({
+        snapshots,
         target,
         timers,
         random: Math.random,
         newMatchId: () => crypto.randomUUID()
-    };
-    const courts = new EventCourts({ ...roundDependencies, snapshots });
-    const destinations = new DestinationRounds(roundDependencies);
+    });
     const screens = createTableScreenPairing(target, timers, courts);
     const stopExpiry = startRepeating({
         timers,
@@ -61,7 +58,7 @@ export function createTableHost(target: string, snapshots?: () => Promise<TableS
         intervalMs: 15000,
         run: () => screens.expire()
     });
-    const services = { target, rooms, offers, courts, destinations, screens };
+    const services = { target, rooms, offers, courts, screens };
 
     function close() {
         stopExpiry();
@@ -69,7 +66,6 @@ export function createTableHost(target: string, snapshots?: () => Promise<TableS
             room.end();
         }
         courts.end();
-        destinations.end();
     }
 
     function connect(ws: TableSocket, path: string) {
@@ -87,15 +83,12 @@ function openTableSocket(ws: TableSocket, path: string, services: TableServices)
 }
 
 async function receiveTableRequest({ ws, path, services, timeout, frame }: TableRequest) {
-    const { target, rooms, offers, courts, destinations, screens } = services;
+    const { target, rooms, offers, courts, screens } = services;
     try {
         if (path === '/table-play' || path === '/table-round') {
             const credentials: ApiJsonValue = JSON.parse(frame);
             if (path === '/table-round') {
-                const rounds = isApiJsonObject(credentials) && credentials.kind === 'destination'
-                    ? destinations
-                    : courts;
-                await rounds.connect(ws, credentials);
+                await courts.connect(ws, credentials);
             }
             else {
                 await connectRoom({ target, ws, rooms, credentials });

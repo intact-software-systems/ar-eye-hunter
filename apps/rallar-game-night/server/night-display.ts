@@ -11,12 +11,12 @@ import { KeyedRateLimiter } from '../../../packages/shared/cache/keyed-rate-limi
 import { LatestRepository } from '../../../packages/shared/cache/LatestRepository.ts';
 import { createDefaultBackgroundTimers } from '../../../packages/shared/resilience/timers.ts';
 
-import { isNightCourt, type activityNames } from '../night-activities.ts';
+import { isNightCourt, type NightActivity } from '../night-activities.ts';
 
 import { isReaction, type Reaction } from '../reactions.ts';
 
 export interface NightTile {
-    readonly activity: keyof typeof activityNames;
+    readonly activity: NightActivity;
     readonly round: number;
     readonly seats: number;
     readonly capacity: number;

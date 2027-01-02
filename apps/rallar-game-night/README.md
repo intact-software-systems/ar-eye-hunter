@@ -16,23 +16,22 @@ npm run dev -w rallar-game-night -- --host 127.0.0.1 --port 5481
 Open http://127.0.0.1:5481, choose a **Table game** and create an evening.
 Checkers is selected initially. Share the private
 invitation with up to five guests in separate browser profiles. Two people
-can play any of the 31 Table games while four play Hearts in Cards. Trivia
+can play one of 18 Table games while four play Hearts in Cards. Trivia
 remains the third court. Return to
 Game Night to collect the results and release the courts.
 
-Checkers and Hearts have no host and no game server: their moves are in the room's move list on Rallar Server, and the
+The Table games and Hearts have no host and no game server: their moves are in the room's move list on Rallar Server, and the
 players' pages apply the same rules to it. In Hearts the server also deals, and tells each player only their own cards.
 Every player may lock the phone, reload or close the page, also all at once, and finds the whole game on return. The limit is the evening's own: when nobody has any page of the evening connected for 15 minutes, the
 evening closes, and its games with it. When the game is over, each page confirms the result by itself. A result counts
 once the pages of all its players confirmed it. Trivia is judged by its game server. Game Night says for each result who
 vouches for it.
 
-For the other 30 Table games, both players open the assigned board in Table.
-The Table referee keeps the round in memory. Reopen the same seat in the
-same browser to resume. Only the round ID and each player’s outcome reach
-the room move list. Wait for both pages to confirm, then return to Game
-Night and collect the result once. If the referee loses an unfinished
-round, abandon it without points and claim fresh seats.
+The evening offers the two-seat Table games without dice, shuffles and hidden values. Each page replays the whole
+match from the room's move list, so reopen the same seat in the same browser to resume. The other 13 Table games need a
+referee for their chance or their secrets and are not offered here. `gamesBeyondReplay` in
+[Table's replayed games](../rallar-table/replayed-games.ts) names each with its reason (RT74). A match takes at
+most 2,000 moves. After that, abandon it without points.
 
 Hosting and joining use temporary accounts scoped to this evening. No registration is required. Use the same browser profile to reconnect.
 Choose **Show on TV** on the shared screen, then **Pair TV** on the

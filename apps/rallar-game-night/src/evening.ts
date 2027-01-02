@@ -13,7 +13,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
-import { isEventGame, type NightGame } from '../../rallar-table/public-description.ts';
+import { isReplayedGame, type ReplayedGame } from '../../rallar-table/replayed-games.ts';
 import { courtCapacities } from '../night-activities.ts';
 
 export interface Evening {
@@ -24,7 +24,7 @@ export interface Evening {
 }
 
 export type Entry =
-    | { readonly kind: 'host'; readonly game: NightGame; }
+    | { readonly kind: 'host'; readonly game: ReplayedGame; }
     | { readonly kind: 'join'; readonly invitation: TemporaryGameLink; }
     | { readonly kind: 'return'; readonly lobby: GroupRef; }
     | { readonly kind: 'invalid'; };
@@ -35,7 +35,7 @@ interface Admission extends Omit<Evening, 'event'> {
 
 interface PendingEvening {
     readonly kind: 'pending';
-    readonly game: NightGame;
+    readonly game: ReplayedGame;
 }
 
 const scope = { applicationId: 'rallar-game-night', workspaceId: 'default' };
@@ -94,7 +94,7 @@ export async function enterEvening(
 }
 
 async function hostEvening(
-    game: NightGame,
+    game: ReplayedGame,
     displayName: string,
     signal: AbortSignal
 ): Promise<Evening | PendingEvening> {
@@ -112,7 +112,7 @@ async function hostEvening(
             const original = isApiJsonObject(request) && Array.isArray(request.courtActivities)
                 ? request.courtActivities[0]
                 : undefined;
-            if (!isEventGame(original)) {
+            if (!isReplayedGame(original)) {
                 throw new TypeError('Invalid saved Game Night request.');
             }
             if (original !== game) {

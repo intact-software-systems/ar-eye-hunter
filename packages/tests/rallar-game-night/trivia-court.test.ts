@@ -10,7 +10,7 @@ import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-ev
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { resolveNightDestination } from '../../../apps/rallar-game-night/night-activities.ts';
-import { eventGames } from '../../../apps/rallar-table/fixtures/event-games.ts';
+import { replayedGames } from '../../../apps/rallar-table/fixtures/event-games.ts';
 
 const lobby = { applicationId: 'rallar-game-night', workspaceId: 'default', groupId: 'lobby' };
 const court = { groupId: 'party', activity: 'trivia', capacity: 6, availableSeats: 0, occurrence: 2 };
@@ -98,7 +98,7 @@ it.each([
     await act(async () => root.unmount());
 });
 
-it.each(eventGames)('names the two-seat %s board for launch, collection and agreement', (activity, name) => {
+it.each(replayedGames)('names the two-seat %s board for launch, collection and agreement', (activity, name) => {
     const table = { ...court, activity, capacity: 2 };
     const seated = renderCourt({ ...view, courts: [table] });
     expect(seated.textContent).toContain('Open ' + name);

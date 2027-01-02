@@ -203,11 +203,10 @@ moved Checkers and Hearts to the room's move list (RM16, RM20) while no evening 
 - A match of Hearts that runs during the update is lost.
 
 The hosted API registers the same games on every replica. Game Night offers
-one of 31 two-seat Table games alongside Hearts through Cards and Trivia
-through Party. Checkers is the default. For the other 30 games the Table
-referee keeps the round in memory. Only the round ID and each player's outcome
-go to the room's move list. Party also hosts standalone Sketch. Private rooms
-and event results stay out of public listings.
+one of 18 two-seat Table games alongside Hearts through Cards and Trivia
+through Party. Checkers is the default. No game server runs the Table games:
+each page replays the match from the room's move list (RT74). Party also hosts
+standalone Sketch. Private rooms and event results stay out of public listings.
 
 Verify the API rollout separately from Worker publication.
 Check **Run Hetzner Supported Distributed Manifests** for the deployed
@@ -215,7 +214,7 @@ commit and compare `/api/time`. The staged configuration check validates
 the profile, strict state reads, database, both origins of each Worker, policies
 and bindings before stopping services. If the controller overrides
 `RALLAR_API_CORS_ORIGINS`, include both origins of the four game Workers, including
-Table for all 31 games. An alternate API must serve the same contracts.
+Table for its 18 games. An alternate API must serve the same contracts.
 Keep Table, Cards, Party and Game Night on the same API.
 
 Confirm that each selected route requires guest authorization. With test

@@ -43,3 +43,21 @@ export const eventGames = [
     ...chessGames,
     ...goGames
 ] as const;
+
+/** What the standalone Game Night offers: the games without dice, shuffles and hidden values. */
+export const replayedGames = [
+    ['checkers', 'Checkers'],
+    ['black-hole', 'Black Hole'],
+    ['harbor-tiles', 'Harbor Tiles'],
+    ['ridge-lines', 'Ridge Lines'],
+    ['night-market', 'Night Market'],
+    ['hex', 'Hex'],
+    ['reversi', 'Reversi'],
+    ['four-in-a-row', 'Four in a Row'],
+    ['nine-mens-morris', 'Nine Men’s Morris'],
+    ['mancala', 'Mancala'],
+    ['hnefatafl', 'Hnefatafl'],
+    ['chinese-checkers', 'Chinese Checkers'],
+    ...chessGames,
+    ...goGames
+] as const;

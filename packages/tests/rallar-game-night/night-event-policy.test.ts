@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { activityNames, isNightCourt } from '../../../apps/rallar-game-night/night-activities.ts';
 import { nightEventPolicy } from '../../../apps/rallar-game-night/night-event-policy.ts';
-import { eventGames } from '../../../apps/rallar-table/fixtures/event-games.ts';
+import { replayedGames } from '../../../apps/rallar-table/fixtures/event-games.ts';
 
 const policy = nightEventPolicy({
     night: 'https://night.test',
@@ -13,7 +13,7 @@ const policy = nightEventPolicy({
 
 it('keeps three courts with player agreement for Hearts and a server result for Trivia', () => {
     expect(policy).toMatchObject({ maximumCourts: 3, defaultCapacity: 6, maximumCapacity: 6 });
-    expect(policy.courtActivities?.toSorted()).toEqual([...eventGames.map(([game]) => game), 'hearts', 'trivia'].sort());
+    expect(policy.courtActivities?.toSorted()).toEqual([...replayedGames.map(([game]) => game), 'hearts', 'trivia'].sort());
     const otherCourts = policy.courtDestinations?.filter(({ destination }) => destination.applicationId !== 'rallar-table');
     expect(otherCourts).toEqual([
         {
@@ -38,7 +38,7 @@ it('keeps three courts with player agreement for Hearts and a server result for 
     ]);
 });
 
-it.each(eventGames)('launches %s for two players and shows its public name', (activity, name) => {
+it.each(replayedGames)('launches %s for two players and shows its public name', (activity, name) => {
     expect(policy.courtDestinations?.find((court) => court.activity === activity)).toEqual({
         activity,
         capacity: 2,
@@ -51,4 +51,9 @@ it.each(eventGames)('launches %s for two players and shows its public name', (ac
     expect(isNightCourt(activity, 2)).toBe(true);
     expect(isNightCourt(activity, 4)).toBe(false);
     expect(activityNames[activity]).toBe(name);
+});
+
+it('offers no game that needs dice or hidden values', () => {
+    expect(policy.courtActivities).not.toContain('battleship');
+    expect(isNightCourt('backgammon', 2)).toBe(false);
 });

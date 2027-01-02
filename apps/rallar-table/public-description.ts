@@ -108,12 +108,3 @@ export type NightGame = keyof typeof nightGames;
 export function isEventGame(activity: ApiJsonValue | undefined): activity is NightGame {
     return tableGames.some(({ id }) => id === activity);
 }
-
-/** Both the event policy and the player's move list must name the same rules. */
-export function tableRulesId(game: NightGame) {
-    const title = tableGames.find(({ id }) => id === game);
-    if (!title) {
-        throw new TypeError('Unknown Table game.');
-    }
-    return `${game}.v${title.version}`;
-}
