@@ -107,6 +107,27 @@ describe('a live value that arrives over RTC', () => {
     });
 });
 
+describe('a live value a page sends over RTC', () => {
+    it('is in its neighbours\' channels when its send answers', async () => {
+        const page = openRelayingPage(async () => {});
+        const { targets, ...value } = createValue(1, 'self');
+
+        await page.enqueue({ ...value, targets: { mode: 'multicast', groupRef: targets!.groupRef! } });
+
+        expect(['a', 'b'].map((peerId) => page.getSent(peerId).map(readText))).toEqual([['1'], ['1']]);
+    });
+
+    it('takes no lane when another page sent it', async () => {
+        const page = openRelayingPage(async () => {});
+        const value = await sign(createValue(1));
+
+        await page.arrive(value, 'a');
+
+        await vi.waitFor(() => expect(page.getSent('b').map(readText)).toEqual(['1']));
+        expect(await page.readOutboundMessage(value.id.msgId)).toBeUndefined();
+    });
+});
+
 /** `self` between `a`, which its copies come from, and `b`, which it passes them on to; `grants` are the room's, on the topic granted by its name. */
 function openRelayingPage(
     listen: (message: ALMessage) => Promise<void>,
@@ -115,7 +136,7 @@ function openRelayingPage(
     const snapshot = createPublicationRoomSnapshot({
         sessionIds: ['a', 'b', 'self'],
         snapshotVersion: 1,
-        keys: { a: ROOM_PUBLICATION_KEY },
+        keys: { a: ROOM_PUBLICATION_KEY, self: ROOM_PUBLICATION_KEY },
         grants
     });
     return createRtcRelayOverlayFixture({
@@ -139,9 +160,9 @@ function createChat(text: string): ALMessage {
 }
 
 /** Value `n` of one stream, which lives a second and is `n` milliseconds newer than value 0. */
-function createValue(n: number): ALMessage {
+function createValue(n: number, senderId = 'a'): ALMessage {
     const value = createFrozenGrantedMulticast({
-        senderId: 'a',
+        senderId,
         resourceId: `value-${n}`,
         recipientPeerIds: ['self', 'b'],
         snapshotVersion: 1,

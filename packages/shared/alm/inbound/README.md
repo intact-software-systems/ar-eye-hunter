@@ -90,7 +90,7 @@ WS server and Node keep the always-owned default.
   which both carriers share, and a second copy is known by it and by the tab's record of hand-overs. A value no consumer takes
   waits in memory, one per stream and carrier, until the turn that called `releaseLiveValues()` ends; those past their deadline go
   when the next is kept. A repeat goes on to the hops that only a newer layout adds (D1439), unless a newer value came. Which messages are live values is
-  [`isALDirectLiveValue`](./live-value/is-al-direct-live-value.ts). The composition names the consumers
+  [`isALDirectLiveValue`](../../al-contracts/publication/is-al-direct-live-value.ts). The composition names the consumers
   (`readLiveValueConsumers`); the WS server names none, so there every message takes a lane. No `effect-drain` or
   `claim-settled` is stated for a live value, only its `admission-outcome`.
 - **The durability is the sender's, carried on the envelope.** Any other data message goes to

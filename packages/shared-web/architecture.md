@@ -174,7 +174,7 @@ Sizes measured on 2026-12-25:
 
 | Entry                           |   Minified |      Gzip |    Brotli |      Budget |
 | ------------------------------- | ---------: | --------: | --------: | ----------: |
-| `browser/rallar.ts`             | 1743.4 KiB | 468.1 KiB | 376.4 KiB | < 391.0 KiB |
+| `browser/rallar.ts`             | 1743.4 KiB | 468.1 KiB | 376.4 KiB | < 393.0 KiB |
 | `browser/rallar-core.ts`        |    6.5 KiB |   2.4 KiB |   2.1 KiB | < 100.0 KiB |
 | `browser/rallar-realtime.ts`    |    7.5 KiB |   2.9 KiB |   2.6 KiB | < 100.0 KiB |
 | `browser/rallar-data.ts`        |   34.7 KiB |   9.1 KiB |   8.2 KiB |  < 20.0 KiB |

@@ -145,6 +145,8 @@ interface OutboundTestRuntimeInput<TPrepared> {
     readonly readPendingAdmissionAuthority?: ALOutboundMessageRuntime.Dependencies<TPrepared>['readPendingAdmissionAuthority'];
     /** How the owner relays others' copies; absent, as for every carrier but RTC, it never relays. */
     readonly relayForward?: ALOutboundMessageRuntime.Dependencies<TPrepared>['relayForward'];
+    /** How a page's carrier sends a live value itself; absent, as on the WS server, one takes its lane. */
+    readonly liveValueCarrier?: ALOutboundMessageRuntime.Dependencies<TPrepared>['liveValueCarrier'];
     readonly sendPreparedMessage: ALOutboundMessageRuntime.Dependencies<TPrepared>['sendPreparedMessage'];
 }
 
@@ -291,6 +293,7 @@ export function createOutboundTestRuntimeFor<TPrepared>(
             signAdmittedMessage: options.signAdmittedMessage,
             readPendingAdmissionAuthority: options.readPendingAdmissionAuthority,
             relayForward: options.relayForward,
+            liveValueCarrier: options.liveValueCarrier,
             sendPreparedMessage: options.sendPreparedMessage
         })
     );

@@ -28,7 +28,9 @@ export function resolveALOutboundRelayRejection(read: ALControlAdmissionRead): A
 }
 
 /** A reason some relay may refuse a whole send with, before its source and the send's receipt are read. */
-export function isALOutboundRelayRejectionReason(reason: ALNackReason): boolean {
+export function isALOutboundRelayRejectionReason(
+    reason: ALNackReason
+): reason is Extract<ALDeliveryRelayRejection, { relay: 'trusted-server'; }>['reason'] {
     return isTrustedServerSendRefusal(reason) || isTrustedServerAdmissionRefusal(reason);
 }
 

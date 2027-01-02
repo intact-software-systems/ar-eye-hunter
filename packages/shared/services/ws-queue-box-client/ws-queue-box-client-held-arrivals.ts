@@ -1,12 +1,12 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
+import { isALDirectLiveValue } from '../../al-contracts/publication/is-al-direct-live-value.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import {
     recordALInboundAdmissionOutcome,
     type ALInboundRuntimeDiagnosticsSink
 } from '../../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { ALWaitingMessages } from '../../alm/inbound/live-value/al-waiting-messages.ts';
-import { isALDirectLiveValue } from '../../alm/inbound/live-value/is-al-direct-live-value.ts';
 import { Either } from '../../resilience/Either.ts';
 import { toError } from '../../resilience/to-error.ts';
 
