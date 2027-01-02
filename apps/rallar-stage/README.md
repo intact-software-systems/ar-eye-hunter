@@ -58,17 +58,18 @@ Only the host may send on `room.granted.stage.show`.
 - **The host repeats it.** A granted topic does not send a missed message again after an absence. The host's page
   therefore sends the state at once after a change or an arrival, again after 0.5, 1, 2, 4 and 8 seconds, and then
   every 15 seconds. The close repeats are for a newcomer, who can subscribe only when the right has arrived. From
-  **Join** to the line takes about 1.6 seconds on one computer, and an even repeat every 0.5 seconds was no faster
-  (median of 24 joins each: 1.5 and 1.6 seconds).
+  **Join** to the line takes about 1.3 seconds on one computer with one guest connected at a time (median of 24
+  joins).
 - **Many changes go out together.** The page sends at most every 250 ms, so 16 votes in one second make a few
   messages and stay far from the limits of the server.
 
 ### Why the purpose is `notification`
 
-A `live` value is best effort: it ends after 1 second, and a lost one is not sent again. That suits a position that
-changes many times a second. A line on the big screen can stand for minutes, so a lost one would be missed. A
-`notification` is sent at least once and has 30 seconds to arrive. A copy that arrives twice or late does no harm,
-because the follower compares the revision.
+A `live` value ends after 1 second, and a lost one is not sent again. That suits a position that changes many times a
+second, but a line on the big screen can stand for minutes. A `notification` has 30 seconds to arrive, and between the
+devices it is sent again, up to three times, until the follower's page confirms it. The server sends it to each
+follower once: on a topic with rights it does not send a lost copy again. The next repeat by the host's page brings the
+line then. A copy that arrives twice or late does no harm, because the follower compares the revision.
 
 ### Votes and questions
 
