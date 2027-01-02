@@ -1,29 +1,39 @@
-import { expect, type Page, type Route } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-export async function revokeWatcher(host: Page, watcher: Page) {
-    // The page also polls the publication settings below the same room path.
-    const hostView = await host.waitForResponse((response) =>
-        response.url().includes('/api/games/') && !response.url().endsWith('/publication') && response.ok()
-    );
-    const pending = Promise.withResolvers<Route>();
-    await watcher.route(hostView.url(), (route) => pending.resolve(route), { times: 1 });
-    const route = await pending.promise;
-    const principal = await route.request().headerValue('x-client-id');
-    expect(principal).toBeTruthy();
-    const [app, workspace, room] = new URL(hostView.url()).pathname.split('/').slice(-3);
-    const path = '/api/state/apps/' + app + '/workspaces/' + workspace + '/groups/' + room + '/members/' + principal +
-        '/remove/requests/' + crypto.randomUUID();
-    const removed = await host.request.post(path, { headers: hostView.request().headers(), data: {} });
-    expect(removed.status()).toBe(200);
-    const denied = await route.fetch();
-    expect(denied.status()).toBe(403);
-    expect(await denied.json()).not.toHaveProperty('view');
-    await route.fulfill({ response: denied });
-    await expect(watcher.getByText('Checking your seat', { exact: false })).toBeVisible();
-    await expect(watcher.getByText('Last trick')).toHaveCount(0);
+import { reloadForAccess } from './card-players.ts';
+import { handButtons } from './hand.ts';
+
+/** The watch link shows the public table and never a hand, also to somebody who asks the API for one. */
+export async function checkWatcher(watcher: Page) {
+    const table = watcher.getByText(/Hand 1 · Watching/);
+    await expect(table).toBeVisible();
+    const { url, headers } = await reloadForAccess(watcher);
+    await expect(table).toBeVisible();
+    await expect(handButtons(watcher)).toHaveCount(0);
+    await expect(watcher.getByRole('button', { name: /Deal cards|Next hand|Confirm pass|Play card/ })).toHaveCount(0);
+    const list = await watcher.request.get(url, { headers });
+    expect(list.status()).toBe(200);
+    expect(list.headers()['cache-control']).toContain('no-store');
+    expect((await watcher.request.get(url + '/shares/1', { headers })).status()).toBe(403);
+    expect((await watcher.request.get(url)).status()).toBe(401);
+    const otherRoom = url.replace(/[^/]+\/move-list$/u, 'unrelated/move-list');
+    expect((await watcher.request.get(otherRoom, { headers })).status()).toBe(403);
 }
 
-export async function replaceGuest(page: Page) {
+/** The host takes the watcher out, whose page then shows no table and whose saved access reads nothing. */
+export async function removeWatcher(host: Page, watcher: Page) {
+    const { url, headers } = await reloadForAccess(watcher);
+    await host.getByText('Invite one watcher').or(host.getByText('Manage watcher')).click();
+    await host.getByRole('button', { name: 'Remove watcher' }).click();
+    await expect(host.getByText('Watcher removed. Both links are now invalid.')).toBeVisible();
+    expect((await watcher.request.get(url, { headers })).status()).toBe(403);
+    await watcher.reload();
+    await expect(watcher.getByRole('alert')).toContainText('Could not enter');
+    await expect(watcher.getByRole('list', { name: 'Hand and total scores' })).toHaveCount(0);
+}
+
+/** A page that left its game does not show the hand again through the browser's history. */
+export async function leaveAndHost(page: Page) {
     const hand = page.getByRole('group', { name: 'Your hand' });
     await expect(hand).toBeVisible();
     await page.getByRole('link', { name: 'Exit game' }).click();

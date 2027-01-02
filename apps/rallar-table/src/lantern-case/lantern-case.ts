@@ -1,6 +1,6 @@
+import { drawForDeal } from '../../../../packages/shared/random/draw-for-deal.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { drawForDeal } from '../party/draw-for-deal.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
 import { coloursForSeats, seatColours } from '../party/seat-colours.ts';

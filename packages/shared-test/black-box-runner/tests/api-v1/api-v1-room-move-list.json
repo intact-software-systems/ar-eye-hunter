@@ -1,5 +1,5 @@
 {
-  "description": "No-browser API-v1 shared move list with two players. The server seats both from their presence and numbers and times each move; a stale number, other rules, a running list and a move after the end each get their own refusal code. So does a move that asks to alert the mover's own seat; one that names the other seat is accepted, also on this server, which has no Web Push key and therefore answers a turn alert request as unavailable. A retried move returns its first receipt. One report leaves the result unconfirmed, equal reports agree, and a new list then replaces the finished one. A room that is no court of an event also opens a list under any id while one of its players is away.",
+  "description": "No-browser API-v1 shared move list with two players. The server seats both from their presence and numbers and times each move; a stale number, other rules, a running list and a move after the end each get their own refusal code. So does a move that asks to alert the mover's own seat; one that names the other seat is accepted, also on this server, which has no Web Push key and therefore answers a turn alert request as unavailable. A retried move returns its first receipt. One report leaves the result unconfirmed, equal reports agree, and a new list then replaces the finished one. A deal gives each seat a share that only it can read; a retried deal leaves it as it was, both seats pass a value, and a move's claim about a share is checked. A room that is no court of an event also opens a list under any id while one of its players is away.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -888,6 +888,590 @@
       }
     },
     {
+      "name": "playerADealsHiddenValues",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-deal-second-list-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "deal",
+          "listId": "list-two-{runId}",
+          "expectedNumber": 1,
+          "values": [
+            "text-one",
+            "text-two",
+            "text-three",
+            "text-four"
+          ],
+          "pass": {
+            "count": 1,
+            "offset": 1
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "appended",
+          "move": {
+            "number": 1,
+            "seat": 1,
+            "acceptedAtEpochMs": "integer",
+            "value": null,
+            "dealt": {
+              "values": [
+                "text-one",
+                "text-two",
+                "text-three",
+                "text-four"
+              ],
+              "pass": {
+                "count": 1,
+                "offset": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "playerAReadsOnlyItsOwnShare",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/shares/1",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "outputs": {
+          "playeraPassed": {
+            "path": "body.values[0]",
+            "secret": true
+          },
+          "playeraKept": {
+            "path": "body.values[1]",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "deal": 1,
+          "values": [
+            "string",
+            "string"
+          ],
+          "passed": null
+        }
+      }
+    },
+    {
+      "name": "playerARetriesTheDealAndGetsItsReceipt",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-deal-second-list-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "deal",
+          "listId": "list-two-{runId}",
+          "expectedNumber": 1,
+          "values": [
+            "text-one",
+            "text-two",
+            "text-three",
+            "text-four"
+          ],
+          "pass": {
+            "count": 1,
+            "offset": 1
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "appended",
+          "move": {
+            "number": 1,
+            "seat": 1,
+            "acceptedAtEpochMs": "integer",
+            "value": null,
+            "dealt": {
+              "values": [
+                "text-one",
+                "text-two",
+                "text-three",
+                "text-four"
+              ],
+              "pass": {
+                "count": 1,
+                "offset": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "theRetriedDealLeavesTheShareAsItWas",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/shares/1",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "deal": 1,
+          "values": [
+            "{playeraPassed}",
+            "{playeraKept}"
+          ],
+          "passed": null
+        }
+      }
+    },
+    {
+      "name": "playerBReadsOnlyItsOwnShare",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/shares/1",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "outputs": {
+          "playeraReceived": {
+            "path": "body.values[0]",
+            "secret": true
+          },
+          "playerbKept": {
+            "path": "body.values[1]",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "deal": 1,
+          "values": [
+            "string",
+            "string"
+          ],
+          "passed": null
+        }
+      }
+    },
+    {
+      "name": "noProofIsTakenBeforeEverySeatPassed",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-proof-too-early-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "append",
+          "listId": "list-two-{runId}",
+          "expectedNumber": 2,
+          "value": {
+            "step": "proved"
+          },
+          "proof": {
+            "deal": 1,
+            "holds": [
+              "{playeraKept}"
+            ],
+            "lacks": []
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "refused",
+          "code": "pass-open"
+        }
+      }
+    },
+    {
+      "name": "aSeatCannotPassWhatAnotherSeatHolds",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-pass-of-another-seat-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "pass",
+          "listId": "list-two-{runId}",
+          "deal": 1,
+          "values": [
+            "{playeraReceived}"
+          ]
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "refused",
+          "code": "values-not-held"
+        }
+      }
+    },
+    {
+      "name": "playerAPassesAValue",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-pass-by-player-a-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "pass",
+          "listId": "list-two-{runId}",
+          "deal": 1,
+          "values": [
+            "{playeraPassed}"
+          ]
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "appended",
+          "move": {
+            "number": 2,
+            "seat": 1,
+            "acceptedAtEpochMs": "integer",
+            "value": null,
+            "passed": {
+              "deal": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "playerBPassesAValue",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-pass-by-player-b-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "pass",
+          "listId": "list-two-{runId}",
+          "deal": 1,
+          "values": [
+            "{playeraReceived}"
+          ]
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "appended",
+          "move": {
+            "number": 3,
+            "seat": 2,
+            "acceptedAtEpochMs": "integer",
+            "value": null,
+            "passed": {
+              "deal": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "playerAHoldsWhatItKeptAndReceived",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/shares/1",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "deal": 1,
+          "values": [
+            "{playeraKept}",
+            "{playeraReceived}"
+          ],
+          "passed": [
+            "{playeraPassed}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "playerBHoldsWhatItKeptAndReceived",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/shares/1",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "deal": 1,
+          "values": [
+            "{playerbKept}",
+            "{playeraPassed}"
+          ],
+          "passed": [
+            "{playeraReceived}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "aFalseProofIsRefused",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-false-proof-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "append",
+          "listId": "list-two-{runId}",
+          "expectedNumber": 4,
+          "value": {
+            "step": "proved"
+          },
+          "proof": {
+            "deal": 1,
+            "holds": [],
+            "lacks": [
+              "{playeraKept}"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "refused",
+          "code": "values-held"
+        }
+      }
+    },
+    {
+      "name": "aTrueProofIsAccepted",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-true-proof-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "append",
+          "listId": "list-two-{runId}",
+          "expectedNumber": 4,
+          "value": {
+            "step": "proved"
+          },
+          "proof": {
+            "deal": 1,
+            "holds": [
+              "{playeraReceived}"
+            ],
+            "lacks": [
+              "{playeraPassed}"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "appended",
+          "move": {
+            "number": 4,
+            "seat": 1,
+            "acceptedAtEpochMs": "integer",
+            "value": {
+              "step": "proved"
+            },
+            "proof": {
+              "deal": 1,
+              "holds": [
+                "{playeraReceived}"
+              ],
+              "lacks": [
+                "{playeraPassed}"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "thePublicListShowsNoShare",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list?from=1",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "list": {
+            "listId": "list-two-{runId}",
+            "lastNumber": 4
+          },
+          "moves": [
+            {
+              "number": 1,
+              "seat": 1,
+              "acceptedAtEpochMs": "integer",
+              "value": null,
+              "dealt": {
+                "values": [
+                  "text-one",
+                  "text-two",
+                  "text-three",
+                  "text-four"
+                ],
+                "pass": {
+                  "count": 1,
+                  "offset": 1
+                }
+              }
+            },
+            {
+              "number": 2,
+              "seat": 1,
+              "acceptedAtEpochMs": "integer",
+              "value": null,
+              "passed": {
+                "deal": 1
+              }
+            },
+            {
+              "number": 3,
+              "seat": 2,
+              "acceptedAtEpochMs": "integer",
+              "value": null,
+              "passed": {
+                "deal": 1
+              }
+            },
+            {
+              "number": 4,
+              "seat": 1,
+              "acceptedAtEpochMs": "integer",
+              "value": {
+                "step": "proved"
+              },
+              "proof": {
+                "deal": 1,
+                "holds": [
+                  "{playeraReceived}"
+                ],
+                "lacks": [
+                  "{playeraPassed}"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "anEntryThatIsNoDealHasNoShare",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/shares/2",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "comparison": "compatible-complete",
+        "body": {
+          "type": "api-mutation-failure",
+          "status": 404,
+          "code": "deal-unavailable"
+        }
+      }
+    },
+    {
       "name": "playerAReportsOnTheSecondList",
       "type": "http",
       "connection": "api",
@@ -901,7 +1485,7 @@
         "body": {
           "action": "report",
           "listId": "list-two-{runId}",
-          "lastNumber": 0,
+          "lastNumber": 4,
           "value": {
             "winner": 1,
             "points": 3
@@ -915,7 +1499,7 @@
           "result": {
             "status": "unconfirmed",
             "trust": "player-reported",
-            "lastNumber": 0
+            "lastNumber": 4
           }
         }
       }
@@ -942,6 +1526,33 @@
           "group": {
             "groupId": "{groupId}"
           }
+        }
+      }
+    },
+    {
+      "name": "aListForTwoSeatsWaitsForTheAbsentPlayer",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-open-for-two-seats-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "open",
+          "listId": "list-three-{runId}",
+          "rulesId": "rules@1",
+          "seatCount": 2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "refused",
+          "code": "players-missing"
         }
       }
     },
@@ -978,6 +1589,28 @@
             "lastNumber": 0,
             "result": null
           }
+        }
+      }
+    },
+    {
+      "name": "theSharesWentWithTheReplacedList",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/shares/1",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "comparison": "compatible-complete",
+        "body": {
+          "type": "api-mutation-failure",
+          "status": 404,
+          "code": "deal-unavailable"
         }
       }
     }

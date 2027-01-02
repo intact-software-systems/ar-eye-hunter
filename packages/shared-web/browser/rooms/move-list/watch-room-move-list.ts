@@ -9,6 +9,7 @@ import { subscribeViewInvalidations } from '../../api/subscribe-view-invalidatio
 import { BrowserActivity } from '../../browser-activity.ts';
 import { notifyListener } from '../../messages/rallar-listener-delivery.ts';
 import { hasOwnRoomReport } from './has-own-room-report.ts';
+import { isSameRoomMoveList } from './is-same-room-move-list.ts';
 import { readRoomMoveListPage } from './room-move-list-http-api.ts';
 import type { RoomMoveListPlace } from './room-move-list-place.ts';
 import type { ServerRoomMoveList } from './server-room-move-list.ts';
@@ -118,7 +119,7 @@ async function readMovesSince(
         if (page.list === null) {
             return { list: null, moves: [] };
         }
-        const replaced = list !== null && !isSameList(list, page.list);
+        const replaced = list !== null && !isSameRoomMoveList(list, page.list);
         list = page.list;
         if (replaced && fromNumber > 1) {
             moves = [];
@@ -154,10 +155,6 @@ function subscribeRoomMoveListNotices(
     });
 }
 
-function isSameList(left: RoomMoveList, right: RoomMoveList): boolean {
-    return left.listId === right.listId && left.openedAtEpochMs === right.openedAtEpochMs;
-}
-
 /** Whether the list read so far has what the answer tells about it. */
 function isAnswerShown(
     known: RoomMoveList | null,
@@ -166,7 +163,7 @@ function isAnswerShown(
 ): boolean {
     switch (outcome.status) {
         case 'opened':
-            return known !== null && isSameList(known, outcome.list);
+            return known !== null && isSameRoomMoveList(known, outcome.list);
         case 'appended':
             return known?.listId === change.listId && known.lastNumber >= outcome.move.number;
         case 'reported':
@@ -198,6 +195,9 @@ function isRefusalShown(
             return known?.listId === change.listId && known.result?.status === 'agreed';
         case 'list-unavailable':
             return known?.listId !== change.listId;
+        // Another page of this player passed, and the list read so far may not have it.
+        case 'pass-closed':
+            return false;
         case 'list-in-use':
             return known !== null && known.listId !== change.listId && known.result === null;
         default:
@@ -219,12 +219,14 @@ function isLaterMoveShown(known: RoomMoveList | null, change: RoomMoveListChange
     return known?.listId === change.listId && known.lastNumber > toPreviousNumber(change);
 }
 
-/** The number of the last move that the page knew when it asked for the change. */
+/** The number of the last move that the page knew when it asked for the change; 0 when the change does not say. */
 function toPreviousNumber(change: RoomMoveListChange): number {
     switch (change.action) {
         case 'open':
+        case 'pass':
             return 0;
         case 'append':
+        case 'deal':
             return change.expectedNumber - 1;
         case 'report':
             return change.lastNumber;

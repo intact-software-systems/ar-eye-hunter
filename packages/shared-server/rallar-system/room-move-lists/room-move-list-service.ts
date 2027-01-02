@@ -3,6 +3,7 @@ import {
     type RoomMoveListChange
 } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
+import type { RoomSharesRecord } from '@shared/api/room-move-lists/room-shares.ts';
 
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
@@ -10,7 +11,6 @@ import { RuntimeStateWriteConflictError } from '../../runtime-state/optimistic-r
 import { readRuntimeStateObservationsCurrent } from '../../runtime-state/postgres/read-runtime-state-observations-current.ts';
 import { writeRuntimeStateConditionalBatch } from '../../runtime-state/postgres/write-runtime-state-conditional-batch.ts';
 import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
-import type { RuntimeStateEntry } from '../../runtime-state/runtime-state-repository.ts';
 import type { AppInboxMessageContext } from '../app-inbox/app-inbox-contracts.ts';
 import { writeAppOutboxInserts } from '../app-outbox/app-outbox-insert.ts';
 import { validateComputedProjection } from '../computed-data-validation.ts';
@@ -18,8 +18,13 @@ import { writeObservedGroupAuthority } from '../group-state/persistence/aggregat
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { encodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import { computeRoomMoveListMutation, type RoomMoveListMutation } from './compute-room-move-list-mutation.ts';
+import type { LiveRoomRow } from './read-live-room-rows.ts';
 import { readRoomPresence, type RoomPresenceGroups, type RoomPresenceRead } from './read-room-presence.ts';
-import { decodeRoomMoveListCommand, type RoomMoveListCommand } from './room-move-list-command.ts';
+import {
+    decodeRoomMoveListCommand,
+    toAdmittedRoomMoveListCommand,
+    type RoomMoveListCommand
+} from './room-move-list-command.ts';
 import type { RoomMoveListRepository } from './room-move-list-repository.ts';
 import type { RoomTurnAlertRepository } from './turn-alerts/room-turn-alert-repository.ts';
 import type { StoredRoomTurnAlerts } from './turn-alerts/room-turn-alert-storage.ts';
@@ -32,6 +37,8 @@ export namespace RoomMoveListService {
         /** Null when the server has no Web Push key: an append then alerts nobody. */
         readonly turnAlerts: Pick<RoomTurnAlertRepository, 'readPlayers'> | null;
         readonly nowEpochMs: () => number;
+        /** From 0 up to but not including 1. Nobody may be able to foresee it, because it shuffles what a deal hides. */
+        readonly random: () => number;
     }
 
     export interface Config {
@@ -46,10 +53,12 @@ export interface RoomMoveListRead {
     readonly nowEpochMs: number;
     readonly room: RoomPresenceRead | null;
     readonly list: RuntimeStateEntryValue<RoomMoveListRecord> | null;
-    /** The moves of the list that this command would replace. */
-    readonly replacedMoves: readonly RuntimeStateEntry[];
+    /** The shares of the deal that a pass or a proof names. */
+    readonly shares: RuntimeStateEntryValue<RoomSharesRecord> | null;
     /** The consents of the seats that this move alerts. */
     readonly alertConsents: readonly StoredRoomTurnAlerts[];
+    /** The moves and shares of the list that this command would replace. */
+    readonly replacedRows: readonly LiveRoomRow[];
 }
 
 /** The room's shared move list and its players' result. The service orders, bounds and stores; it judges no move. */
@@ -72,7 +81,7 @@ export class RoomMoveListService {
             // The session is left out: a player who signs in again retries the same request.
             toLogicalCommand: ({ roomRef, principalId, requestId, change }) =>
                 encodeJsonWireValue({ roomRef, principalId, requestId, change }),
-            materialize: (command) => command,
+            materialize: (command) => toAdmittedRoomMoveListCommand(command, dependencies.random),
             encodeResult: (outcome) => encodeJsonWireValue(outcome),
             decodeResult: (outcome) => decodeRoomMoveListOutcome(outcome),
             writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
@@ -105,7 +114,10 @@ export class RoomMoveListService {
         const { groups, moveLists, nowEpochMs } = this.dependencies;
         const { roomRef, change } = command;
         const room = await readRoomPresence(groups, roomRef, nowEpochMs());
-        const list = await moveLists.findList(roomRef);
+        const deal = resolveNamedDeal(change);
+        const { list, shares } = deal === null
+            ? { list: await moveLists.findList(roomRef), shares: null }
+            : await moveLists.findListWithShares(roomRef, deal);
         const replaces = change.action === 'open' && list !== null && list.value.listId !== change.listId;
         return {
             command,
@@ -113,8 +125,9 @@ export class RoomMoveListService {
             nowEpochMs: nowEpochMs(),
             room,
             list,
-            replacedMoves: replaces ? await moveLists.readMoveEntries(roomRef) : [],
-            alertConsents: list === null ? [] : await this.readAlertConsents(command, list.value)
+            shares,
+            alertConsents: list === null ? [] : await this.readAlertConsents(command, list.value),
+            replacedRows: replaces ? await moveLists.readReplacedRows(roomRef) : []
         };
     }
 
@@ -130,6 +143,18 @@ export class RoomMoveListService {
         const players = list.seats.filter(({ seat }) => alertSeats.includes(seat));
         const stored = await turnAlerts.readPlayers(roomRef, players.map(({ principalId }) => principalId));
         return stored.map(({ value }) => value);
+    }
+}
+
+/** The number of the deal whose shares decide about the change. */
+function resolveNamedDeal(change: RoomMoveListChange): number | null {
+    switch (change.action) {
+        case 'pass':
+            return change.deal;
+        case 'append':
+            return change.proof?.deal ?? null;
+        default:
+            return null;
     }
 }
 

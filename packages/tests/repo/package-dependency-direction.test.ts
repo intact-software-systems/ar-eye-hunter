@@ -46,9 +46,6 @@ const API_PACKAGES = ['packages/shared', 'packages/shared-server', 'packages/sha
 // together with its last import, and delete this list when it is empty. The rule below stays.
 const REMAINING_OUTSIDE_IMPORTS: readonly string[] = [
     'apps/rallar-cards/public-description.ts',
-    'apps/rallar-cards/server/eights-game.ts',
-    'apps/rallar-cards/server/hearts-game.ts',
-    'apps/rallar-cards/src/card-seats.ts',
     'apps/rallar-game-night/night-event-policy.ts',
     'apps/rallar-party/server/sketch-game.ts',
     'apps/rallar-party/server/trivia-game.ts',

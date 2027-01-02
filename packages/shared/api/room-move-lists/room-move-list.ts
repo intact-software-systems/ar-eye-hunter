@@ -2,6 +2,7 @@ import type { ApiJsonValue } from '../api-json-value.ts';
 import {
     requireEpoch,
     requireExactKeys,
+    requireExactOptionalKeys,
     requireOneOf,
     requirePositiveInteger,
     requireRecord,
@@ -9,6 +10,14 @@ import {
 } from '../exact-object-decoding.ts';
 import type { PrincipalId } from '../group-types.ts';
 import { decodeRoomMoveListId } from './decode-room-move-list-id.ts';
+import {
+    decodeRoomDeal,
+    decodeRoomPass,
+    decodeRoomShareProof,
+    type RoomDeal,
+    type RoomPass,
+    type RoomShareProof
+} from './room-deal.ts';
 
 export const ROOM_MOVE_LIST_LIMITS = {
     seats: 32,
@@ -35,11 +44,16 @@ export namespace RoomMoveList {
         readonly principalId: PrincipalId;
     }
 
+    /** One entry of the list. An ordinary move has none of `dealt`, `passed` and `proof`, and no entry has two of them. */
     export interface Move {
         readonly number: number;
         readonly seat: number;
         readonly acceptedAtEpochMs: number;
+        /** Null on a deal and on a pass. */
         readonly value: ApiJsonValue;
+        readonly dealt?: RoomDeal;
+        readonly passed?: RoomPass;
+        readonly proof?: RoomShareProof;
     }
 
     export interface Report {
@@ -111,7 +125,12 @@ export function decodeRoomMoveListRead(value: unknown): RoomMoveList.Read {
 
 export function decodeRoomMove(value: unknown): RoomMoveList.Move {
     const move = requireRecord(value, 'Room move');
-    requireExactKeys(move, ['number', 'seat', 'acceptedAtEpochMs', 'value'], 'Room move');
+    requireExactOptionalKeys({
+        value: move,
+        required: ['number', 'seat', 'acceptedAtEpochMs', 'value'],
+        optional: ['dealt', 'passed', 'proof'],
+        label: 'Room move'
+    });
     requirePositiveInteger(move.number, 'Room move number');
     requirePositiveInteger(move.seat, 'Room move seat');
     requireEpoch(move.acceptedAtEpochMs, 'Room move time');
@@ -119,7 +138,20 @@ export function decodeRoomMove(value: unknown): RoomMoveList.Move {
         number: move.number,
         seat: move.seat,
         acceptedAtEpochMs: move.acceptedAtEpochMs,
-        value: move.value as ApiJsonValue
+        value: move.value as ApiJsonValue,
+        ...decodeRoomMoveShareFacts(move)
+    };
+}
+
+function decodeRoomMoveShareFacts(value: unknown): Pick<RoomMoveList.Move, 'dealt' | 'passed' | 'proof'> {
+    const { dealt, passed, proof } = requireRecord(value, 'Room move');
+    if ([dealt, passed, proof].filter((fact) => fact !== undefined).length > 1) {
+        throw new TypeError('Room move is a deal, a pass or a move with a proof');
+    }
+    return {
+        ...(dealt === undefined ? {} : { dealt: decodeRoomDeal(dealt) }),
+        ...(passed === undefined ? {} : { passed: decodeRoomPass(passed) }),
+        ...(proof === undefined ? {} : { proof: decodeRoomShareProof(proof) })
     };
 }
 

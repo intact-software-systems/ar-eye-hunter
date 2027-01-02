@@ -44,11 +44,16 @@ describe('the seats a move alerts', () => {
         expect(decodeRoomMoveListChange(append)).toStrictEqual(append);
     });
 
+    it('are kept beside a proof', () => {
+        const change = { ...append, proof: { deal: 1, holds: ['a'], lacks: [] }, alertSeats: [2] };
+        expect(decodeRoomMoveListChange(change)).toStrictEqual(change);
+    });
+
     function computeAppend(alertSeats: readonly number[]) {
         const snapshot = createGroupSnapshotFixture({ ...room, sessionIds: ['ada', 'ben'] });
         const change: RoomMoveListChange.Append = { ...append, alertSeats };
         return computeRoomMoveListChange(
-            { snapshot, nowEpochMs: 2, list },
+            { snapshot, nowEpochMs: 2, list, hidden: null },
             { roomRef: room, principalId: 'ada', sessionId: 'ada' },
             change
         );

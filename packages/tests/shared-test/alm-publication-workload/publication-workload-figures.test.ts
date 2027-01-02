@@ -39,6 +39,7 @@ const POINT: PublicationWorkloadParameters = {
     minReceiveRatio: 0.95,
     minSendSuccessRatio: 0.95,
     readyTimeoutMs: 45_000,
+    arrival: { kind: 'together' },
     loss: { kind: 'none' },
     churn: { kind: 'none' },
     topic: { kind: 'room' },

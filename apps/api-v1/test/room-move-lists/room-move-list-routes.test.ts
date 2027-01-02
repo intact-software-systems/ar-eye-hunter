@@ -18,12 +18,15 @@ const roomRef = { ...TEST_GROUP_SCOPE, groupId: 'room-1' };
 const path = `/api/state/apps/${roomRef.applicationId}/workspaces/${roomRef.workspaceId}/groups/room-1/move-list`;
 const changePath = `${path}/requests/move-list-request-0001`;
 const page = { list: null, moves: [] };
+const sharePath = `${path}/shares/3`;
+const shares = new Map([['ada', { deal: 3, values: ['a', 'c'], passed: null }], ['bo', { deal: 3, values: ['b', 'd'], passed: null }]]);
 
 function createRoutes(snapshot: GroupSnapshot, sendsPush = true) {
     const app = createTracedApiTestApp();
     const commands: RoomMoveListCommand[] = [];
     const turnAlertCommands: RoomTurnAlertCommand[] = [];
     const reads: number[] = [];
+    const shareReads: [number, string][] = [];
     registerRoomMoveListRoutes(app, {
         change: {
             submit: async ({ command }) => {
@@ -35,6 +38,14 @@ function createRoutes(snapshot: GroupSnapshot, sendsPush = true) {
             readPage: async (_room, fromNumber) => {
                 reads.push(fromNumber);
                 return page;
+            },
+            readOwnShare: async (_room, deal, principalId) => {
+                shareReads.push([deal, principalId]);
+                const share = shares.get(principalId);
+                if (share === undefined) {
+                    return Either.ofLeft('not-seated');
+                }
+                return deal === share.deal ? Either.ofRight(share) : Either.ofLeft('deal-unavailable');
             }
         },
         turnAlerts: sendsPush
@@ -58,7 +69,8 @@ function createRoutes(snapshot: GroupSnapshot, sendsPush = true) {
     const send = (body: string, headers: Record<string, string> = { 'x-client-id': 'ada' }, target = changePath) =>
         app.request(target, { method: 'POST', headers, body });
     const read = (query = '', headers: Record<string, string> = { 'x-client-id': 'ada' }) => app.request(path + query, { headers });
-    return { commands, turnAlertCommands, reads, send, read };
+    const readShare = (headers: Record<string, string>, target = sharePath) => app.request(target, { headers });
+    return { commands, turnAlertCommands, reads, shareReads, send, read, readShare };
 }
 
 const append = { action: 'append', listId: 'list-1', expectedNumber: 2, value: { step: 2 } };
@@ -111,9 +123,46 @@ test('a guest reads and changes only the list of its own room', async () => {
     assert.equal((await routes.read('', headers)).status, 200);
     assert.equal((await routes.send(JSON.stringify(append), headers)).status, 200);
     assert.equal(routes.commands[0]?.principalId, guest.clientId);
+    assert.equal((await routes.readShare(headers)).status, 403);
+    assert.deepEqual(routes.shareReads, [[3, guest.clientId]]);
+    assert.ok([401, 403].includes((await routes.readShare(headers, sharePath.replace('room-1', 'room-2'))).status));
+    assert.equal(routes.shareReads.length, 1);
     const other = await routes.send(JSON.stringify(append), headers, changePath.replace('room-1', 'room-2'));
     assert.ok([401, 403].includes(other.status));
     assert.equal(routes.commands.length, 1);
+});
+
+test('a seat reads only its own share, whoever it names in the address', async () => {
+    const ada = createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active');
+    const bo = createGroupStateRouteSnapshotWithMember('room-1', 'bo', 'active');
+    const routes = createRoutes({ ...ada, members: [...ada.members, ...bo.members] });
+    for (const clientId of ['ada', 'bo']) {
+        const response = await routes.readShare({ 'x-client-id': clientId }, `${sharePath}?seat=1&principalId=ada`);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('cache-control'), 'private, no-store');
+        assert.deepEqual(await response.json(), shares.get(clientId));
+    }
+    assert.deepEqual(routes.shareReads, [[3, 'ada'], [3, 'bo']]);
+});
+
+test('a member without a seat reads no share, and an unknown deal is not found', async () => {
+    const watching = createRoutes(createGroupStateRouteSnapshotWithMember('room-1', 'cy', 'active'));
+    assert.equal((await watching.readShare({ 'x-client-id': 'cy' })).status, 403);
+    const routes = createRoutes(createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active'));
+    const missing = await routes.readShare({ 'x-client-id': 'ada' }, `${path}/shares/4`);
+    assert.deepEqual([missing.status, (await missing.json()).code], [404, 'deal-unavailable']);
+    for (const deal of ['0', '-1', '1.5', 'first']) {
+        assert.equal((await routes.readShare({ 'x-client-id': 'ada' }, `${path}/shares/${deal}`)).status, 400);
+    }
+});
+
+test('a seat that left the room, a stranger, another room and nobody read no share', async () => {
+    const routes = createRoutes(createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'left'));
+    assert.equal((await routes.readShare({ 'x-client-id': 'ada' })).status, 403);
+    assert.equal((await routes.readShare({ 'x-client-id': 'bo' })).status, 403);
+    assert.equal((await routes.readShare({ 'x-client-id': 'ada' }, sharePath.replace('room-1', 'room-2'))).status, 403);
+    assert.equal((await routes.readShare({})).status, 401);
+    assert.deepEqual(routes.shareReads, []);
 });
 
 const turnAlertPath = `${path}/turn-alerts/requests/turn-alert-request-0001`;

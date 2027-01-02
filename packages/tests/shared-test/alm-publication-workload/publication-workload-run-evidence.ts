@@ -63,6 +63,8 @@ export interface RunEvidenceInput {
     /** The subscribers whose recipe stopped at its failed count gate, before the second clock reading and the `stats`. */
     readonly stoppedAgentIds: readonly string[];
     readonly sampleAgeClock: AlmReceivedSampleAgeClock;
+    /** What a subscriber's count read as the age of each copy; 20 ms where it is not named. */
+    readonly sampleAgesMs: Readonly<Record<string, number>>;
     /** Each agent's offset after the window, less the one before it. */
     readonly driftMs: Readonly<Record<string, number>>;
     readonly state: PublicationWorkloadVerdictInput['evidence']['distributedRun']['state'];
@@ -84,6 +86,7 @@ export function toExactRun(parameters: PublicationWorkloadParameters): RunEviden
         extraRows: {},
         stoppedAgentIds: [],
         sampleAgeClock: { toleranceMs: 256, zeroedSamples: 0, lowestAgeMs: 19 },
+        sampleAgesMs: {},
         driftMs: {},
         state: 'passed'
     };
@@ -210,7 +213,8 @@ function toSubscriberResults(agentId: string, input: RunEvidenceInput): readonly
     const prefix = 'publication-workload-subscriber';
     const observed = new Set(input.arrivedSeqs[agentId]).size;
     const noAge = assertBoundedHistogram(AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS, 'AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS');
-    const { histogram } = computeBoundedHistogramRecorded(noAge, Array.from({ length: observed }, () => 20));
+    const ageMs = input.sampleAgesMs[agentId] ?? 20;
+    const { histogram } = computeBoundedHistogramRecorded(noAge, Array.from({ length: observed }, () => ageMs));
     const [clock, clockAfter] = toClockResults(agentId, prefix, input);
     const received = toResult(`${prefix}-received`, 'messages.received', {
         observed,

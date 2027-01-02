@@ -74,8 +74,10 @@ it('names the seats to tell only when there are any', async () => {
     const moveList = createMoveList();
     await moveList.append({ ...append, alertSeats: [2] });
     await moveList.append({ ...append, alertSeats: [] });
+    const proof = { deal: 1, holds: ['a'], lacks: [] };
+    await moveList.append({ ...append, proof, alertSeats: [2] });
     const change = { action: 'append', listId: 'list-1', expectedNumber: 1, value: 0 };
-    expect(bodies).toEqual([{ ...change, alertSeats: [2] }, change]);
+    expect(bodies).toEqual([{ ...change, alertSeats: [2] }, change, { ...change, proof, alertSeats: [2] }]);
 });
 
 it('returns a refusal as a value and rejects the answer to another change', async () => {
@@ -124,4 +126,26 @@ it('needs a session, and drops the answer to a session that was replaced meanwhi
     await expect(moveList.append(append)).rejects.toThrow(/obsolete session/);
     session = undefined;
     await expect(moveList.append(append)).rejects.toThrow(/auth session/);
+});
+
+it('sends a deal, a pass and a proof, and reads this seat’s own share', async () => {
+    const share = { deal: 1, values: ['a'], passed: null };
+    const requests: object[] = [];
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        requests.push(init?.body === undefined ? { path } : JSON.parse(String(init.body)));
+        return Response.json(init?.body === undefined ? share : { status: 'appended', move });
+    });
+    const moveList = createMoveList();
+    const proof = { deal: 1, holds: ['a'], lacks: ['b'] };
+    await moveList.deal({ listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], pass: { count: 1, offset: 1 }, requestId });
+    await moveList.pass({ listId: 'list-1', deal: 1, values: ['a'], requestId });
+    await moveList.append({ listId: 'list-1', expectedNumber: 3, value: 'x', proof, requestId });
+    await expect(moveList.readShare(1)).resolves.toEqual(share);
+    expect(requests).toEqual([
+        { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], pass: { count: 1, offset: 1 } },
+        { action: 'pass', listId: 'list-1', deal: 1, values: ['a'] },
+        { action: 'append', listId: 'list-1', expectedNumber: 3, value: 'x', proof },
+        { path: `${moveListPath}/shares/1` }
+    ]);
+    await expect(moveList.readShare(2)).rejects.toThrow(/another deal/);
 });

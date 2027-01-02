@@ -1,29 +1,40 @@
 import { jsonEquals } from '../../repository/state-utils.ts';
 import { Either } from '../../resilience/Either.ts';
 import type { GroupRef, GroupSnapshot } from '../group-types.ts';
+import {
+    computeRequestedRoomMove,
+    type RequestedRoomMove,
+    type RoomMoveRequest
+} from './compute-requested-room-move.ts';
 import { computeRoomMoveListResult } from './compute-room-move-list-result.ts';
 import { computePresentRoomPlayers, isPresentRoomPlayer, type RoomPlayerSession } from './present-room-players.ts';
 import type { RoomMoveListChange } from './room-move-list-change.ts';
 import {
     addRoomMove,
     addRoomReport,
+    computeRoomMoveBytes,
     computeRoomMoveListValueBytes,
     toRoomMoveList,
     type RoomMoveListRecord
 } from './room-move-list-record.ts';
 import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from './room-move-list.ts';
+import type { RoomHiddenState, RoomSharesRecord } from './room-shares.ts';
 
 export interface RoomMoveListState {
     /** Null when the room is gone or has ended. */
     readonly snapshot: GroupSnapshot | null;
     readonly nowEpochMs: number;
     readonly list: RoomMoveListRecord | null;
+    /** Null where the list runs without a place for hidden values: a deal, a pass and a proof are refused there. */
+    readonly hidden: RoomHiddenState | null;
 }
 
 /** What one accepted change stores; `null` when the current list already holds what was asked. */
 export interface RoomMoveListWrite {
     readonly list: RoomMoveListRecord;
     readonly move: RoomMoveList.Move | null;
+    /** The shares that a deal made or a pass changed; null for every other change. */
+    readonly shares: RoomSharesRecord | null;
 }
 
 export interface ComputedRoomMoveListChange {
@@ -38,7 +49,7 @@ interface SeatedList {
 
 /** The one rule of a move list, wherever the list is run. Whoever calls it has established whose session asks. */
 export function computeRoomMoveListChange(
-    { snapshot, nowEpochMs, list }: RoomMoveListState,
+    { snapshot, nowEpochMs, list, hidden }: RoomMoveListState,
     player: RoomPlayerSession,
     change: RoomMoveListChange
 ): ComputedRoomMoveListChange {
@@ -47,9 +58,11 @@ export function computeRoomMoveListChange(
     }
     switch (change.action) {
         case 'open':
-            return computeRoomMoveListOpening({ snapshot, nowEpochMs, list }, change);
+            return computeRoomMoveListOpening({ snapshot, nowEpochMs, list, hidden }, change);
         case 'append':
-            return computeRoomMoveAppend({ list, nowEpochMs }, change, player.principalId);
+        case 'deal':
+        case 'pass':
+            return computeRoomMove({ list, nowEpochMs, hidden }, change, player.principalId);
         case 'report':
             return computeRoomResultReport(list, change, player.principalId);
     }
@@ -73,13 +86,13 @@ function computeRoomMoveListOpening(
     if (match && change.listId !== match.matchId) {
         return toRefusal('another-match');
     }
-    if (match && players.length !== snapshot.group.maxMembers) {
+    if (match && players.length !== snapshot.group.maxMembers || players.length < (change.seatCount ?? 0)) {
         return toRefusal('players-missing');
     }
     if (list && list.reports.length === 0 && list.seats.some((seat) => players.includes(seat.principalId))) {
         return toRefusal('list-in-use');
     }
-    if (players.length > ROOM_MOVE_LIST_LIMITS.seats) {
+    if (players.length > (change.seatCount ?? ROOM_MOVE_LIST_LIMITS.seats)) {
         return toRefusal('too-many-players');
     }
     const opened: RoomMoveListRecord = {
@@ -92,12 +105,15 @@ function computeRoomMoveListOpening(
         listBytes: 0,
         reports: []
     };
-    return { outcome: { status: 'opened', list: toRoomMoveList(opened) }, write: { list: opened, move: null } };
+    return {
+        outcome: { status: 'opened', list: toRoomMoveList(opened) },
+        write: { list: opened, move: null, shares: null }
+    };
 }
 
-function computeRoomMoveAppend(
-    { list: stored, nowEpochMs }: Pick<RoomMoveListState, 'list' | 'nowEpochMs'>,
-    change: RoomMoveListChange.Append,
+function computeRoomMove(
+    { list: stored, nowEpochMs, hidden }: Omit<RoomMoveListState, 'snapshot'>,
+    change: RoomMoveRequest,
     principalId: string
 ): ComputedRoomMoveListChange {
     const seated = resolveSeatedList(stored, change.listId, principalId);
@@ -108,29 +124,39 @@ function computeRoomMoveAppend(
     if (computeRoomMoveListResult(list)?.status === 'agreed') {
         return toRefusal('result-final');
     }
-    if (change.expectedNumber !== list.lastNumber + 1) {
+    if (change.action !== 'pass' && change.expectedNumber !== list.lastNumber + 1) {
         return toRefusal('number-conflict');
     }
-    const canAlert = (alerted: number) =>
-        alerted !== seat && list.seats.some((candidate) => candidate.seat === alerted);
-    if (change.alertSeats?.every(canAlert) === false) {
+    if (change.action === 'append' && !canAlertSeats(list, seat, change.alertSeats ?? [])) {
         return toRefusal('alert-seat-invalid');
     }
-    const moveBytes = computeRoomMoveListValueBytes(change.value);
+    const next = { number: list.lastNumber + 1, seat, acceptedAtEpochMs: nowEpochMs };
+    return computeRequestedRoomMove({ list, next, hidden }, change).fold(
+        toRefusal,
+        (requested) => computeMoveAcceptance(list, requested)
+    );
+}
+
+/** A move alerts the other seats of its list only. */
+function canAlertSeats(list: RoomMoveListRecord, mover: number, alertSeats: readonly number[]): boolean {
+    return alertSeats.every((alerted) => alerted !== mover && list.seats.some(({ seat }) => seat === alerted));
+}
+
+function computeMoveAcceptance(
+    list: RoomMoveListRecord,
+    { move, shares }: RequestedRoomMove
+): ComputedRoomMoveListChange {
+    const moveBytes = computeRoomMoveBytes(move);
     if (moveBytes > ROOM_MOVE_LIST_LIMITS.moveBytes) {
         return toRefusal('move-too-large');
     }
-    if (change.expectedNumber > ROOM_MOVE_LIST_LIMITS.moves) {
+    if (move.number > ROOM_MOVE_LIST_LIMITS.moves) {
         return toRefusal('move-limit');
     }
     if (list.listBytes + moveBytes > ROOM_MOVE_LIST_LIMITS.listBytes) {
         return toRefusal('list-too-large');
     }
-    const move = { number: change.expectedNumber, seat, acceptedAtEpochMs: nowEpochMs, value: change.value };
-    return {
-        outcome: { status: 'appended', move },
-        write: { list: addRoomMove(list, move), move }
-    };
+    return { outcome: { status: 'appended', move }, write: { list: addRoomMove(list, move), move, shares } };
 }
 
 function computeRoomResultReport(
@@ -160,7 +186,10 @@ function computeRoomResultReport(
     if (result === null) {
         throw new TypeError('A reported room result needs its report');
     }
-    return { outcome: { status: 'reported', result }, write: earlier ? null : { list: reported, move: null } };
+    return {
+        outcome: { status: 'reported', result },
+        write: earlier ? null : { list: reported, move: null, shares: null }
+    };
 }
 
 function toRefusal(code: RoomMoveListChange.Refusal): ComputedRoomMoveListChange {

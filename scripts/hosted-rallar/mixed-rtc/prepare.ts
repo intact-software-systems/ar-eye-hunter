@@ -32,11 +32,15 @@ const group = { ...template.group, groupId: runId };
 const scoped = toEffectiveHetznerRunManifestScope(template, template.group, group);
 const manifest = { ...scoped, controlRunId: runId, distributedRunId: 'dist-' + runId, rtcCaptureMode: 'native' };
 const commands = manifest.recipes[0].recipe.commands;
-for (const command of commands) {
-    if (command.commandId === 'rtc-absence-ensure-group') {
-        command.request.body.displayName = runId;
-    }
+const ensureMemberIndex = commands.findIndex((command: { commandId: string; }) =>
+    command.commandId === 'rtc-absence-ensure-member'
+);
+if (commands[0]?.commandId !== 'rtc-absence-ensure-group' || ensureMemberIndex !== 1) {
+    throw new Error('Expected the group and the membership requests first.');
 }
+commands[0].request.body.displayName = runId;
+// The connect's own join admits to the open room.
+commands.splice(ensureMemberIndex, 1);
 
 const sendIndex = commands.findIndex((command: { kind: string; }) => command.kind === 'rtc.send');
 const control = commands[sendIndex];
@@ -49,19 +53,25 @@ if (mode === '--endurance') {
 }
 else {
     // Active endurance and qualification share the same finite initial readiness request.
-    connect.readiness.timeoutMs = 30000;
+    connect.readiness.timeoutMs = 60000;
 }
 if (endurance) {
     // The independent observer owns convergence and repeated sends beyond the bootstrap outcome.
     commands.splice(sendIndex);
 }
 else {
+    connect.rallar.roomJoinAttempts = 4;
+    connect.rallar.rejoin = 'after-suspension';
+    manifest.description +=
+        ' An agent waits up to 60 s for its first ready peer and 90 s for the other agents. Each request of a room join' +
+        ' that the server answers 503 is asked again with the same request id, 4 times in all at most, and a page hidden or' +
+        ' offline comes back by itself; the receipts of a fleet state every 503, the longest join and every return.';
     // Account for connection stagger before starting any sender's layout deadline.
     commands.splice(sendIndex, 0, {
         kind: 'barrier',
         commandId: 'mixed-connected',
         barrierId: 'mixed-connected',
-        timeoutMs: 60000
+        timeoutMs: 90000
     });
     control.send.waitForReadyPeersMs = 15000;
     control.send.layoutBarrierId = 'mixed-layout';

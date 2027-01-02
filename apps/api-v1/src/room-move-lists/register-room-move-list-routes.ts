@@ -8,7 +8,7 @@ import type { RoomMoveListService } from '@shared-server/rallar-system/room-move
 import { decodeRoomTurnAlertCommand } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-command.ts';
 import type { RoomTurnAlertService } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-service.ts';
 import { requirePositiveInteger } from '@shared/api/exact-object-decoding.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot, PrincipalId } from '@shared/api/group-types.ts';
 import { assertApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 import {
     decodeRoomMoveListChange,
@@ -30,7 +30,7 @@ import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts'
 
 export interface RoomMoveListRouteDependencies {
     readonly change: Pick<RoomMoveListService['change'], 'submit'>;
-    readonly moveLists: Pick<RoomMoveListRepository, 'readPage'>;
+    readonly moveLists: Pick<RoomMoveListRepository, 'readPage' | 'readOwnShare'>;
     /** Null on a server without a Web Push key. */
     readonly turnAlerts: Pick<RoomTurnAlertService['change'], 'submit'> | null;
     readonly readRoom: (roomRef: GroupRef) => Promise<GroupSnapshot | undefined>;
@@ -42,6 +42,7 @@ const MOVE_LIST_PATH = '/api/state/apps/:applicationId/workspaces/:workspaceId/g
 
 export function registerRoomMoveListRoutes(app: Hono, dependencies: RoomMoveListRouteDependencies): void {
     app.get(MOVE_LIST_PATH, (context) => readRoomMoveList(context, dependencies));
+    app.get(`${MOVE_LIST_PATH}/shares/:deal`, (context) => readOwnRoomShare(context, dependencies));
     app.post(`${MOVE_LIST_PATH}/requests/:requestId`, (context) => changeRoomMoveList(context, dependencies));
     app.post(
         `${MOVE_LIST_PATH}/turn-alerts/requests/:requestId`,
@@ -53,11 +54,7 @@ async function readRoomMoveList(context: Context, dependencies: RoomMoveListRout
     context.header('Cache-Control', 'private, no-store');
     try {
         const roomRef = toRoomRef(context);
-        const session = await requireRoomSession(context, roomRef, dependencies);
-        const room = await dependencies.readRoom(roomRef);
-        if (!room?.members.some((member) => member.principalId === session.clientId && member.status === 'active')) {
-            throw authorizationDenied('Only current room members can read the move list.');
-        }
+        await requireActiveMember(context, roomRef, dependencies);
         const fromNumber = Number(context.req.query('from') ?? '1');
         requirePositiveInteger(fromNumber, 'First room move number');
         return context.json(await dependencies.moveLists.readPage(roomRef, fromNumber));
@@ -65,6 +62,33 @@ async function readRoomMoveList(context: Context, dependencies: RoomMoveListRout
     catch (error) {
         return toApiMutationFailureResponse(context, toError(error));
     }
+}
+
+async function readOwnRoomShare(context: Context, dependencies: RoomMoveListRouteDependencies): Promise<Response> {
+    context.header('Cache-Control', 'private, no-store');
+    try {
+        const roomRef = toRoomRef(context);
+        const principalId = await requireActiveMember(context, roomRef, dependencies);
+        const deal = Number(context.req.param('deal'));
+        requirePositiveInteger(deal, 'Room deal number');
+        const share = await dependencies.moveLists.readOwnShare(roomRef, deal, principalId);
+        return share.left === undefined
+            ? context.json(share.right!)
+            : toApiMutationFailureResponse(context, toShareRefusal(share.left));
+    }
+    catch (error) {
+        return toApiMutationFailureResponse(context, toError(error));
+    }
+}
+
+function toShareRefusal(refusal: RoomMoveListRepository.ShareRefusal): Error {
+    return refusal === 'not-seated'
+        ? authorizationDenied('Only a seat of the move list has a share.')
+        : new ApiMutationRouteFailure(createApiMutationFailure({
+            code: refusal,
+            status: 404,
+            message: 'The current move list has no such deal.'
+        }));
 }
 
 async function changeRoomMoveList(context: Context, dependencies: RoomMoveListRouteDependencies): Promise<Response> {
@@ -114,6 +138,19 @@ async function submitRoomChange<Outcome extends RoomMoveListChange.Outcome | Roo
     catch (error) {
         return toApiMutationFailureResponse(context, toError(error));
     }
+}
+
+async function requireActiveMember(
+    context: Context,
+    roomRef: GroupRef,
+    dependencies: RoomMoveListRouteDependencies
+): Promise<PrincipalId> {
+    const { clientId } = await requireRoomSession(context, roomRef, dependencies);
+    const room = await dependencies.readRoom(roomRef);
+    if (!room?.members.some((member) => member.principalId === clientId && member.status === 'active')) {
+        throw authorizationDenied('Only current room members can read the move list.');
+    }
+    return clientId;
 }
 
 async function requireRoomSession(

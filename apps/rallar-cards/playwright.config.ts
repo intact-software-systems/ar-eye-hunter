@@ -7,20 +7,17 @@ const baseURL = `http://127.0.0.1:${devPort}`;
 
 export default defineConfig({
     testDir: './browser',
-    ...(process.env.CARDS_NIGHT ? { testMatch: '**/game-night.spec.ts' } : { testIgnore: '**/game-night.spec.ts' }),
+    workers: 1,
     outputDir: '../../tmp/rallar-cards-playwright',
     expect: { timeout: 15000 },
     use: {
         baseURL,
+        actionTimeout: 45000,
         launchOptions: { executablePath: process.env.CHROMIUM_PATH }
     },
-    webServer: [
-        ...(process.env.CARDS_RECOVERY || process.env.CARDS_NIGHT
-            ? []
-            : [{ command: 'npm run dev:api', url: 'http://127.0.0.1:18381/api/config' }]),
-        {
-            command: 'vite build && vite preview --host 127.0.0.1 --port ' + devPort,
-            url: baseURL
-        }
-    ]
+    // The match restarts its API, so it starts that one itself.
+    webServer: {
+        command: 'vite build && vite preview --host 127.0.0.1 --port ' + devPort,
+        url: baseURL
+    }
 });

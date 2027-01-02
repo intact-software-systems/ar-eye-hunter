@@ -23,7 +23,6 @@ export const FLEET_COMMANDS = [
 
 export const FLEET_RECIPE_COMMANDS = [
     { commandId: 'rtc-absence-ensure-group', kind: 'http.request' },
-    { commandId: 'rtc-absence-ensure-member', kind: 'http.request' },
     ...FLEET_COMMANDS
 ] as const satisfies readonly { commandId: string; kind: RallarBlackBoxTestCommandKind; }[];
 
