@@ -24,13 +24,14 @@ interface GuestTraffic {
     readonly messageCount?: number;
     readonly wireBytes: number;
     readonly derivedBytes?: number;
+    readonly plainBytes?: number;
 }
 
 /** Every number differs, so a figure read from the wrong stream, topic, direction or member shows. */
 function toReceived(traffic: GuestTraffic): WireDirectionFigures {
-    const { messageCount = 100, wireBytes, derivedBytes = wireBytes } = traffic;
+    const { messageCount = 100, wireBytes, derivedBytes = wireBytes, plainBytes = 50_000 } = traffic;
     return {
-        captured: { plain: 50_000, deflated: derivedBytes, resetDeflated: 31_000 },
+        captured: { plain: plainBytes, deflated: derivedBytes, resetDeflated: 31_000 },
         platformUnnested: { plain: 42_000, deflated: 7_100, resetDeflated: 23_000 },
         fullyUnnested: { plain: 37_000, deflated: 5_300, resetDeflated: 19_000 },
         headerByteLength: 410,
@@ -163,6 +164,8 @@ it('is never within on a number that is broken or not there', () => {
     const fromFile = JSON.parse(JSON.stringify(toWindow({ wireBytes: NaN, derivedBytes: 9_000 }))) as WireFigures;
 
     expect(computeOutcome(toRun(fromFile))).toBe('not-measured');
+    expect(computeGuestOutcome({ wireBytes: 9_000, plainBytes: 0 })).toBe('not-measured');
+    expect(computeGuestOutcome({ wireBytes: 9_000, plainBytes: NaN })).toBe('not-measured');
     expect(computeGuestOutcome({ wireBytes: NaN, derivedBytes: 9_000 })).toBe('not-measured');
     expect(computeGuestOutcome({ wireBytes: 9_000, derivedBytes: NaN })).toBe('not-measured');
     expect(computeGuestOutcome({ wireBytes: 0, derivedBytes: 0 })).toBe('not-measured');

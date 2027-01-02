@@ -394,13 +394,13 @@ wire and RW32 the same row before compression. The other traffic rows are provis
 | Platform traffic to an idle member, 1 s presence renewal | 7,180 B before compression, 2,075 B on the wire a renewal                                                                               | ≤ 7,500 B a renewal with HTTP (RW26) | ≤ 2,250 B a renewal with HTTP (RW26) |
 | Platform traffic to an idle member, default 20 s renewal | 0.33 KiB/s before compression, 0.03 on the wire; HTTP 0.44 more                                                                         | not proposed yet                     | not proposed yet                     |
 | Envelope around a small room message                     | 670 B                                                                                                                                   | ≤ 700 B (RW30)                       | reported, no budget                  |
-| Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N                                                                                                                           | ≤ N + envelope                       | reported, no budget                  |
-| Grumpy Town guest in a round, app protocol unchanged     | 5,625 to 5,687 B before compression, 365 to 374 B on the wire a match frame                                                             | ≤ 6,000 B per match frame (RW32)     | ≤ 460 B per match frame (RW28)       |
+| Wire bytes for a payload of N bytes of JSON              | not measured since PR 1656; the text goes out as it is                                                                                  | ≤ N + envelope                       | reported, no budget                  |
+| Grumpy Town guest in a round, app protocol unchanged     | 5,625 to 5,689 B before compression, 365 to 379 B on the wire a match frame                                                             | ≤ 6,000 B per match frame (RW32)     | ≤ 460 B per match frame (RW28)       |
 | Platform traffic per member as a room grows from 2 to 8  | At a 1 s renewal, for 2, 4 and 8 members: 7,073, 10,356 and 16,736 B before compression, 2,059, 2,654 and 3,829 B on the wire a renewal | grows linearly                       | grows linearly                       |
 
 Both idle rows are for a two-member room. The Grumpy Town row's budget before compression is what the
-platform alone reaches (RW5). Since RW30 that is the slim form: 5,625 to 5,687 B a match frame
-(Measured, nine runs), where it was 8,350 to 8,430 B. RW32 sets 6,000 B.
+platform alone reaches (RW5). Since RW30 that is the slim form: 5,625 to 5,689 B a match frame
+(Measured, twelve runs, here and on GitHub's machines), where it was 8,350 to 8,430 B. RW32 sets 6,000 B.
 
 ## Next two slices
 
@@ -430,17 +430,17 @@ platform alone reaches (RW5). Since RW30 that is the slim form: 5,625 to 5,687 B
      lost host resumed up to about 1 s later on a slow machine (RW19); a dropped RTC peer recovers in such a room.
      Town is judged by replay and message counts, because its frame rate differs between runs.
 
-3. **Every message in the slim form (RW30, RW31; PR 1611, merged 2026-12-31, and PR 1656, merged 2027-01-01).** Releases 2 and 3 were one change: a
+3. **Every message in the slim form (RW30, RW31; PR 1611 and 1656, merged 2027-01-01).** Releases 2 and 3 were one change: a
    page, a server and a data channel write the slim form from a connection's first message, with one writer. The reader of JSON stays. A
    tab from before release 1 must be reloaded, an installed Fjordfall closed and opened again, and no page or server goes back behind
    59d6e29a14.
-
-- Measured with the budgets' own runs, before and after: a moving Town guest receives 365 to 374 B a match frame instead of 414 to 426,
-  limit 460. An idle room gains nothing: 2,076 to 2,086 B a renewal, limit 2,250.
-- Measured on an earlier head, which still chose a form for each connection: a Town host sends 216 to 222 B a match frame instead of
-  285 to 286, and a small note's envelope is 670 characters instead of 1,194.
-- The same figures were to be taken on the live servers too. Dropped: the meter starts its own servers, and it would take a second way
-  of measuring to learn what the daily run tells of the same build. The five distributed runs after the rollout passed.
+   - Measured with the budgets' own runs, before and after: a moving Town guest receives 365 to 379 B a match frame instead of 414 to 426,
+     limit 460. An idle room gains nothing: 2,076 to 2,086 B a renewal, limit 2,250.
+   - Measured on an earlier head, which still chose a form for each connection: a Town host sends 216 to 222 B a match frame instead of
+     285 to 286, and a small note's envelope is 670 characters instead of 1,194.
+   - The same figures were to be taken on the live servers too. Dropped, so the hosted bytes stay not
+     measured: the meter starts its own servers, one API in memory without replicas or HTTP/3, and would need a second way of measuring. The
+     daily run tells what the same build costs there. The distributed runs after the rollout passed; they count no bytes.
 
 ## Later outcomes
 
@@ -675,8 +675,10 @@ slice's evidence select it.
    - Ten clean runs means ten runs within the limit on an unchanged limit and workload, counted for each budget apart: Town's starts again at 460 B, and again with the
      limit of RW32. A "not measured" run neither counts nor
      resets, but is reported.
-     Two so far for both budgets: 139d6f1a (2026-12-31) and f986c98a (2027-01-01: 414 to 426 B a match frame, 2,073 to 2,087 B a renewal).
-   - A match frame costs a walking guest 375 to 392 B, and everything else 380 to 436 B a second at any pace (Derived from 33
+     Two so far for the idle row: 139d6f1a (2026-12-31) and f986c98a (2027-01-01: 2,073 to 2,087 B a renewal). None yet for Town.
+   - Since the slim form 460 B stands 21% above the highest run (365 to 379 B, nine runs), where RW28 chose 5%. Losing PR 1574 again, about
+     45 B, would probably not show (Derived). Whether to lower it is not yet put to the maintainer: first the loss is measured in the new form.
+   - Before the slim form a match frame cost a walking guest 375 to 392 B, and everything else 380 to 436 B a second at any pace (Derived from 33
      recorded runs since PR 1474 and 1574). So the figure falls when the game sends more often, and one limit a frame cannot tell pace
      from cost.
    - **Measured with walking players after both merges, 2026-12-31** (the repo's own check, sides rotated, the rule for the new limit fixed

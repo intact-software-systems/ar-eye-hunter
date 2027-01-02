@@ -8,7 +8,7 @@ const FIGURES: WireBudgetRunFigures = {
     compression: 'server-default',
     unitsPerSecond: 10.25,
     wireBytesPerUnit: 99.4,
-    plainBytesPerUnit: 512.4,
+    plainBytesPerUnit: 511.4,
     wireBytesPerSecond: 1018.9,
     deflatedBytesPerUnit: 61.2,
     otherDeflatedBytesPerSecond: 391.6
@@ -32,7 +32,7 @@ const EXCEEDED = toVerdict({
     outcome: 'exceeded',
     runs: [
         { run: 1, outcome: 'within', refusal: undefined, figures: FIGURES },
-        { run: 2, outcome: 'exceeded', refusal: undefined, figures: { ...FIGURES, wireBytesPerUnit: 100.005 } },
+        { run: 2, outcome: 'exceeded', refusal: undefined, figures: { ...FIGURES, wireBytesPerUnit: 100.005, plainBytesPerUnit: 512.005 } },
         { run: 3, outcome: 'not-measured', refusal: 'it failed', figures: undefined }
     ]
 });
@@ -45,7 +45,7 @@ it('names the verdict and the limits, and gives every run its figures, never rou
     expect(report).toContain(
         '- Run 1: within; 99.4 B on the wire for each; 10.3 a second; 1019 B a second in all; ' +
             'compressed, 61 B for one alone and 392 B a second for everything else; ' +
-            '512.4 B for each before compression; compression server-default.'
+            '511.4 B for each before compression; compression server-default.'
     );
     expect(report).toContain('- Run 3: NOT MEASURED; it failed.');
 });
@@ -75,7 +75,7 @@ it('gives each verdict an annotation of its own level, so that the run page tell
 
     expect(toAnnotation('exceeded')).toEqual([
         '::error title=Wire budget EXCEEDED::What a guest receives, for each move: ' +
-        '99.4 B (512.4 B before compression), 100.1 B (512.4 B before compression), ' +
+        '99.4 B (511.4 B before compression), 100.1 B (512.1 B before compression), ' +
         'not measured of at most 100 B (512 B before compression) (RW0).'
     ]);
     expect(toAnnotation('not-measured')[0]).toMatch(/^::warning title=Wire budget NOT MEASURED::/u);
