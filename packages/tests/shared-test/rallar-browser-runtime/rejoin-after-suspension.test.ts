@@ -11,6 +11,8 @@ import {
 import type { BlackBoxRallarConnectionConfig } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
 import type { BlackBoxRallarRuntime } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime-contract.ts';
 import { decodeBlackBoxRallarConnectionConfig } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-connection-config.ts';
+import { computeRoomEntries } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/room-entries/compute-room-entries.ts';
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarWsLifecycleEvent, RallarWsLifecycleListener } from '@shared-web/browser/rallar-realtime-facade.ts';
 
 import {
@@ -23,6 +25,7 @@ import {
 const CLOCK_ENDED = 'server-clock-ended: Remote clock observation has expired.';
 const START_EPOCH_MS = 1_800_000_000_000;
 const ONE_HOUR_MS = 3_600_000;
+const UNREFUSED_JOIN = { answered503: 0, askedAgain: 0 };
 const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-a', groupId: 'room-1' };
 /** What a recipe states; the page's own decoder reads it, as it reads every connect's. */
 const connect = {
@@ -70,6 +73,12 @@ async function connectPage(rejoin: string | undefined): Promise<BlackBoxRallarRu
     await runtime.connect(toConfig(rejoin));
     events.length = 0;
     return runtime;
+}
+
+/** What a run's report reads from this page's events, as the run's file holds them. */
+function roomEntries(): object {
+    const rows = events.map(({ topic, data }) => ({ agentId: 'alice', value: { topic, payload: { data } } }));
+    return computeRoomEntries(['alice'], JSON.parse(JSON.stringify(rows)));
 }
 
 function rejoinEvents(): readonly object[] {
@@ -136,7 +145,7 @@ describe('a page whose connect states rejoin after-suspension', () => {
             { topic: 'disconnected', afterMs: 5_000, reason: CLOCK_ENDED, rejoins: true },
             { topic: 'attempt_started', afterMs: 5_000, attempt: 1, connectState: 'idle' },
             { topic: 'connected', afterMs: 5_700, connectedBy: 'rejoin' },
-            { topic: 'completed', afterMs: 5_900, attempt: 1, connectedBy: 'rejoin' }
+            { topic: 'completed', afterMs: 5_900, attempt: 1, connectedBy: 'rejoin', roomJoin: { ...UNREFUSED_JOIN, durationMs: 200 } }
         ]);
         expect(facade.records.connectionAttempts).toHaveLength(2);
         expect(facade.records.roomJoins.map(([room]) => room)).toEqual(['room-1', 'room-1']);
@@ -210,7 +219,7 @@ describe('a page whose connect states rejoin after-suspension', () => {
             { topic: 'attempt_failed', afterMs: 0, attempt: 1, error: 'unreachable' },
             { topic: 'connected', afterMs: 100, connectedBy: 'operation' },
             { topic: 'attempt_started', afterMs: 500, attempt: 2, connectState: 'connected' },
-            { topic: 'completed', afterMs: 500, attempt: 2, connectedBy: 'operation' }
+            { topic: 'completed', afterMs: 500, attempt: 2, connectedBy: 'operation', roomJoin: { ...UNREFUSED_JOIN, durationMs: 0 } }
         ]);
     });
 
@@ -233,7 +242,7 @@ describe('a page whose connect states rejoin after-suspension', () => {
             { topic: 'resume_requested', afterMs: ONE_HOUR_MS },
             { topic: 'attempt_started', afterMs: ONE_HOUR_MS, attempt: 117, connectState: 'idle' },
             { topic: 'connected', afterMs: ONE_HOUR_MS, connectedBy: 'rejoin' },
-            { topic: 'completed', afterMs: ONE_HOUR_MS, attempt: 117, connectedBy: 'rejoin' }
+            { topic: 'completed', afterMs: ONE_HOUR_MS, attempt: 117, connectedBy: 'rejoin', roomJoin: { ...UNREFUSED_JOIN, durationMs: 0 } }
         ]);
     });
 
@@ -270,5 +279,186 @@ describe('a page whose connect states rejoin after-suspension', () => {
         expect(facade.records.connectionAttempts).toHaveLength(attempts);
         expect(listeners.size).toBe(0);
         await expect(runtime.resumeConnection()).rejects.toThrow('rallar.rejoin');
+    });
+});
+
+describe('a first connect that fails on a page hidden meanwhile', () => {
+    let visibility: DocumentVisibilityState;
+
+    function setVisibility(state: DocumentVisibilityState): void {
+        visibility = state;
+        document.dispatchEvent(new Event('visibilitychange'));
+    }
+
+    /** The product gives up a connect or a join that is under way when its page is hidden. */
+    function failWhileHidden(behavior: 'connect' | 'roomJoin'): void {
+        facade.behavior[behavior].mockImplementationOnce(async () => {
+            setVisibility('hidden');
+            throw new Error('page hidden');
+        });
+    }
+
+    beforeEach(() => {
+        visibility = 'visible';
+        vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+    });
+
+    it.each(
+        [
+            { behavior: 'connect', interrupted: {} },
+            { behavior: 'roomJoin', interrupted: { roomJoin: { answered503: 0, askedAgain: 0, durationMs: 0 } } }
+        ] as const
+    )(
+        'comes back once the page is shown when its $behavior failed, and states the join that failed and the return',
+        async ({ behavior, interrupted }) => {
+            const runtime = await loadRuntime();
+            failWhileHidden(behavior);
+
+            const connected = runtime.connect(toConfig('after-suspension'));
+            await vi.advanceTimersByTimeAsync(3_000);
+            expect(rejoinEvents()).toEqual([
+                { topic: 'connect_interrupted', afterMs: 0, ...interrupted, error: 'page hidden' }
+            ]);
+            setVisibility('visible');
+            await vi.advanceTimersByTimeAsync(0);
+
+            await expect(connected).resolves.toMatchObject({ status: 'connected', roomId: 'room-1' });
+            expect(rejoinEvents().at(-1)).toMatchObject({ topic: 'completed', afterMs: 3_000, attempt: 1 });
+            expect(events.map((event) => event.topic)).not.toContain('rallar.browser.connect_failed');
+            expect(listeners.size).toBeGreaterThan(0);
+        }
+    );
+
+    describe('and the joins its run reports', () => {
+        const unavailable = new ApiHttpError('POST', '/join', 503, '');
+        const config = decodeBlackBoxRallarConnectionConfig({
+            ...connect,
+            rallar: { ...connect.rallar, rejoin: 'after-suspension', roomJoinAttempts: 4 }
+        });
+
+        /** What the library does with the options: it asks again while the predicate says so. */
+        function joinAfter503(count: number, end: () => void): void {
+            facade.behavior.roomJoin.mockImplementationOnce(async (_room, options) => {
+                for (let attempt = 1; attempt <= count; attempt += 1) {
+                    if (options?.shouldRetry?.(unavailable, attempt) !== true) {
+                        throw unavailable;
+                    }
+                }
+                end();
+            });
+        }
+
+        function hideAndFail(): void {
+            setVisibility('hidden');
+            throw new Error('page hidden');
+        }
+
+        it('are one when the page was hidden during its join after a 503 and never came back', async () => {
+            const runtime = await loadRuntime();
+            joinAfter503(1, hideAndFail);
+            const connected = expect(runtime.connect(config)).rejects.toThrow('runtime closed');
+            await vi.advanceTimersByTimeAsync(100_000);
+            await runtime.close();
+            await connected;
+
+            expect(roomEntries()).toMatchObject({ joins: 1, answered503: 1, askedAgain: 1, longestJoinMs: 0, returns: 0 });
+        });
+
+        it('hold the 503s of the join the page came back with', async () => {
+            const runtime = await loadRuntime();
+            joinAfter503(0, hideAndFail);
+            const connected = runtime.connect(config);
+            await vi.advanceTimersByTimeAsync(0);
+            joinAfter503(2, () => undefined);
+            setVisibility('visible');
+            await vi.advanceTimersByTimeAsync(0);
+            await connected;
+
+            expect(roomEntries()).toMatchObject({ joins: 2, answered503: 2, askedAgain: 2, returns: 1 });
+        });
+
+        it('hold the join of a page that was hidden before it had asked', async () => {
+            const runtime = await loadRuntime();
+            failWhileHidden('connect');
+            const connected = runtime.connect(config);
+            await vi.advanceTimersByTimeAsync(0);
+            setVisibility('visible');
+            await vi.advanceTimersByTimeAsync(0);
+            await connected;
+
+            expect(roomEntries()).toMatchObject({ joins: 1, agentsWithJoin: 1, answered503: 0, returns: 1 });
+        });
+
+        it('hold the join of an attempt that failed', async () => {
+            const runtime = await loadRuntime();
+            failWhileHidden('connect');
+            const connected = runtime.connect(config);
+            await vi.advanceTimersByTimeAsync(0);
+            joinAfter503(1, () => {
+                throw new Error('cut off');
+            });
+            setVisibility('visible');
+            await vi.advanceTimersByTimeAsync(60_000);
+            await connected;
+
+            expect(roomEntries()).toMatchObject({ joins: 2, answered503: 1, askedAgain: 1, returns: 1 });
+        });
+    });
+
+    it('still rejoins after a later suspension, once for each', async () => {
+        const runtime = await loadRuntime();
+        failWhileHidden('roomJoin');
+        const connected = runtime.connect(toConfig('after-suspension'));
+        await vi.advanceTimersByTimeAsync(0);
+        setVisibility('visible');
+        await vi.advanceTimersByTimeAsync(0);
+        await connected;
+        events.length = 0;
+
+        await disconnect(CLOCK_ENDED);
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(rejoinEvents().filter((event) => 'topic' in event && event.topic === 'completed')).toHaveLength(1);
+    });
+
+    it('fails as before when the connect states no rejoin', async () => {
+        const runtime = await loadRuntime();
+        failWhileHidden('roomJoin');
+
+        await expect(runtime.connect(toConfig(undefined))).rejects.toThrow('page hidden');
+        expect(rejoinEvents()).toEqual([]);
+    });
+
+    it('fails as before when the page stayed visible', async () => {
+        const runtime = await loadRuntime();
+        facade.behavior.roomJoin.mockRejectedValueOnce(new Error('refused'));
+
+        await expect(runtime.connect(toConfig('after-suspension'))).rejects.toThrow('refused');
+        expect(rejoinEvents()).toEqual([]);
+    });
+
+    it('fails with the last error once the way back gives up', async () => {
+        const runtime = await loadRuntime();
+        failWhileHidden('connect');
+        const connected = expect(runtime.connect(toConfig('after-suspension'))).rejects.toThrow('unreachable');
+        await vi.advanceTimersByTimeAsync(0);
+        facade.behavior.connect.mockRejectedValue(new Error('unreachable'));
+        setVisibility('visible');
+        await vi.advanceTimersByTimeAsync(ONE_HOUR_MS);
+
+        await connected;
+        expect(rejoinEvents().at(-1)).toMatchObject({ topic: 'gave_up', error: 'unreachable' });
+        expect(listeners.size).toBe(0);
+    });
+
+    it('ends with the runtime\'s close while the page is still hidden', async () => {
+        const runtime = await loadRuntime();
+        failWhileHidden('connect');
+        const connected = expect(runtime.connect(toConfig('after-suspension'))).rejects.toThrow('runtime closed');
+        await vi.advanceTimersByTimeAsync(0);
+
+        await runtime.close();
+        await connected;
+        expect(listeners.size).toBe(0);
     });
 });
