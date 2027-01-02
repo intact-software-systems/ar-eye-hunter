@@ -62,13 +62,20 @@ async function sendEach(page: Page, everyMs: number): Promise<void> {
 /** The page's own dispatch, registry and RTC outbound runtime; WebSocket takes what it is given. */
 function openPage(neighbours: readonly string[]): Page {
     const feed = new BrowserDeliverySettlements();
+    const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
+        nowMs: Date.now,
+        retainTerminalMs: 60_000,
+        maxEntries: 512,
+        cancel: () => {}
+    });
     const handedOver: Page['handedOver'] = [];
     const engine = new InboxOutboxEngine();
     const runtime = createDefaultOutboundTestRuntime({
         carrier: 'rtc',
         queueEngine: engine,
         volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({})),
-        settlements: (settlement) => epoch.settlements.rtc(settlement),
+        settlements: (settlement) => deliveries.record(settlement),
         planOutgoingMessage: (msg) => ({
             msg,
             dropReasonCode: undefined,
@@ -99,20 +106,13 @@ function openPage(neighbours: readonly string[]): Page {
             }
         }
     });
-    const deliveries = new BrowserRallarDeliveryRegistry({
-        timers: createDefaultTimers(),
-        nowMs: Date.now,
-        retainTerminalMs: 60_000,
-        maxEntries: 512,
-        cancel: () => {}
-    });
     const sessionDeliveries = new BrowserSessionDeliveries(deliveries, {
         deliverySettlements: feed,
         readMiddleware: () => context,
         readRtcCaptureReceipt: () => undefined
     }, () => context.session);
     sessionDeliveries.beginSession(context.session);
-    const epoch = feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
+    feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
     const dispatch = new BrowserRallarMessageDispatch({
         deliveries,
         sessionDeliveries,

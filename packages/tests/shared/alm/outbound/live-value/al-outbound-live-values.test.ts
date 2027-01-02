@@ -306,7 +306,7 @@ function createCountedStores(): { readonly stores: ALOutboundRuntimeStores<Outbo
     let reads = 0;
     const admissionStore = new Proxy(stores.admissionStore, {
         get: (store, name) => {
-            const member: unknown = Reflect.get(store, name, store);
+            const member = Reflect.get(store, name, store);
             reads += String(name).startsWith('read') ? 1 : 0;
             return typeof member === 'function' ? member.bind(store) : member;
         }

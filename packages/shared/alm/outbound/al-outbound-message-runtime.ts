@@ -1082,15 +1082,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
         if (this.disposed) {
             return { kind: 'not-handled' };
         }
-        const answered = this.liveValues?.acceptControl(msg, source);
-        if (answered !== undefined) {
-            return answered;
-        }
-        await this.ready();
-        if (this.disposed) {
-            return { kind: 'not-handled' };
-        }
-        return await (await this.readLaneForControl(msg)).acceptControlMessage(msg, source);
+        return this.liveValues?.acceptControl(msg, source) ??
+            await this.acceptInLane(msg, (lane) => lane.acceptControlMessage(msg, source));
     }
 
     /** A receipt or an ordering report of the server about a message this owner originated; it writes rows, never work. */
@@ -1098,15 +1091,18 @@ export class ALOutboundMessageRuntime<TPrepared> {
         if (this.disposed) {
             return { kind: 'not-handled' };
         }
-        const answered = this.liveValues?.acceptControl(control, 'trusted-server');
-        if (answered !== undefined) {
-            return answered;
-        }
+        return this.liveValues?.acceptControl(control, 'trusted-server') ??
+            await this.acceptInLane(control, (lane) => lane.acceptServerControl(control));
+    }
+
+    private async acceptInLane(
+        control: ALMessage,
+        accept: (lane: ALOutboundStoreLane<TPrepared>) => Promise<ALOutboundControlAdmissionResult>
+    ): Promise<ALOutboundControlAdmissionResult> {
         await this.ready();
-        if (this.disposed) {
-            return { kind: 'not-handled' };
-        }
-        return await (await this.readLaneForControl(control)).acceptServerControl(control);
+        return this.disposed
+            ? { kind: 'not-handled' }
+            : await accept(await this.readLaneForControl(control));
     }
 
     /** Memory reads, so a control about a message in memory never reaches IndexedDB. */
