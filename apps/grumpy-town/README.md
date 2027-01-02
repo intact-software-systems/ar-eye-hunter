@@ -145,7 +145,10 @@ and compact host poses are published at up to 20 Hz, or at most 10 Hz while any
 recipient needs WebSocket, because the server drops a player's messages above 20 a second
 and the checkpoints need their share (D1237). A guest addresses its controls to the host
 only. Poses do not wait for checkpoint acknowledgements. The host still decides all gameplay. Scores, town
-interactions, results and recovery remain on acknowledged WS checkpoints.
+interactions, results and recovery remain on acknowledged checkpoints. Their messages, and a player's readiness,
+go over RTC and WebSocket at once, and a receiver takes the first copy. RTC neither repeats what it loses nor tells that a
+link is dead, and a slow server can outlast a message, so neither way is enough alone. The server carries about as many of these
+messages as without RTC.
 Receiver checks bind every frame to the full room, current host epoch, match and
 session. Pose sequences/ticks cannot rewind; stale poses expire after 250 ms.
 Local prediction now uses live host movement/dash state as its base, with a 300 ms
@@ -284,7 +287,7 @@ physical Safari behavior. The development server's HTTPS/proxy options follow
 - `online/online-match.ts`: current-room match lifetime, ready/start controls and gameplay mount.
 - `match/match-room.ts`: current room sessions, authority relay, bounded refresh and eligible appointment.
 - `match/match-session.ts`: authenticated room traffic, checkpoint exchange and recovery lifecycle.
-- `match/match-transport.ts`: RTC-first live frames, missing-recipient WS fallback and subscriptions; agreement remains WS.
+- `match/match-transport.ts`: RTC-first live frames, missing-recipient WS fallback and subscriptions; agreement over RTC and WS at once.
 - `match/match-live-poses.ts`: bounded latest host pose observation, independent of confirmed state.
 - `match/match-peer-presentation.ts`: Rallar Motion interpolation and collision-constrained remote poses.
 - `match/match-presentation.ts`: bounded local movement/dash prediction.

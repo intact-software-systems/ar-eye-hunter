@@ -1,7 +1,9 @@
 import type { RallarTypedMessageChannel } from '@shared-web/browser/rallar-core.ts';
 import {
+    sendRoomRealtimeAndWs,
     sendRoomRealtimeWithWsTopUp,
-    type RallarRoomRealtimeJsonChannel
+    type RallarRoomRealtimeJsonChannel,
+    type RallarRoomRealtimeTopUpInput
 } from '@shared-web/browser/rallar-realtime.ts';
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -9,13 +11,14 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { Either } from '@shared/resilience/Either.ts';
+import { TimeSeededCounter } from '@shared/resilience/timing/time-seeded-counter.ts';
 
 import {
+    decodeWorkshopEnvelope,
     decodeWorkshopPacket,
-    isWorkshopLivePacket,
     WORKSHOP_PROTOCOL
 } from './workshop-protocol.ts';
-import type { WorkshopPacket } from './workshop-protocol.ts';
+import type { WorkshopEnvelope, WorkshopPacket } from './workshop-protocol.ts';
 
 export namespace WorkshopTransport {
     /** What the transport reads of a WebSocket message: its sender and the room it was addressed to. */
@@ -25,10 +28,10 @@ export namespace WorkshopTransport {
     }
 
     /**
-     * Either channel carries this build's packets, stamped with their protocol, and delivers any JSON value, since
-     * another build may have shaped it; the receiver decodes it.
+     * Either channel carries this build's packets, stamped with their envelope and protocol, and delivers any JSON
+     * value, since another build may have shaped it; the receiver decodes it.
      */
-    export type Payload = (WorkshopPacket & { readonly protocol: number; }) | ApiJsonValue;
+    export type Payload = (WorkshopPacket & WorkshopEnvelope & { readonly protocol: number; }) | ApiJsonValue;
 
     /** What the transport reads of an RTC message: its sender and its data. */
     export interface RtcMessage {
@@ -54,45 +57,61 @@ export namespace WorkshopTransport {
     export interface Reception {
         readonly packet: Either<WorkshopPacket.Rejection, WorkshopPacket>;
         readonly senderId: string;
+        /** Undefined in a packet of a build that numbered none. */
+        readonly sendNumber: number | undefined;
     }
 
     export type Receiver = (reception: Reception) => void;
-
-    /** A live packet before the transport stamps the room it belongs to. */
-    export type LiveDraft = Omit<WorkshopPacket.Preview, 'roomRef'> | Omit<WorkshopPacket.Motion, 'roomRef'>;
 }
 
-/** Every packet lasts one second; the RTC copy of a live one keeps only the latest per sender, attempt and type. */
+interface SendWorkshopPacketInput {
+    readonly packet: WorkshopPacket;
+    readonly recipientPeerIds: readonly string[];
+    /** How long the packet may wait for a busy RTC lane. */
+    readonly rtcMaxAgeMs: number;
+    readonly signal: AbortSignal;
+}
+
+/** Every packet lasts one second; a live one waits for a busy RTC lane no longer than it is worth showing. */
 const PACKET_TTL_MS = 1000;
 const LIVE_RTC_MAX_AGE_MS = 250;
-/**
- * The game repairs a lost control packet itself: a guest's heartbeat asks for the state again and resends its oldest
- * unconfirmed command (D1168).
- */
-const CONTROL_DELIVERY = { ttlMs: PACKET_TTL_MS, ack: 'none', reliability: 'best-effort' } as const;
 
-/** Control packets ride the room's WebSocket topic; live packets prefer RTC with a WebSocket top-up. */
+/**
+ * Packets go straight between the browsers over RTC, and through the server's WebSocket. Neither carrier confirms, one
+ * packet can arrive on both, and together they can deliver out of order.
+ */
 export class WorkshopTransport {
     private readonly dependencies: WorkshopTransport.Dependencies;
+    private readonly sendNumber = new TimeSeededCounter();
 
     constructor(dependencies: WorkshopTransport.Dependencies) {
         this.dependencies = dependencies;
     }
 
-    /** Delivers what this room's channels receive, filtered to this room; answers the stop. */
+    /** Delivers what this room's channels receive for this seat; answers the stop. */
     listen(receiver: WorkshopTransport.Receiver): () => void {
-        const { roomRef, messages, realtime } = this.dependencies;
+        const { roomRef, own, messages, realtime } = this.dependencies;
         const stopWs = messages.onWs((payload, message) => {
             const target = readALTargetGroupRef(message.raw);
             if (target !== undefined && isSameGroupRef(target, roomRef)) {
-                receiver({ packet: decodeWorkshopPacket(payload), senderId: message.senderId });
+                receiver({
+                    packet: decodeWorkshopPacket(payload),
+                    senderId: message.senderId,
+                    sendNumber: decodeWorkshopEnvelope(payload)?.sendNumber
+                });
             }
         });
         const stopRtc = realtime.on((message) => {
-            const packet = decodeWorkshopPacket(message.data);
-            const live = packet.right;
-            if (live !== undefined && isWorkshopLivePacket(live) && isSameGroupRef(live.roomRef, roomRef)) {
-                receiver({ packet, senderId: message.peerId });
+            const envelope = decodeWorkshopEnvelope(message.data);
+            if (
+                envelope !== undefined && isSameGroupRef(envelope.roomRef, roomRef) &&
+                envelope.recipientPeerIds.includes(own)
+            ) {
+                receiver({
+                    packet: decodeWorkshopPacket(message.data),
+                    senderId: message.peerId,
+                    sendNumber: envelope.sendNumber
+                });
             }
         });
         return () => {
@@ -101,25 +120,50 @@ export class WorkshopTransport {
         };
     }
 
-    /** Without recipients the packet goes to the whole room. */
-    sendControl(packet: WorkshopPacket.Control, recipientPeerIds: readonly string[] | undefined): void {
-        const options = recipientPeerIds === undefined ? CONTROL_DELIVERY : { ...CONTROL_DELIVERY, recipientPeerIds };
-        void this.dependencies.messages.sendWs({ ...packet, protocol: WORKSHOP_PROTOCOL }, options).catch(() => {});
+    /**
+     * Goes both ways at once: a link can take a packet and never deliver it, and the server can deliver one too late. The
+     * game repairs a packet lost on both: a guest's heartbeat asks for the state again and resends its oldest
+     * unconfirmed command (D1168).
+     */
+    sendControl(packet: WorkshopPacket.Control, recipientPeerIds: readonly string[], signal: AbortSignal): void {
+        const input = this.toRoomSend({ packet, recipientPeerIds, rtcMaxAgeMs: PACKET_TTL_MS, signal });
+        void sendRoomRealtimeAndWs(this.dependencies, input).catch(() => {});
     }
 
+    /** Goes through the server only to the recipients whose RTC lane does not take it. */
     async sendLive(
-        draft: WorkshopTransport.LiveDraft,
+        packet: WorkshopPacket.Live,
         recipientPeerIds: readonly string[],
         signal: AbortSignal
     ): Promise<void> {
+        await sendRoomRealtimeWithWsTopUp(
+            this.dependencies,
+            this.toRoomSend({
+                packet,
+                recipientPeerIds: recipientPeerIds.filter((peerId) => peerId !== this.dependencies.own),
+                rtcMaxAgeMs: LIVE_RTC_MAX_AGE_MS,
+                signal
+            })
+        );
+    }
+
+    private toRoomSend(input: SendWorkshopPacketInput): RallarRoomRealtimeTopUpInput<WorkshopTransport.Payload> {
         const { roomRef, own } = this.dependencies;
-        await sendRoomRealtimeWithWsTopUp(this.dependencies, {
-            payload: { ...draft, roomRef, protocol: WORKSHOP_PROTOCOL },
-            recipientPeerIds: recipientPeerIds.filter((peerId) => peerId !== own),
-            rtcKey: JSON.stringify([roomRef, own, draft.directorEpoch, draft.epoch, draft.type]),
-            rtcMaxAgeMs: LIVE_RTC_MAX_AGE_MS,
+        const { packet, recipientPeerIds, rtcMaxAgeMs, signal } = input;
+        return {
+            payload: {
+                ...packet,
+                roomRef,
+                recipientPeerIds,
+                sendNumber: this.sendNumber.next(),
+                protocol: WORKSHOP_PROTOCOL
+            },
+            recipientPeerIds,
+            // A later packet of one type makes the earlier one to the same seats needless, and no other packet.
+            rtcKey: JSON.stringify([roomRef, own, packet.directorEpoch, packet.type, recipientPeerIds]),
+            rtcMaxAgeMs,
             wsTtlMs: PACKET_TTL_MS,
             signal
-        });
+        };
     }
 }
