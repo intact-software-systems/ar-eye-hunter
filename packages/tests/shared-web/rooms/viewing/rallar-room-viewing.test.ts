@@ -158,6 +158,17 @@ it('only reads when it has no view yet', async () => {
     expect(viewing.getState()).toMatchObject({ view: { agreed: false }, error: null });
 });
 
+it('sends no second agreement while one is on its way', async () => {
+    const answer = Promise.withResolvers<void>();
+    stored.beforeAnswer = () => answer.promise;
+    const agreeing = viewing.agree('match-1');
+    await viewing.agree('match-1');
+    answer.resolve();
+    await agreeing;
+    expect(stored.readChanges()).toHaveLength(1);
+    expect(viewing.getState()).toMatchObject({ view: { agreed: true }, busy: false, error: null });
+});
+
 it.each(['agree', 'withdraw'])('agrees again after the answer to %s was lost', async (lost) => {
     stored.beforeAnswer = () => Promise.reject(new TypeError('connection lost'));
     await (lost === 'agree' ? viewing.agree('match-1') : viewing.withdraw());

@@ -7,6 +7,7 @@ import { useRoomViewing } from '@shared-react/room-viewing/use-room-viewing.ts';
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { RoomGuestLease } from '@shared/api/room-guests/invitation.ts';
 
 import { ViewPushBrowser } from '../../shared-web/api/view-push-browser.ts';
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
@@ -40,12 +41,15 @@ export class PlayerRoomPage {
     beforeAnswer: () => Promise<void> = async () => undefined;
     beforeRead: () => Promise<void> = async () => undefined;
     refusal: string | null = null;
+    /** Undefined while the page does not know the server's time. */
+    serverEpochMs: number | undefined = 2;
+    guestLease: RoomGuestLease | undefined;
     private role: GroupMember['role'] = 'owner';
     private readonly root = createRoot(this.container);
     private readonly push = new ViewPushBrowser(() => ada);
     private readonly browser = {
         session: () => ada,
-        deadlineAfter: () => 2,
+        deadlineAfter: () => this.serverEpochMs,
         auth: { onChange: () => () => undefined },
         ws: this.push.ws,
         messages: { ...this.push.messages, room: (input: { roomRef?: GroupRef; }) => this.toChannel(input.roomRef!) as never },
@@ -143,7 +147,7 @@ export class PlayerRoomPage {
         const snapshot = createGroupSnapshotFixture({ ...room, workspaceId: room.workspaceId!, sessionIds: ['ada', 'ben'] });
         return {
             ...snapshot,
-            members: snapshot.members.map((member) => member.principalId === 'ada' ? { ...member, role: this.role } as GroupMember : member),
+            members: snapshot.members.map((member) => member.principalId === 'ada' ? { ...member, role: this.role, guestLease: this.guestLease } as GroupMember : member),
             activeSessions: snapshot.activeSessions.map((session) => ({ ...session, expiresAtEpochMs: FAR_EPOCH_MS }))
         };
     }

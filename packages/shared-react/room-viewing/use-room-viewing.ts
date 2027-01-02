@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 
-import type { RallarConnectionOperations } from '@shared-web/browser/rallar-connection-facade.ts';
+import { readPresenceEpochMs } from '@shared-web/browser/rooms/viewing/read-presence-epoch-ms.ts';
 import {
     createRoomViewSender,
     type RallarRoomViewSender
@@ -11,10 +11,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomViewing } from '@shared/api/room-viewing/room-viewing.ts';
 
 /** What the hook needs of the browser object; the `rallar` object fits. */
-type RoomViewingBrowser =
-    & RallarRoomViewing.Browser
-    & RallarRoomViewSender.Browser
-    & Pick<RallarConnectionOperations, 'deadlineAfter'>;
+type RoomViewingBrowser = RallarRoomViewing.Browser & RallarRoomViewSender.Browser;
 
 interface UseRoomViewingInput<State> extends Pick<RallarRoomViewSender.Input<State>, 'room' | 'toView'> {
     readonly browser: RoomViewingBrowser;
@@ -85,11 +82,10 @@ export function useRoomViewing<State>(
     };
 }
 
-/** By the server's time, because a guest's seat has an end. The device's own time serves until the page knows that one. */
 function isRoomPlayer(browser: RoomViewingBrowser, room: GroupRef): boolean {
     const snapshot = browser.rooms.session(room).snapshot();
     const principalId = browser.session()?.clientId;
     return snapshot !== undefined &&
-        computeRoomPlayers(snapshot, browser.deadlineAfter(0) ?? Date.now())
+        computeRoomPlayers(snapshot, readPresenceEpochMs(browser))
             .some(({ member }) => member.principalId === principalId);
 }

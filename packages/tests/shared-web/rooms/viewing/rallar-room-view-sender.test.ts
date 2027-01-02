@@ -2,6 +2,7 @@ import type { RallarMessage } from '@shared-web/browser/messages/rallar-message-
 import { createRoomViewSender, RallarRoomViewSender } from '@shared-web/browser/rooms/viewing/rallar-room-view-sender.ts';
 import type { RallarRoomViewing } from '@shared-web/browser/rooms/viewing/rallar-room-viewing.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import type { RoomView } from '@shared/api/room-viewing/room-view.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,6 +21,8 @@ interface PageOptions {
     /** Null for the clocks and timers that an app's page gets. */
     readonly timers: ManualTimers | null;
     readonly sessionId?: string;
+    /** What the page knows of the server's time. */
+    readonly serverEpochMs?: number;
 }
 
 function toPublicView({ score }: Game) {
@@ -41,12 +44,13 @@ class PlayerPage {
     private agreement: object | null = { open: true, subjectId: 'match-1' };
     private agreementChanged: () => void = () => {};
 
-    constructor(player: string, pages: PlayerPage[], { timers, sessionId = player }: PageOptions) {
+    constructor(player: string, pages: PlayerPage[], { timers, sessionId = player, serverEpochMs }: PageOptions) {
         this.sessionId = sessionId;
         this.pages = pages;
         const input: RallarRoomViewSender.Input<Game> = {
             browser: {
                 session: () => ({ clientId: player, username: player, sessionId, accessToken: 'token', expiresAtEpochMs: 1 }),
+                deadlineAfter: () => serverEpochMs,
                 messages: { room: () => this.toChannel() as never },
                 rooms: { session: () => ({ snapshot: () => room }) }
             },
@@ -151,6 +155,17 @@ it('keeps its intervals when the clock of the device is set back', async () => {
     await vi.advanceTimersByTimeAsync(8_000);
     expect(ben.sent).not.toEqual([]);
     pages.forEach(({ sender }) => sender.stop());
+});
+
+it.each([['behind', -60_000], ['ahead', 5 * 60 * 60_000]])('sends for a guest whose device has its clock %s', async (_, offsetMs) => {
+    const serverEpochMs = Date.UTC(2027, 0, 2);
+    vi.useFakeTimers({ now: serverEpochMs + offsetMs });
+    const guestLease = { admittedAtEpochMs: serverEpochMs - 1_000, expiresAtEpochMs: serverEpochMs - 1_000 + ROOM_GUEST_LIFETIME_MS };
+    room = { ...room, members: room.members.map((member) => ({ ...member, guestLease }) as typeof member) };
+    const guest = new PlayerPage('ada', [], { timers: null, serverEpochMs });
+    guest.show('1-0');
+    guest.sender.stop();
+    expect(guest.sent).toEqual([VIEW('1-0')]);
 });
 
 it('goes on with the next state when one cannot be shown, and says so once without what the state holds', async () => {

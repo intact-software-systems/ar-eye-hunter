@@ -2,6 +2,8 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
+
 import { PlayerRoomPage, ROOM_ONE, WHAT_VIEWERS_SEE } from './player-room-page.ts';
 
 const LINK = 'https://game.example/watch#viewing-1';
@@ -15,6 +17,7 @@ beforeEach(() => {
 afterEach(async () => {
     await page.close();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     vi.useRealTimers();
 });
 
@@ -83,6 +86,22 @@ describe('agreeing', () => {
         await page.press('I agree');
         expect(page.text('alert')).toContain('decide again');
         expect(page.button('I agree')!.disabled).toBe(false);
+    });
+
+    it.each([['behind', -60_000], ['ahead', 5 * 60 * 60_000]])('lets a guest agree whose device has its clock %s', async (_, offsetMs) => {
+        const serverEpochMs = Date.UTC(2027, 0, 2);
+        vi.spyOn(Date, 'now').mockReturnValue(serverEpochMs + offsetMs);
+        page.guestLease = { admittedAtEpochMs: serverEpochMs - 1_000, expiresAtEpochMs: serverEpochMs - 1_000 + ROOM_GUEST_LIFETIME_MS };
+        page.serverEpochMs = serverEpochMs;
+        await page.show();
+        expect(page.buttons()).toEqual(['I agree']);
+    });
+
+    it('goes by the clock of the device until the page knows the server’s time', async () => {
+        page.guestLease = { admittedAtEpochMs: Date.now() - 1_000, expiresAtEpochMs: Date.now() - 1_000 + ROOM_GUEST_LIFETIME_MS };
+        page.serverEpochMs = undefined;
+        await page.show();
+        expect(page.buttons()).toEqual(['I agree']);
     });
 
     it('gives a spectator no agreement to make, no terms and no link', async () => {
@@ -185,7 +204,6 @@ describe('the link', () => {
         vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
         await page.press('Copy link');
         expect(page.text('alert')).toContain('Select it');
-        vi.restoreAllMocks();
     });
 
     it('goes to the device’s share sheet where there is one, and a closed sheet is no error', async () => {

@@ -24,10 +24,12 @@ import type {
     RallarTypedMessageChannel
 } from '../../messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '../../messages/rallar-message-operations.ts';
+import type { RallarConnectionOperations } from '../../rallar-connection-facade.ts';
 import { explicitRoomRef } from '../../state-read/observed-room.ts';
 import { toObservedRoomPresence } from '../../state-read/to-observed-room-presence.ts';
 import type { RallarRoomSession } from '../rallar-room-contracts.ts';
 import type { GroupSnapshot } from '../room-group-state-translation.ts';
+import { readPresenceEpochMs } from './read-presence-epoch-ms.ts';
 import type { RallarRoomViewing } from './rallar-room-viewing.ts';
 
 /** The least time between two views, however often the game changes. The newest one wins. */
@@ -41,7 +43,7 @@ const TAKE_OVER_AFTER_MS = 2 * ROOM_VIEW_REPEAT_MS + 1_000;
 
 export namespace RallarRoomViewSender {
     /** What the sender needs of the browser object; the `rallar` object fits. */
-    export interface Browser {
+    export interface Browser extends Pick<RallarConnectionOperations, 'deadlineAfter'> {
         session(): AuthSession | undefined;
         readonly messages: Pick<RallarMessagesOperations, 'room'>;
         readonly rooms: { session(room: GroupRef): Pick<RallarRoomSession, 'snapshot'>; };
@@ -234,7 +236,11 @@ export class RallarRoomViewSender<State> {
 }
 
 export function createRoomViewSender<State>(input: RallarRoomViewSender.Input<State>): RallarRoomViewSender<State> {
-    return new RallarRoomViewSender({ ...input, timers: createDefaultElapsedTimers(), nowEpochMs: () => Date.now() });
+    return new RallarRoomViewSender({
+        ...input,
+        timers: createDefaultElapsedTimers(),
+        nowEpochMs: () => readPresenceEpochMs(input.browser)
+    });
 }
 
 /** The present players' pages, by when the player entered and then by session: every page computes the same order. */
