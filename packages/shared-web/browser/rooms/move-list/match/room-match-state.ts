@@ -89,8 +89,8 @@ export interface RoomMatchState {
     /** The last share this page read, which can belong to an earlier deal. */
     readonly held: { readonly share: RoomShare; readonly version: RoomShareVersion; } | null;
     /**
-     * The list that the player asked for with `playAgain`, until the room has another list or the present one is in use
-     * again. Unlike a start it is a wish for whoever comes, so it waits for players and for this page's return.
+     * The list that the player asked for with `playAgain`, until the room has another list or the present match
+     * goes on again. Unlike a start it is a wish for whoever comes, so it waits for players and for this page's return.
      */
     readonly nextListId: string | null;
 }

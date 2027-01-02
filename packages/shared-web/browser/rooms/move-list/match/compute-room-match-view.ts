@@ -30,8 +30,8 @@ export interface RoomMatchView {
     /** Whether this player may start the match now. Always false for a match that opens by itself. */
     readonly canStart: boolean;
     /**
-     * Whether `playAgain` asks for the next match now: this one has a result, or none of its players is present any more.
-     * Always false in an event's court and for a spectator.
+     * Whether `playAgain` asks for the next match now: this one is over and has a report, or none of its players is
+     * present any more. Always false in an event's court and for a spectator.
      */
     readonly canPlayAgain: boolean;
     /**

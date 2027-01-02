@@ -409,6 +409,61 @@ it('says who may ask for the next match of a finished one, and never for another
     expect(court.view('ada')).toMatchObject({ status: 'agreed', canPlayAgain: false });
 });
 
+describe('a match that one seat reports before its end', () => {
+    beforeEach(async () => {
+        room = await openStartedMatch(['ada', 'ben']);
+        room.open('cy', PARTY_RULES);
+        await room.play('ada', 'x');
+        reportAs('ben', 'early');
+        await room.advance(1_000);
+        expect(room.record!.reports).toHaveLength(1);
+    });
+
+    it('goes on, and no page asks for the next one before the rules say that it is over', async () => {
+        for (const name of ['ada', 'cy']) {
+            expect(room.view(name)).toMatchObject({ status: 'playing', canPlayAgain: false });
+            room.pages.get(name)!.match.playAgain();
+        }
+        await room.advance(1_000);
+        expect(room.view('ada').moves).toMatchObject([{ value: 'x' }]);
+        await room.play('ada', 'won');
+        await room.advance(1_000);
+        expect(room.record!.listId).toBe('match-first');
+        expect(['ada', 'ben', 'cy'].map((name) => room.view(name).canPlayAgain)).toEqual([true, true, true]);
+    });
+
+    it('can be followed once all its players left, until one of them is back', async () => {
+        ['ada', 'ben'].forEach((name) => room.close(name));
+        expect(room.view('cy').canPlayAgain).toBe(true);
+        room.pages.get('cy')!.match.playAgain();
+        await room.advance(1_000);
+        room.open('ada', PARTY_RULES);
+        await room.advance(1_000);
+        expect(room.view('cy')).toMatchObject({ status: 'playing', canPlayAgain: false, moves: [{ value: 'x' }] });
+        expect(room.sentBy('cy', 'open')).toEqual([]);
+    });
+});
+
+it('follows a match of other rules once all its seats agreed, not on the report of one', async () => {
+    room = await openStartedMatch(['ada', 'ben']);
+    room.open('cy', { ...PARTY_RULES, rulesId: 'rules@2' });
+    reportAs('ben', 'done');
+    await room.advance(1_000);
+    expect(room.view('cy')).toMatchObject({ status: 'rules-differ', canPlayAgain: false });
+    reportAs('ada', 'done');
+    await room.advance(1_000);
+    expect(room.view('cy').canPlayAgain).toBe(true);
+    room.pages.get('cy')!.match.playAgain();
+    await room.advance(1_000);
+    expect(room.view('cy')).toMatchObject({ status: 'playing', seat: 3, moves: [] });
+});
+
+/** A report that the player's page did not send by these rules. */
+function reportAs(by: string, value: string): void {
+    const { listId, lastNumber } = room.record!;
+    room.decide({ by, change: { action: 'report', listId, lastNumber, value } });
+}
+
 /** A match that ada started with these players, in a room with six places that starts with two. */
 async function openStartedMatch(names: readonly string[]): Promise<SimulatedCourt> {
     const party = new SimulatedCourt(createWatchedRoom(PLAYERS, 6));

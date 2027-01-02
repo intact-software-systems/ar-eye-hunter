@@ -44,7 +44,7 @@ Whatever sends, accepts, appoints or changes reads `currentRoom`. `toShownRooms`
 | Plan and observe formation/layout commands                                    | `formation/`                                                                      |
 
 In a room that plays one match after another, `playAgain()` of `rallar-room-match.ts` opens the next one after a
-result, or once none of an unfinished match's players is present, as the view's `canPlayAgain` says.
+finished match, or once none of an unfinished match's players is present, as the view's `canPlayAgain` says.
 
 The group-state workflows own command identity and HTTP retry policy. Creation,
 admission, and presence use `room-group-state-workflows.ts`; lifecycle/configuration
