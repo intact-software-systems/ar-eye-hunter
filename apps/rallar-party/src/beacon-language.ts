@@ -50,8 +50,6 @@ export const beaconText = {
         anyoneStarts: 'Anyone here can start. Whoever comes later can only watch this race.',
         opening: 'Starting the race…',
         startFailed: 'The race did not start. Try again.',
-        rulesDiffer:
-            'This race runs on another version of Beacon Dash, so this page cannot show it. Reloading helps only if this page is the older one.',
         missing: 'Score missing',
         noScore: 'No score',
         reporting: 'Saving the result…',
@@ -97,8 +95,6 @@ export const beaconText = {
         anyoneStarts: 'Alle her kan starte. De som kommer senere, kan bare se på dette løpet.',
         opening: 'Starter løpet…',
         startFailed: 'Løpet startet ikke. Prøv igjen.',
-        rulesDiffer:
-            'Løpet går med en annen versjon av Beacon Dash, så denne siden kan ikke vise det. Å laste inn på nytt hjelper bare hvis det er denne siden som er eldst.',
         missing: 'Mangler poeng fra',
         noScore: 'Ingen poeng',
         reporting: 'Lagrer resultatet…',
@@ -144,8 +140,6 @@ export const beaconText = {
         anyoneStarts: 'ここにいる人なら誰でも開始できます。あとから来た人は、このレースを観戦できます。',
         opening: 'レースを開始中…',
         startFailed: 'レースを開始できませんでした。もう一度お試しください。',
-        rulesDiffer:
-            '別のバージョンの Beacon Dash のレースのため、このページでは表示できません。再読み込みで直るのは、このページのほうが古い場合だけです。',
         missing: '得点が未着',
         noScore: '得点なし',
         reporting: '結果を保存中…',

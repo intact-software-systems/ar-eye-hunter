@@ -17,6 +17,8 @@ export const gameTranslations = {
         moveRefused: 'Trekket ditt telte ikke.',
         moveOvertaken: 'Trekket ditt telte ikke, fordi et annet trekk kom først.',
         gameTooLong: 'Trekket ditt telte ikke, fordi spillet har nådd sin lengste varighet.',
+        otherVersion: (game) =>
+            `Denne omgangen startet med en annen versjon av ${game}. Det kan hjelpe å laste inn siden på nytt.`,
         tableSeatEnded: 'Du har ikke lenger plassen din ved dette bordet.',
         roomSeatEnded: (hours) =>
             `Du har ikke lenger plassen din i dette rommet. Et rom varer i høyst ${hours} timer. Forlat spillet for å være vert eller bli med i et annet.`,
@@ -59,6 +61,8 @@ export const gameTranslations = {
         moveRefused: '操作は反映されませんでした。',
         moveOvertaken: '別の操作が先に届いたため、反映されませんでした。',
         gameTooLong: 'ゲームが長さの上限に達したため、反映されませんでした。',
+        otherVersion: (game) =>
+            `このゲームは別のバージョンの ${game} で始まりました。ページを再読み込みすると直る場合があります。`,
         tableSeatEnded: 'このテーブルでの参加は終了しました。',
         roomSeatEnded: (hours) =>
             `このルームでの参加は終了しました。ルームは最長${hours}時間です。ゲームを退出すると、新しく開くか別のゲームに参加できます。`,

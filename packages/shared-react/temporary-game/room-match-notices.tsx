@@ -7,6 +7,7 @@ import type { RoomMatch } from './use-room-match.ts';
 
 /** What a game calls the things that every match has. */
 export interface RoomMatchWords {
+    readonly game: string;
     /** While a seat of the room has no present player and the match goes on. Null in a game that plays with fewer. */
     readonly away: string | null;
     /** What becomes of the result after the last move. */
@@ -36,6 +37,7 @@ export function RoomMatchNotices(
     }
     return (
         <>
+            {status === 'rules-differ' && <p role="status">{text.otherVersion(words.game)}</p>}
             {ending && <p role="status">{ending}</p>}
             {!isConnected && (error || !reconnect) && (
                 <p role="status">

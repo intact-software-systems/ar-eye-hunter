@@ -63,7 +63,7 @@ describe('the Hearts page', () => {
     it.each<readonly [string, Partial<RoomMatchView>]>([
         ['Waiting for four players', { status: 'waiting-for-players', isFull: false, seat: null }],
         ['Setting up the table…', { status: 'opening', seat: null }],
-        ['This match started with another version of Hearts. Reload the page.', { status: 'rules-differ' }]
+        ['This match started with another version of Hearts. Reloading the page may help.', { status: 'rules-differ' }]
     ])('says "%s" and lets nobody deal', (text, view) => {
         const page = toPage(0, view);
         expect(page).toContain(text);
@@ -169,6 +169,13 @@ describe('the Hearts page', () => {
         expect(button(closed, 'Play again')).toBeNull();
         expect(closed).not.toContain(everyone);
         expect(button(toPage(1, { ...over, status: 'opening' }), 'Play again')).toBeNull();
+    });
+
+    it('plays again after a match of another version once it may be followed, and never deals in it', () => {
+        const page = toPage(0, { status: 'rules-differ', canPlayAgain: true });
+        expect(canPress(page, 'Play again')).toBe(true);
+        expect(button(page, 'Deal cards')).toBeNull();
+        expect(button(toPage(0, { status: 'rules-differ' }), 'Play again')).toBeNull();
     });
 
     it('lets newcomers start anew once every player of an unfinished match left', () => {

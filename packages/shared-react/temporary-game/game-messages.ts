@@ -15,6 +15,7 @@ export const englishGameMessages = {
     moveRefused: 'Your move did not count.',
     moveOvertaken: 'Your move did not count, because another move came first.',
     gameTooLong: 'Your move did not count, because this game has reached its longest length.',
+    otherVersion: (game: string) => `This match started with another version of ${game}. Reloading the page may help.`,
     tableSeatEnded: 'Your seat at this table has ended.',
     /** The server names no cause. Most seats in a private room end with the room, and the others are told how it works too. */
     roomSeatEnded: (hours: number) =>

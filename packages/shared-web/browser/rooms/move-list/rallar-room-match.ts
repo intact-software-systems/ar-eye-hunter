@@ -167,7 +167,7 @@ export class RallarRoomMatch {
             ...state,
             ...this.readRoom(),
             isSocketOpen: this.dependencies.isSocketOpen()
-        });
+        }, this.rules);
         this.request.setDue(resolveRoomMatchChange(this.state, this.rules));
         this.shares.setDue(resolveDueShare(this.state, this.rules));
         const view = computeRoomMatchView(this.state, this.rules);

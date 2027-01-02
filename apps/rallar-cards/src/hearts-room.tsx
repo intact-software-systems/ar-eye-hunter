@@ -18,6 +18,7 @@ import {
 } from './hearts/replay-hearts-match.ts';
 
 const words: RoomMatchWords = {
+    game: 'Hearts',
     away: 'Another player is away. The match goes on, and your own cards still count.',
     endings: {
         reporting: 'Saving the result…',
@@ -46,7 +47,9 @@ export function HeartsRoom(room: RoomMatch) {
                     seat={seat}
                 />
             )}
-            {!problem && seat !== null && match.phase === 'deal' && <DealHand {...room} match={match} />}
+            {view.status === 'playing' && seat !== null && match.phase === 'deal' && (
+                <DealHand {...room} match={match} />
+            )}
             {!problem && view.canPlayAgain && (
                 <>
                     <button disabled={!view.isConnected || !view.isFull} onClick={playAgain}>Play again</button>
@@ -64,8 +67,6 @@ function toTableProblem({ view: { status } }: RoomMatch): string | undefined {
             return 'Waiting for four players';
         case 'opening':
             return 'Setting up the table…';
-        case 'rules-differ':
-            return 'This match started with another version of Hearts. Reload the page.';
         default:
             return undefined;
     }

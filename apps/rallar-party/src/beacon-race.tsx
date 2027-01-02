@@ -57,12 +57,7 @@ export function BeaconRoom(room: BeaconRoomProps) {
             {list && race
                 ? <BeaconRace room={room} list={list} race={race} />
                 : view.status === 'rules-differ'
-                ? (
-                    <>
-                        <p role="alert">{beaconText[language].rulesDiffer}</p>
-                        <PlayAgain {...room} />
-                    </>
-                )
+                ? <PlayAgain {...room} />
                 : !seatEnd && <BeaconLobby {...room} />}
         </main>
     );
@@ -72,6 +67,7 @@ function BeaconNotices({ view, reconnect, seatEnd, people, isCourt, language }: 
     const text = beaconText[language];
     const isWaiting = view.status === 'report-missing' || view.status === 'reporting' && view.seat === null;
     const words: RoomMatchWords = {
+        game: 'Beacon Dash',
         away: null,
         endings: {
             // Only a court needs the result of its race. A private race goes on without one.
