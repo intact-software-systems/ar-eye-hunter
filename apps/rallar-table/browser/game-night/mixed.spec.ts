@@ -4,8 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
+import { eventGames } from '../../fixtures/event-games.ts';
 import type { NightGame } from '../../src/game-night/round.ts';
-import { eventGames } from '../../tests/game-night/event-games.ts';
 import { deployFleet } from '../battleship/deploy-fleet.ts';
 import { openPromotionChoices, playToPromotion } from '../chess-promotion.ts';
 import { play, readBoard } from '../players.ts';

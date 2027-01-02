@@ -1,13 +1,13 @@
 import { expect } from 'vitest';
 
+import { chessFinishes } from '../../fixtures/chess-finishes.ts';
+import { goFinishes } from '../../fixtures/go-finishes.ts';
+import { raceFinishes } from '../../fixtures/race-finishes.ts';
+import { wonCheckersGame } from '../../fixtures/won-checkers-game.ts';
 import { wonBattleshipGame } from '../battleship/won-battleship-game.ts';
-import { wonCheckersGame } from '../checkers/won-checkers-game.ts';
-import { chessFinishes } from '../tournament/replay/chess-finishes.ts';
 import { blockedDominoes } from '../tournament/replay/dominoes-round.ts';
-import { goFinishes } from '../tournament/replay/go-finishes.ts';
 import { hexReversiFinishes } from '../tournament/replay/hex-reversi-finishes.ts';
 import { publicBoardFinishes } from '../tournament/replay/public-board-finishes.ts';
-import { raceFinishes } from '../tournament/replay/race-finishes.ts';
 
 const checkmates = {
     chess: { fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3' },

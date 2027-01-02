@@ -11,6 +11,7 @@ import {
 import { isApiJsonObject, type ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
+import { raceFinishes } from '../../../fixtures/race-finishes.ts';
 import { computeRoundAction } from '../../../server/compute-round-action.ts';
 import { createRoundMatch, toVisibleMatch } from '../../../server/round-match.ts';
 import * as Backgammon from '../../../src/backgammon/choose-turn.ts';
@@ -21,7 +22,6 @@ import { turnLabel } from '../../../src/game-night/turn-label.ts';
 import * as Ludo from '../../../src/ludo/choose-turn.ts';
 import * as diceSource from '../../../src/roll-die.ts';
 import { mockDice } from '../../tournament/replay/mock-dice.ts';
-import { raceFinishes } from '../../tournament/replay/race-finishes.ts';
 import {
     openTable,
     startTable,

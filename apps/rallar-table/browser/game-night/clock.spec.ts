@@ -4,7 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
-import { wonCheckersGame } from '../../tests/checkers/won-checkers-game.ts';
+import { wonCheckersGame } from '../../fixtures/won-checkers-game.ts';
 import {
     clickSquare,
     play

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
+import { eventGames } from '../../fixtures/event-games.ts';
 import { verifyRound } from '../../server/verify-round.ts';
-import { eventGames } from './event-games.ts';
 import { openTable } from './round-table.ts';
 
 it.each(eventGames)(

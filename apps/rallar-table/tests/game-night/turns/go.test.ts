@@ -8,11 +8,11 @@ import {
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
+import { goGames } from '../../../fixtures/event-games.ts';
 import { toRecordedAction } from '../../../server/tournament/to-recorded-action.ts';
 import { chooseTurn } from '../../../src/go/choose-turn.ts';
 import { definitionFor } from '../../../src/go/go.ts';
 import { createMatch, playTurn } from '../../../src/table-match.ts';
-import { goGames } from '../event-games.ts';
 import { openTable } from '../round-table.ts';
 
 it.each(goGames)('%s keeps a complete Computer game playable after reconnect and scores it once', async (game) => {

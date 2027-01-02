@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
+import type { raceGames } from '../../fixtures/event-games.ts';
 import { holes } from '../../src/chinese-checkers/star.ts';
-import type { raceGames } from '../../tests/game-night/event-games.ts';
 
 export type RaceGame = typeof raceGames[number][0];
 
