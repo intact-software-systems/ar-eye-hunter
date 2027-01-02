@@ -4,7 +4,6 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { drawingGift } from '../../../../apps/fjordfall/src/library/drawing-gift.ts';
-import { RoomLink } from '../../../../apps/fjordfall/src/multiplayer/channels/room-link.ts';
 import { absentSender, isCommand, isTransmission } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
 import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/publication/room-edits.ts';
 import { revisionDigest, splitTransfer } from '../../../../apps/fjordfall/src/multiplayer/publication/transfer.ts';
@@ -27,6 +26,7 @@ const room = vi.hoisted(() => ({
 
 vi.mock('../../../../apps/fjordfall/src/multiplayer/connect-room.ts', () => ({
     resolvePrincipal: (_room: object, session: string) => room.disconnected.has(session) ? undefined : session,
+    readOtherSessionIds: ({ own }: { own: string; }) => [own === 'host' ? 'guest' : 'host'],
     connectRoom: async ({ roomId }: { roomId: string; }) => ({ own: roomId ? 'guest' : 'host', director: 'host', epoch: 1, roomRef: room.ref }),
     disconnectRoom: async () => {},
     isRoomReachable: () => room.connected,
@@ -38,8 +38,10 @@ vi.mock('../../../../apps/fjordfall/src/multiplayer/connect-room.ts', () => ({
 vi.mock('@shared-web/browser/rallar.ts', () => ({
     rallar: {
         director: { createRelay: () => ({ stop: () => {}, sendIntent: room.sendIntent }) },
+        // No direct link is open, so everything goes through the server.
+        realtime: { room: () => ({ on: () => () => {}, send: async () => ({ results: [] }) }) },
         messages: {
-            room: () => ({ onWs: room.listen, send: room.send }),
+            room: () => ({ onWs: room.listen, sendWs: room.send }),
             readUsage: () => ({ own: { bytes: 0 }, limits: { maxBytes: 4_194_304 } })
         },
         crdt: {
@@ -112,6 +114,7 @@ async function startGuest(world = createWorld('shared')) {
 function pulse(seq: number, revision: number, playing: boolean) {
     const deliver = room.listen.mock.calls[0][0];
     deliver({
+        roomRef: room.ref,
         epoch: 1,
         seq,
         recipient: '',
@@ -379,7 +382,7 @@ it('expires silent leases, ignores forged renewals and clears previews on depart
         const token = host.leases.snapshot()[0].token;
         const preview = { name: 'Salmon', depth: 4, pixels: 'ffeecc'.repeat(256) };
         const live = { kind: 'lease-live', round: 0, token, stamp: 0, preview } as const;
-        const packet = { epoch: 1, recipient: '', seq: 2, data: live };
+        const packet = { roomRef: room.ref, epoch: 1, recipient: '', seq: 2, data: live };
         expect(isTransmission(packet)).toBe(true);
         expect(isTransmission({ ...packet, data: { ...live, preview: { ...preview, pixels: preview.pixels + '0' } } })).toBe(false);
         host.signal('other', live);
@@ -444,7 +447,7 @@ it('requires a host grant in the current room and epoch before publishing a boun
         expect(isCommand(request)).toBe(true);
         const grant = { owner: 'guest', object: fish.id, token: 'token', request: request.id, base: 2 };
         const data = { kind: 'pulse', digest: digests[2], revision: 2, round: 2, stamp: 500, playing: false, leases: [grant] };
-        const packet = { data, epoch: 1, recipient: '', seq: 2 };
+        const packet = { roomRef: room.ref, data, epoch: 1, recipient: '', seq: 2 };
         const message = { senderId: 'host', raw: { targets: { mode: 'broadcast', scope: 'room', groupRef: room.ref } } };
         const deliver = room.listen.mock.calls[0][0];
         deliver(packet, { ...message, senderId: 'other' });
@@ -585,7 +588,7 @@ it('resets guest undo once even when the first snapshot after restoration has an
         guest.attach((change) => changes.push(change));
         for (const revision of [4, 5]) {
             const data = { kind: 'pulse', revision, digest: digests[revision], playing: false, round: 2, restoredAt: 3 };
-            const packet = { epoch: 1, seq: revision, recipient: '', data };
+            const packet = { roomRef: room.ref, epoch: 1, seq: revision, recipient: '', data };
             expect.soft(isTransmission(packet)).toBe(true);
             room.listen.mock.calls[0][0](packet, { senderId: 'host', raw: { targets: { mode: 'broadcast', scope: 'room', groupRef: room.ref } } });
             await snapshot(revision);
@@ -672,7 +675,7 @@ it('relays preset drawing notes for active guests only and expires markers witho
     const host = await RoomSession.open(login, workshop);
     try {
         const note = { kind: 'quick', round: 0, phrase: 'Paint here', cell: 135 } as const;
-        const packet = { epoch: 1, seq: 1, recipient: 'host', data: note };
+        const packet = { roomRef: room.ref, epoch: 1, seq: 1, recipient: 'host', data: note };
         expect.soft(isTransmission(packet)).toBe(true);
         for (const patch of [{ phrase: 'typed text' }, { cell: 4096 }, { cell: -1 }, { text: 'extra' }, { phrase: 'Wave' }]) {
             expect(isTransmission({ ...packet, data: { ...note, ...patch } })).toBe(false);
@@ -681,8 +684,9 @@ it('relays preset drawing notes for active guests only and expires markers witho
         expect(host.signals.latest).toBeUndefined();
         host.signal('guest', note);
         expect(host.signals.latest).toMatchObject({ phrase: 'Paint here', cell: 135 });
-        const sent = room.send.mock.calls.filter(([packet]) => packet.data.kind === 'announcement');
-        expect(sent).toHaveLength(1);
+        const readAnnounced = () => room.send.mock.calls.filter(([packet]) => packet.data.kind === 'announcement');
+        await expect.poll(readAnnounced).toHaveLength(1);
+        const sent = readAnnounced();
         expect(isTransmission(sent[0][0])).toBe(true);
         host.signal('guest', { ...note, cell: 136 });
         expect(host.signals.latest?.cell).toBe(135);
@@ -723,7 +727,7 @@ it('derives meeting points from the room simulation and never accepts guest coor
     const host = await RoomSession.open(login, workshop);
     try {
         const request = { kind: 'quick', phrase: 'Meet here', cell: -1, round: 1 } as const;
-        const packet = { epoch: 1, seq: 1, recipient: 'host', data: request };
+        const packet = { roomRef: room.ref, epoch: 1, seq: 1, recipient: 'host', data: request };
         expect.soft(isTransmission(packet)).toBe(true);
         expect(isTransmission({ ...packet, data: { ...request, point: { x: 1, z: 4 } } })).toBe(false);
         host.signal('guest', { ...request, round: 0 });
@@ -738,7 +742,9 @@ it('derives meeting points from the room simulation and never accepts guest coor
         expect(guest).toBeDefined();
         host.signal('guest', request);
         expect(host.signals.latest).toMatchObject({ phrase: 'Meet here', point: { x: guest.x, z: guest.z } });
-        const announced = room.send.mock.calls.find(([packet]) => packet.data.kind === 'announcement')![0];
+        const readAnnounced = () => room.send.mock.calls.find(([packet]) => packet.data.kind === 'announcement')?.[0];
+        await expect.poll(readAnnounced).toBeDefined();
+        const announced = readAnnounced();
         expect(isTransmission(announced)).toBe(true);
         expect(isTransmission({ ...announced, data: { ...announced.data, point: { x: Infinity, z: 3 } } })).toBe(false);
         host.signal('viewer', { kind: 'presence' });
@@ -799,25 +805,6 @@ it.each([
     }
 });
 
-it('the room link hands on a snapshot from the host and none from another guest', () => {
-    const received: string[] = [];
-    const link = new RoomLink({ roomRef: room.ref, own: 'guest', director: 'host', epoch: 1 }, {
-        command: async () => undefined,
-        signal: (sender, data) => received.push(sender + ' ' + data.kind),
-        verdict: () => {}
-    });
-    const deliver = room.listen.mock.calls[0][0];
-    const data = { kind: 'snapshot', round: 3, tick: 1, players: [], poses: [], sounds: [], views: [] };
-    for (const senderId of ['other', 'host']) {
-        deliver({ epoch: 1, seq: 1, recipient: '', data }, {
-            senderId,
-            raw: { targets: { mode: 'broadcast', scope: 'room', groupRef: room.ref } }
-        });
-    }
-    link.close();
-    expect(received).toEqual(['host snapshot']);
-});
-
 const cheek = { id: 'fish', block: 22555, face: 5 };
 const aim = { kind: 'cursor', round: 0, revision: 1, hit: cheek, stamp: 0 } as const;
 
@@ -825,7 +812,7 @@ it('accepts only scoped, current Build faces from authorised artists and clears 
     vi.useFakeTimers();
     const host = await RoomSession.open(login, workshop);
     try {
-        const packet = { epoch: 1, seq: 1, recipient: 'host', data: aim };
+        const packet = { roomRef: room.ref, epoch: 1, seq: 1, recipient: 'host', data: aim };
         expect(isTransmission(packet)).toBe(true);
         for (const patch of [{ face: 6 }, { face: 1.5 }, { block: -1 }, { block: 65536 }, { text: 'extra' }]) {
             expect(isTransmission({ ...packet, data: { ...aim, hit: { ...cheek, ...patch } } })).toBe(false);
@@ -912,7 +899,7 @@ it('displays only fresh director markers in this guest session and never echoes 
     try {
         const markers = [{ artist: 'guest', hit: cheek, stamp: 500 }, { artist: 'other', hit: cheek, stamp: 500 }];
         const snapshot = { kind: 'cursor', round: 2, revision: 2, markers } as const;
-        expect(isTransmission({ data: snapshot, epoch: 1, seq: 1, recipient: 'guest' })).toBe(true);
+        expect(isTransmission({ roomRef: room.ref, data: snapshot, epoch: 1, seq: 1, recipient: 'guest' })).toBe(true);
         guest.signal('other', snapshot);
         guest.signal('host', { ...snapshot, revision: 1 });
         expect(guest.pointers.faces()).toEqual([]);
@@ -1154,7 +1141,9 @@ it('shows and sends pointers again after a return', async () => {
         expect(redraws).toBeGreaterThan(earlier);
         room.send.mockClear();
         guest.pointers.point(fish.id, 8);
-        expect(room.send).toHaveBeenCalledWith(expect.objectContaining({ data: { kind: 'cursor', object: fish.id, cell: 8 } }), expect.anything());
+        await vi.waitFor(() =>
+            expect(room.send).toHaveBeenCalledWith(expect.objectContaining({ data: { kind: 'cursor', object: fish.id, cell: 8 } }), expect.anything())
+        );
     }
     finally {
         await guest.close();

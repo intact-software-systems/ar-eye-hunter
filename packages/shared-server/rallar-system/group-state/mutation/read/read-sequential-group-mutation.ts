@@ -204,6 +204,8 @@ function assembleSequentialGroupMutationRead({
         presenceSummary: presenceSummary ?? null,
         lapsedPresenceSessionIds: [],
         targetPublicationGrant: related.targetPublicationGrant ?? null,
+        // A departure and the end of a room are exact reads.
+        endedTurnAlerts: [],
         sessionReservations: related.sessionReservations,
         checkpoint: related.checkpoint,
         sessionViewAudience: null,

@@ -228,20 +228,7 @@ test(
                         repository.listGroups({
                             applicationId: ref.applicationId,
                             workspaceId: ref.workspaceId
-                        }),
-                    () =>
-                        repository.listSnapshots({
-                            applicationId: ref.applicationId,
-                            workspaceId: ref.workspaceId
-                        }),
-                    () =>
-                        repository.listSnapshotsPage(
-                            {
-                                applicationId: ref.applicationId,
-                                workspaceId: ref.workspaceId
-                            },
-                            { limit: 10 }
-                        )
+                        })
                 ]
             ) {
                 await assert.rejects(read, (error) =>
@@ -359,33 +346,27 @@ test(
                     ? [
                         () => repository.findGroup(ref),
                         () => repository.listGroups(scope),
-                        () => repository.readSnapshot(ref),
-                        () => repository.listSnapshots(scope),
-                        () => repository.listSnapshotsPage(scope, { limit: 10 })
+                        () => repository.readSnapshot(ref)
                     ]
                     : testCase.kind === 'member'
                     ? [
                         () => repository.findMember({ ...ref, principalId: 'alice' }),
                         () => repository.listMembers(ref),
-                        () => repository.readSnapshot(ref),
-                        () => repository.listSnapshots(scope),
-                        () => repository.listSnapshotsPage(scope, { limit: 10 })
+                        () => repository.readSnapshot(ref)
                     ]
                     : testCase.kind === 'session'
                     ? [
                         () => repository.findPresenceSession({ ...ref, sessionId: authority.sessionId }),
                         () => repository.listPresenceSessions(ref),
                         () => repository.listAllPresenceSessions(),
-                        () => repository.readSnapshot(ref),
-                        () => repository.listSnapshots(scope),
-                        () => repository.listSnapshotsPage(scope, { limit: 10 })
+                        () => repository.readSnapshot(ref)
                     ]
                     : [
                         () => repository.findPresenceSummaryEntry(ref),
-                        () => repository.readSnapshot(ref),
-                        () => repository.listSnapshots(scope),
-                        () => repository.listSnapshotsPage(scope, { limit: 10 })
+                        () => repository.readSnapshot(ref)
                     ];
+                assert.deepEqual(await repository.listSnapshots(scope), []);
+                assert.deepEqual((await repository.listSnapshotsPage(scope, { limit: 10 })).snapshots, []);
                 for (const [readIndex, read] of reads.entries()) {
                     await assert.rejects(
                         read,

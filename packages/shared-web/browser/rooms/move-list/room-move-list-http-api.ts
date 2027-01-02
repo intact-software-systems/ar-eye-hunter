@@ -84,6 +84,6 @@ export async function changeRoomMoveList(
     );
 }
 
-function toMoveListPath(room: GroupRef): string {
+export function toMoveListPath(room: GroupRef): string {
     return `${toStateGroupHttpPath(room, room.groupId)}/move-list`;
 }

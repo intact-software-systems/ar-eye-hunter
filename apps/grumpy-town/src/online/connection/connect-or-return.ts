@@ -2,9 +2,8 @@ import { isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts'
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import { watchPageInterruption } from '@shared-web/browser/connection/server-clock/watch-page-interruption.ts';
 import type { RallarFacade, RallarStartResult } from '@shared-web/browser/rallar.ts';
+import type { RoomConnection } from '@shared-web/browser/rooms/connection/room-connection.ts';
 import { toError } from '@shared/resilience/to-error.ts';
-
-import type { TownConnection } from './town-connection.ts';
 
 /**
  * A page with a session is not connected yet when the server cannot serve it just now, or when it was hidden meanwhile:
@@ -12,7 +11,7 @@ import type { TownConnection } from './town-connection.ts';
  */
 export async function connectOrReturn(
     browser: RallarFacade,
-    connection: TownConnection,
+    connection: RoomConnection,
     starting: Promise<RallarStartResult>
 ): Promise<RallarStartResult> {
     const watch = watchPageInterruption(new BrowserActivity());

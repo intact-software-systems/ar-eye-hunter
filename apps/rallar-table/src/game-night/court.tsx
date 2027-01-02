@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { DestinationCourt } from '@shared-react/room-event/destination-court.tsx';
 import type { EventActions } from '@shared-react/room-event/seat-controls.tsx';
+import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
@@ -14,12 +15,16 @@ interface CourtProps extends EventActions {
     readonly rotation?: readonly NightGame[];
     readonly view: RoomEvent.View;
     readonly event: RallarRoomEvent;
+    readonly link: GuestLobbyConnection.State;
     readonly index: number;
     readonly selection?: RoundSelection;
     select(round?: RoundSelection): void;
+    reopen(): void;
 }
 
-export function Court({ view, game, rotation = [], event, index, selection, select, ...actions }: CourtProps) {
+export function Court(
+    { view, game, rotation = [], event, link, index, selection, select, reopen, ...actions }: CourtProps
+) {
     const [interrupted, setInterrupted] = useState(false);
     const court = view.courts[index];
     const { groupId, occurrence, capacity, availableSeats } = court;
@@ -32,7 +37,7 @@ export function Court({ view, game, rotation = [], event, index, selection, sele
     const seated = view.offer?.deadline === null;
     const canWatch = occupied > 0 && !seated && !visible;
     const canRelease = view.isOrganizer && (occupied > 0 || !fixed && rotation.length > 1);
-    const connection = { game, event, lobbyId: view.lobby.groupId, groupId, occurrence, setInterrupted };
+    const connection = { game, event, link, lobbyId: view.lobby.groupId, groupId, occurrence, setInterrupted };
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
             <div className="night-table">
@@ -45,6 +50,7 @@ export function Court({ view, game, rotation = [], event, index, selection, sele
                     {...connection}
                     watch={selection.watch}
                     onBack={() => select()}
+                    onReopen={reopen}
                 />
             )}
             {occupied > 0 && view.isOrganizer && seated && view.offer.groupId !== groupId && (

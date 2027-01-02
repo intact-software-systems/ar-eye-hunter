@@ -1,16 +1,20 @@
+import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
+
 import {
     startRejoinAfterSuspension,
     type RejoinAfterSuspension
-} from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
-import type { RallarWsFacade, RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
-import { LONG_OUTAGE_MS, onLongReconnect } from '@shared-web/browser/websocket/on-long-reconnect.ts';
-import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
+} from '../../connection/server-clock/rejoin-after-suspension.ts';
+import type { RallarWsFacade, RallarWsLifecycleEvent } from '../../rallar-realtime-facade.ts';
+import { LONG_OUTAGE_MS, onLongReconnect } from '../../websocket/on-long-reconnect.ts';
 
-export namespace TownConnection {
+/** Ends a connection without naming a fault: the page or its session goes, or the seat of an event's guest has ended. */
+export const DISCONNECT_REASON = 'rallar-disconnect';
+
+export namespace RoomConnection {
     export type State =
         /** Nothing to tell the player. */
         | { readonly kind: 'steady'; }
-        /** The page was not in its town yet, and its first entry takes long. */
+        /** The page was not in its room yet, and its first entry takes long. */
         | { readonly kind: 'entering'; }
         /** The connection is lost, and a press has no effect: the platform opens the socket, or the device is offline. */
         | { readonly kind: 'reconnecting'; }
@@ -23,32 +27,34 @@ export namespace TownConnection {
     export interface Input {
         readonly ws: Pick<RallarWsFacade, 'onLifecycle' | 'onStatus' | 'status'>;
         readonly signal: AbortSignal;
-        /** Connects and enters the page's town; it changes nothing once the signal has aborted. */
-        enterTown(signal: AbortSignal): Promise<void>;
+        /** Connects and enters the page's room; it changes nothing once the signal has aborted. */
+        enterRoom(signal: AbortSignal): Promise<void>;
         changed(state: State): void;
     }
 }
 
-/** What a page in a town can tell its player about its connection, and the way back to the town. */
-export class TownConnection {
-    private readonly input: TownConnection.Input;
+/** What a page in a room can tell its player about its connection, and the way back to the room. */
+export class RoomConnection {
+    private readonly input: RoomConnection.Input;
     private readonly wayBack: RejoinAfterSuspension;
-    private state: TownConnection.State = { kind: 'steady' };
+    private state: RoomConnection.State = { kind: 'steady' };
     private hasEntered = true;
     private isLongReconnect = false;
     /** The way back has taken so long on a page that is shown that its player is told. */
     private isLongReturn = false;
     private longReturn: ReturnType<typeof setTimeout> | undefined;
 
-    constructor(input: TownConnection.Input) {
+    constructor(input: RoomConnection.Input) {
         this.input = input;
         this.wayBack = startRejoinAfterSuspension({
             ws: input.ws,
             suspended: () => this.startReturn(),
             rejoin: async (signal) => {
-                await input.enterTown(signal);
+                await input.enterRoom(signal);
                 signal.throwIfAborted();
                 this.hasEntered = true;
+                // A socket that closed for long on the way may have been replaced, and then nothing else tells its end.
+                this.isLongReconnect &&= !input.ws.status().isOpen;
                 this.change({ kind: 'steady' });
             },
             failed: (error) => this.change({ kind: 'lost', error })
@@ -73,7 +79,7 @@ export class TownConnection {
         }, { once: true });
     }
 
-    getState(): TownConnection.State {
+    getState(): RoomConnection.State {
         switch (this.state.kind) {
             case 'steady':
                 return this.isLongReconnect ? { kind: 'reconnecting' } : this.state;
@@ -84,7 +90,7 @@ export class TownConnection {
         }
     }
 
-    private describeReturn(): TownConnection.State {
+    private describeReturn(): RoomConnection.State {
         if (!navigator.onLine) {
             return { kind: 'reconnecting' };
         }
@@ -148,12 +154,12 @@ export class TownConnection {
         if (reason === CONNECTION_REPLACED_CLOSE.reason) {
             this.change({ kind: 'replaced' });
         }
-        else if (reason === 'rallar-disconnect' && this.state.kind === 'returning') {
+        else if (reason === DISCONNECT_REASON && this.state.kind === 'returning') {
             this.change({ kind: 'lost', error: new Error('The connection was ended during the way back.') });
         }
     }
 
-    private change(state: TownConnection.State): void {
+    private change(state: RoomConnection.State): void {
         if (!this.input.signal.aborted) {
             this.state = state;
             this.timeReturn();

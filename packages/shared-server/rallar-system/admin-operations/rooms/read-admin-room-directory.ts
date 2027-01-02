@@ -82,7 +82,11 @@ function decodeDirectoryRowIdentity(key: string, scope: GroupScope): GroupRef {
 
 function toDirectoryEntry(row: RuntimeStateEntry, ref: GroupRef): readonly AdminRoomDirectoryEntry[] {
     try {
-        const { value } = decodeAdminGroupRuntimeRow('group', { store_key: row.key, store_value: row.value }, ref);
+        const stored = decodeAdminGroupRuntimeRow('group', { store_key: row.key, store_value: row.value }, ref);
+        if (stored === undefined) {
+            return [];
+        }
+        const { value } = stored;
         const directoryListing = toGroupDirectoryListing(value.metadata);
         if (directoryListing === null) {
             return [{ status: 'invalid', roomRef: ref, reason: 'invalid-room-record' }];

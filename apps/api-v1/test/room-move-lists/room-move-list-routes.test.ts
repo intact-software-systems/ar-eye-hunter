@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import type { RoomMoveListCommand } from '@shared-server/rallar-system/room-move-lists/room-move-list-command.ts';
+import type { RoomTurnAlertCommand } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-command.ts';
 import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
+
+import { generateVAPIDKeys } from 'web-push';
 
 import { registerRoomMoveListRoutes } from '../../src/room-move-lists/register-room-move-list-routes.ts';
 import { authenticationRequired } from '../../src/services/request-auth-service.ts';
@@ -18,9 +21,10 @@ const page = { list: null, moves: [] };
 const sharePath = `${path}/shares/3`;
 const shares = new Map([['ada', { deal: 3, values: ['a', 'c'], passed: null }], ['bo', { deal: 3, values: ['b', 'd'], passed: null }]]);
 
-function createRoutes(snapshot: GroupSnapshot) {
+function createRoutes(snapshot: GroupSnapshot, sendsPush = true) {
     const app = createTracedApiTestApp();
     const commands: RoomMoveListCommand[] = [];
+    const turnAlertCommands: RoomTurnAlertCommand[] = [];
     const reads: number[] = [];
     const shareReads: [number, string][] = [];
     registerRoomMoveListRoutes(app, {
@@ -44,6 +48,14 @@ function createRoutes(snapshot: GroupSnapshot) {
                 return deal === share.deal ? Either.ofRight(share) : Either.ofLeft('deal-unavailable');
             }
         },
+        turnAlerts: sendsPush
+            ? {
+                submit: async ({ command }) => {
+                    turnAlertCommands.push(command);
+                    return Either.ofRight({ status: 'enabled' as const });
+                }
+            }
+            : null,
         readRoom: async (ref) => ref.groupId === roomRef.groupId ? snapshot : undefined,
         requireSession: async (request) => {
             const clientId = request.header('x-client-id');
@@ -58,7 +70,7 @@ function createRoutes(snapshot: GroupSnapshot) {
         app.request(target, { method: 'POST', headers, body });
     const read = (query = '', headers: Record<string, string> = { 'x-client-id': 'ada' }) => app.request(path + query, { headers });
     const readShare = (headers: Record<string, string>, target = sharePath) => app.request(target, { headers });
-    return { commands, reads, shareReads, send, read, readShare };
+    return { commands, turnAlertCommands, reads, shareReads, send, read, readShare };
 }
 
 const append = { action: 'append', listId: 'list-1', expectedNumber: 2, value: { step: 2 } };
@@ -151,4 +163,36 @@ test('a seat that left the room, a stranger, another room and nobody read no sha
     assert.equal((await routes.readShare({ 'x-client-id': 'ada' }, sharePath.replace('room-1', 'room-2'))).status, 403);
     assert.equal((await routes.readShare({})).status, 401);
     assert.deepEqual(routes.shareReads, []);
+});
+
+const turnAlertPath = `${path}/turn-alerts/requests/turn-alert-request-0001`;
+const { publicKey: p256dh } = generateVAPIDKeys();
+const enable = { action: 'enable', subscription: { endpoint: 'https://web.push.apple.com/ada', p256dh, auth: 'A'.repeat(22) } };
+
+test('a player decides about turn alerts under its own identity, and the answer names no device', async () => {
+    const routes = createRoutes(createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active'));
+    const response = await routes.send(JSON.stringify(enable), { 'x-client-id': 'ada' }, turnAlertPath);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await response.json(), { status: 'enabled' });
+    assert.deepEqual(routes.turnAlertCommands, [
+        { roomRef, principalId: 'ada', sessionId: 'ada-session', requestId: 'turn-alert-request-0001', change: enable }
+    ]);
+    assert.equal((await routes.send(JSON.stringify(enable), {}, turnAlertPath)).status, 401);
+});
+
+test('a malformed turn alert or one of an unknown push service is refused before the service', async () => {
+    const routes = createRoutes(createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active'));
+    const unsupported = { ...enable, subscription: { ...enable.subscription, endpoint: 'https://push.example.com/ada' } };
+    for (const body of [{}, { ...enable, seat: 1 }, { action: 'disable' }, unsupported]) {
+        assert.equal((await routes.send(JSON.stringify(body), { 'x-client-id': 'ada' }, turnAlertPath)).status, 400);
+    }
+    assert.deepEqual(routes.turnAlertCommands, []);
+});
+
+test('a server without a Web Push key says so', async () => {
+    const routes = createRoutes(createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active'), false);
+    const response = await routes.send(JSON.stringify(enable), { 'x-client-id': 'ada' }, turnAlertPath);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json() as { code: string; }).code, 'turn-alerts-unavailable');
 });
