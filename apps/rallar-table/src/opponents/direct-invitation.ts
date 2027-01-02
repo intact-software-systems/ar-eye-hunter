@@ -12,7 +12,7 @@ export type OpenTable = (signal: AbortSignal) => Promise<Either<string, TableRoo
 export function invite(game: TableRoom['game'], recipient: string, cancel: AbortSignal): OpenTable {
     return async (lifetime) => {
         const signal = AbortSignal.any([lifetime, cancel]);
-        const room = await openRoom({ game, signal, playerCount: 2, joinMode: 'invite-only' });
+        const room = await openRoom({ game, playerCount: 2, joinMode: 'invite-only' });
         const { groupId } = room.roomRef;
         let accepted = false;
         try {

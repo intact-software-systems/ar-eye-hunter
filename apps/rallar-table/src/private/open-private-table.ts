@@ -4,6 +4,7 @@ import { enterTemporaryGame, type TemporaryGameEntry } from '@shared-web/game/te
 import { Either } from '@shared/resilience/Either.ts';
 
 import { catalogue, playerCounts } from '../catalogue.ts';
+import { isTableCreator } from '../kept-table/kept-table.ts';
 import { scope } from '../table-participants.ts';
 import type { TableRoom } from '../table-room.ts';
 import { tableRules } from './private-table-rules.ts';
@@ -30,7 +31,7 @@ export async function openPrivateTable(
         room,
         game,
         count,
-        creator: group.ownerPrincipalId === rallar.session()?.clientId,
+        creator: isTableCreator(group, rallar.session()?.clientId),
         temporary: { invitationSecret: seat.invitationSecret }
     });
 }

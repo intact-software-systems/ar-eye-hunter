@@ -1,21 +1,25 @@
 import { useState } from 'react';
 
+/** `game`: the game goes on and can be ended for both players. `table`: there is only a table to close. */
+export type TableEnding = 'game' | 'table';
+
 interface EndTableProps {
-    /** The game did not start yet, so there is only a table to close. */
-    readonly isWaiting: boolean;
+    /** Undefined while the page does not know whether the game started. Nothing can be ended then. */
+    readonly ending: TableEnding | undefined;
     /** Rejects when it could not. */
     end(): Promise<void>;
 }
 
 /** Ends a kept game, or closes its table, after a second press, because nobody can take that back. */
-export function EndTable({ isWaiting, end }: EndTableProps) {
-    const [isAsking, setAsking] = useState(false);
+export function EndTable({ ending, end }: EndTableProps) {
+    const [asked, setAsked] = useState<TableEnding>();
     const [isEnding, setEnding] = useState(false);
     const [hasFailed, setFailed] = useState(false);
-    const words = isWaiting ? waitingWords : playingWords;
-    if (!isAsking) {
-        return <button className="link" onClick={() => setAsking(true)}>{words.open}</button>;
+    // A question stays as it was asked. When the game started meanwhile, the player decides again.
+    if (!asked || (ending && ending !== asked)) {
+        return ending && <button className="link" onClick={() => setAsked(ending)}>{wordsOf[ending].open}</button>;
     }
+    const words = wordsOf[asked];
     async function confirm() {
         setEnding(true);
         setFailed(false);
@@ -30,24 +34,26 @@ export function EndTable({ isWaiting, end }: EndTableProps) {
     return (
         <fieldset disabled={isEnding}>
             <legend>{words.question}</legend>
-            <button onClick={() => setAsking(false)}>{words.stay}</button>
-            <button onClick={() => void confirm()}>{words.confirm}</button>
+            <button onClick={() => setAsked(undefined)}>{words.stay}</button>
+            <button disabled={!ending} onClick={() => void confirm()}>{words.confirm}</button>
             {hasFailed && <p role="alert">{words.failed} Check your connection and try again.</p>}
         </fieldset>
     );
 }
 
-const playingWords = {
-    open: 'End game',
-    question: 'End this game for both of you? You cannot continue it later.',
-    stay: 'Keep playing',
-    confirm: 'End for both',
-    failed: 'Could not end the game.'
-};
-const waitingWords = {
-    open: 'Close table',
-    question: 'Close this table? You cannot return to it later.',
-    stay: 'Keep table',
-    confirm: 'Close now',
-    failed: 'Could not close the table.'
+const wordsOf = {
+    game: {
+        open: 'End game',
+        question: 'End this game for both of you? You cannot continue it later.',
+        stay: 'Keep playing',
+        confirm: 'End for both',
+        failed: 'Could not end the game.'
+    },
+    table: {
+        open: 'Close table',
+        question: 'Close this table? You cannot return to it later.',
+        stay: 'Keep table',
+        confirm: 'Close now',
+        failed: 'Could not close the table.'
+    }
 };

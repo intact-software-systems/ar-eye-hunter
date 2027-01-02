@@ -1,11 +1,12 @@
-import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { useRoomMatch, type PlayedRoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
+import type { PrincipalId } from '@shared/api/group-types.ts';
 
 import { GameTable } from '../game-table.tsx';
-import { EndTable } from '../kept-table/end-table.tsx';
+import { EndTable, type TableEnding } from '../kept-table/end-table.tsx';
 import type { KeptTableProps } from '../kept-table/kept-table.ts';
 import { useLeaveAfterMove } from '../kept-table/use-leave-after-move.ts';
 import { useTableEnd, type TableEnd } from '../kept-table/use-table-end.ts';
@@ -31,15 +32,15 @@ const listOptions = { rulesId: 'checkers-friends.v1', computeRanks: () => null }
 
 const endingStatus: Readonly<Record<TableEnd, string>> = {
     'friend-left': 'Your friend ended the game. The table has closed.',
+    'friend-left-early': 'Your friend left before the game started. The table has closed.',
     closed: 'The table has closed. It was ended, or its time is over.'
 };
 
 export function FriendMatch(props: KeptTableProps) {
-    const { table, leave, onEnd } = props;
+    const { table, signedOut, onEnd } = props;
     const played = useFriendList(table);
     const game = useMemo(() => replayFriendCheckers(played?.view.moves ?? []), [played?.view.moves]);
     const seat = played?.view.seat ?? null;
-    const [isSignedOut, setSignedOut] = useState(false);
     function end(cause: TableEnd) {
         const { result } = game.match;
         onEnd({
@@ -50,20 +51,27 @@ export function FriendMatch(props: KeptTableProps) {
             status: endingStatus[cause]
         });
     }
-    useTableEnd(table, seat === null ? undefined : played?.view.players.find((_, index) => index + 1 !== seat), end);
-    useSessionEnd(() => table.temporary ? end('closed') : setSignedOut(true));
-    if (isSignedOut) {
-        return (
-            <main className="page lobby">
-                <button className="link back" onClick={leave}>← Game library</button>
-                <h1>{table.game.name}</h1>
-                <p role="alert">Your sign-in has ended. Return to the library and sign in to continue this game.</p>
-            </main>
-        );
-    }
+    useTableEnd(table, played && resolveFriend(played.view), end);
+    useSessionEnd(() => table.temporary ? end('closed') : signedOut());
     return played && seat !== null && played.view.status === 'playing'
         ? <FriendBoard {...props} played={played} game={game} seat={seat} />
         : <BeforeGame {...props} played={played} />;
+}
+
+/** Who holds the other seat; null before the game starts, and undefined while the page does not know whether it did. */
+function resolveFriend({ isConnected, seat, players }: RoomMatchView): PrincipalId | null | undefined {
+    if (seat !== null) {
+        return players.find((_, index) => index + 1 !== seat);
+    }
+    return isConnected && players.length === 0 ? null : undefined;
+}
+
+/** What this player can end now. Without a seat only a list that was just read says that there is no game to end. */
+function resolveEnding({ isConnected, seat }: RoomMatchView): TableEnding | undefined {
+    if (seat !== null) {
+        return 'game';
+    }
+    return isConnected ? 'table' : undefined;
 }
 
 /** The list belongs to the room and never to one visit, so a page that comes back late cannot start another over it. */
@@ -83,7 +91,8 @@ interface BeforeGameProps extends Pick<KeptTableProps, 'table' | 'leave' | 'endT
 
 function BeforeGame({ table, leave, endTable, played }: BeforeGameProps) {
     const view = played?.view;
-    const isWaiting = view?.isConnected === true && view.seat === null;
+    const ending = view && resolveEnding(view);
+    const hasCode = table.room.snapshot()?.group.joinMode === 'code';
     return (
         <main className="page lobby">
             <button className="link back" onClick={leave}>← Game library</button>
@@ -92,20 +101,20 @@ function BeforeGame({ table, leave, endTable, played }: BeforeGameProps) {
             <CheckersHelp />
             {played?.reconnect && <button onClick={played.reconnect}>Play here</button>}
             <TableInvitations table={table} />
-            {isWaiting && view.players.length === 0 && table.creator && !table.invitation && !table.temporary && (
+            {ending === 'table' && view?.players.length === 0 && table.creator && !table.invitation && hasCode && (
                 <p>
                     Your friend can use the invitation you sent. If it is lost or too old, close this table and create a
                     new one.
                 </p>
             )}
-            <EndTable isWaiting={isWaiting} end={() => endTable(isWaiting)} />
+            <EndTable ending={ending} end={() => endTable(ending === 'table')} />
         </main>
     );
 }
 
 function toOpeningStatus(view: RoomMatchView | undefined, isCreator: boolean): string {
     if (!view?.isConnected) {
-        return view?.error ?? 'Connecting to table…';
+        return view?.error ? 'Cannot reach the table. Trying again…' : 'Connecting to table…';
     }
     if (view.status === 'rules-differ') {
         return 'This game started with another version of Checkers. Reload the page.';
@@ -163,6 +172,7 @@ function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoard
                     <MatchNotices
                         view={view}
                         reconnect={reconnect}
+                        error={null}
                         tooLong="this table has reached its longest length. End the game and open a new table."
                         away="Your friend is away. The game waits for them, and your own move still counts."
                     />
@@ -174,7 +184,7 @@ function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoard
                             colours={colours}
                         />
                     )}
-                    <EndTable isWaiting={false} end={() => endTable(false)} />
+                    <EndTable ending="game" end={() => endTable(false)} />
                     {leaving.isWaiting && <MoveUnderway leave={leave} stay={leaving.stay} />}
                 </div>
             }
@@ -187,12 +197,22 @@ function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoard
 }
 
 function MoveUnderway({ leave, stay }: { leave(): void; stay(): void; }) {
+    const stayButton = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        const opener = document.activeElement;
+        stayButton.current?.focus();
+        return () => {
+            if (opener instanceof HTMLElement) {
+                opener.focus();
+            }
+        };
+    }, []);
     return (
-        <div role="status">
-            <p>Your move is still on its way. The library opens once it has arrived.</p>
+        <fieldset>
+            <legend>Your move is still on its way. The library opens once it has arrived.</legend>
+            <button ref={stayButton} onClick={stay}>Stay</button>
             <button onClick={leave}>Leave anyway</button>
-            <button onClick={stay}>Stay</button>
-        </div>
+        </fieldset>
     );
 }
 

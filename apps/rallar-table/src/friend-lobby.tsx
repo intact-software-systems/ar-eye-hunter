@@ -13,7 +13,6 @@ import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 
 import { ContinueButtons } from './kept-table/continue-buttons.tsx';
-import type { HeldTable } from './kept-table/held-table.ts';
 import { resolveKeptBoard } from './kept-table/kept-table.ts';
 import { useRunningTables } from './kept-table/running-tables.ts';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
@@ -97,7 +96,7 @@ function ActiveLobby(props: ActiveLobbyProps) {
     const Kept = selected && resolveKeptBoard(selected);
     const running = useRunningTables(user, lobby.attempt);
     if (table && Kept) {
-        return <KeptLobbyTable {...props} Kept={Kept} table={table} held={lobby.held} />;
+        return <KeptLobbyTable {...props} Kept={Kept} table={table} lobby={lobby} />;
     }
     if (table && (ready || table.resuming)) {
         return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
@@ -127,7 +126,12 @@ function ActiveLobby(props: ActiveLobbyProps) {
                         lobby={lobby}
                     />
                 )}
-                {!privateLink && <AccountAccess lobby={lobby} optional={!!game && !invitation} />}
+                {!privateLink && (
+                    <AccountAccess
+                        lobby={lobby}
+                        optional={!!game && !invitation && !gameNightNavigation.friendTable}
+                    />
+                )}
                 {table && <Waiting table={table} ready={() => setReady(true)} onEnd={props.onEnd} />}
                 {user && !table && !props.friends && !privateLink && (
                     <ChooseTable
@@ -171,14 +175,15 @@ function useTableLink(opened: string, clearError: () => void): TableLink {
 interface KeptLobbyTableProps extends Pick<ActiveLobbyProps, 'leave' | 'onEnd'> {
     readonly Kept: NonNullable<ReturnType<typeof resolveKeptBoard>>;
     readonly table: TableRoom;
-    readonly held: HeldTable;
+    readonly lobby: Pick<ReturnType<typeof useLobby>, 'held' | 'signedOut'>;
 }
 
-function KeptLobbyTable({ Kept, table, held, leave, onEnd }: KeptLobbyTableProps) {
+function KeptLobbyTable({ Kept, table, lobby: { held, signedOut }, leave, onEnd }: KeptLobbyTableProps) {
     return (
         <Kept
             table={table}
             leave={leave}
+            signedOut={signedOut}
             endTable={async (isWaiting) => {
                 await held.end(isWaiting);
                 leave();

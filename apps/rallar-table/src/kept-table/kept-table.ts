@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupSnapshot, PrincipalId } from '@shared/api/group-types.ts';
 
 import { catalogue, playerCounts } from '../catalogue.ts';
 import type { EndedTable } from '../party/group-table.tsx';
@@ -14,6 +14,8 @@ export interface KeptTableProps {
     /** Ends the game for both players, or closes the table that waits for it, and opens the library; rejects when it could not. */
     endTable(isWaiting: boolean): Promise<void>;
     onEnd(ended: EndedTable): void;
+    /** The player's sign-in ended. The table stays, and the lobby leads back to it after another sign-in. */
+    signedOut(): void;
 }
 
 /** The board of a game that the room keeps, or undefined for a game that lives in the pages or at the table server. */
@@ -38,7 +40,15 @@ export function resolveJoinedTable(
     ) {
         return;
     }
-    return { game, count, creator: group.ownerPrincipalId === principalId };
+    return { game, count, creator: isTableCreator(group, principalId) };
+}
+
+/** Only the room knows who created the table: the creator can also come in with the link for the friend. */
+export function isTableCreator(
+    { ownerPrincipalId }: GroupSnapshot['group'],
+    principalId: PrincipalId | undefined
+): boolean {
+    return ownerPrincipalId === principalId;
 }
 
 export function resolvePlayerCount(

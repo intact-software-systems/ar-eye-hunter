@@ -15,7 +15,7 @@ import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { catalogue } from './catalogue.ts';
-import { resolvePlayerCount } from './kept-table/kept-table.ts';
+import { isTableCreator, resolvePlayerCount } from './kept-table/kept-table.ts';
 import { leavePrivateTable } from './private/leave-private-table.ts';
 import { invitationBase, readInvitation } from './read-invitation.ts';
 import { scope } from './table-participants.ts';
@@ -88,11 +88,12 @@ export async function logout(signal: AbortSignal) {
 
 interface RoomOptions {
     readonly game: TableRoom['game'];
-    readonly signal: AbortSignal;
     readonly playerCount: number;
     readonly joinMode: 'code' | 'invite-only';
 }
-export async function openRoom({ game, signal, playerCount, joinMode }: RoomOptions) {
+
+/** A player who leaves does not stop this, because the server can have the room already. The caller then closes it. */
+export async function openRoom({ game, playerCount, joinMode }: RoomOptions) {
     const created = await rallar.rooms.create({
         ...scope,
         displayName: game.name,
@@ -101,8 +102,7 @@ export async function openRoom({ game, signal, playerCount, joinMode }: RoomOpti
         directoryListing: 'unlisted',
         maxMembers: playerCount,
         maxSpectators: 0,
-        maxSessionsPerMember: 1,
-        signal
+        maxSessionsPerMember: 1
     });
     return rallar.rooms.session(created.group);
 }
@@ -111,7 +111,7 @@ export async function createTable(
     signal: AbortSignal,
     playerCount = 2
 ): Promise<Either<string, TableRoom>> {
-    const room = await openRoom({ game, signal, playerCount, joinMode: 'code' });
+    const room = await openRoom({ game, playerCount, joinMode: 'code' });
     try {
         const code = await rallar.rooms.rotateJoinCode(room.roomRef, { signal });
         const link = toRoomEntryUrl(invitationBase().href, {
@@ -170,7 +170,7 @@ export async function admitPlayer(
                 : 'This table is for a different game. Use the original link from your friend.'
         );
     }
-    return Either.ofRight({ room, game, count, creator: false });
+    return Either.ofRight({ room, game, count, creator: isTableCreator(group, rallar.session()?.clientId) });
 }
 
 export async function leaveTable(table: TableRoom) {
@@ -187,8 +187,8 @@ export async function leaveTable(table: TableRoom) {
 
 /** The page forgets a room that it heard nothing of for a while, and then knows only who created the table. */
 function isOwner({ room, creator }: TableRoom): boolean {
-    const owner = room.snapshot()?.group.ownerPrincipalId;
-    return owner === undefined ? creator : owner === rallar.session()?.clientId;
+    const group = room.snapshot()?.group;
+    return group ? isTableCreator(group, rallar.session()?.clientId) : creator;
 }
 
 export async function reconnectTable(room: RallarRoomSession, signal: AbortSignal) {

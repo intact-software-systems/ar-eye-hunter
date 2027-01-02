@@ -1,4 +1,4 @@
-import { hasApiDenialCode, hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
+import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -8,6 +8,7 @@ import { gameNightNavigation, type FriendVisit } from '../game-night/game-night-
 import { forgetRoomVisit } from '../game-night/game-night-visits.ts';
 import { openPrivateTable } from '../private/open-private-table.ts';
 import { scope } from '../table-participants.ts';
+import { toOpenElsewhereRefusal } from '../table-refusal.ts';
 import type { TableRoom } from '../table-room.ts';
 import { resolveJoinedTable } from './kept-table.ts';
 
@@ -26,8 +27,9 @@ export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Prom
             await rallar.disconnect();
             throw error;
         }
-        if (hasApiDenialCode(error, 'member-session-limit-reached')) {
-            return Either.ofLeft('This game is open on another device. Close it there, or try again in two minutes.');
+        const openElsewhere = toOpenElsewhereRefusal(error);
+        if (openElsewhere) {
+            return Either.ofLeft(openElsewhere);
         }
         // A guest whose room is closed is no longer signed in.
         const statuses = visit.privateSeat ? [401, ...goneStatuses] : goneStatuses;

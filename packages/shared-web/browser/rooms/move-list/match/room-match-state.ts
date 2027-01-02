@@ -36,7 +36,7 @@ export interface RoomMatchState {
     readonly isSocketOpen: boolean;
     /** Whether the last read of the list succeeded; what was read before stays. */
     readonly isCurrent: boolean;
-    /** Why the last read failed, in words for the player. */
+    /** Why the last read failed, as `RoomMatchView.error`. */
     readonly error: string | null;
     readonly list: RoomMoveList | null;
     readonly moves: readonly RoomMoveList.Move[];

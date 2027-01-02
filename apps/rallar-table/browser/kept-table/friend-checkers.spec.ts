@@ -3,12 +3,12 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { AUTH_SESSION_STORAGE_KEY } from '@shared/api/api-config.ts';
 import type { Invitation } from '../../src/table-room.ts';
 import { openPrivateLobby } from '../invitations/private-lobby.ts';
-import { checkersTitle, createInvitation, play, register, startTable, type Account } from '../players.ts';
+import { checkersTitle, createInvitation, play, register, startTable } from '../players.ts';
+import { continueButton, signIn, waitsForFriend } from './continue-game.ts';
 import { closeTable, endGame } from './end-game.ts';
 
 const friendAway = 'Your friend is away. The game waits for them, and your own move still counts.';
 const friendEnded = 'Your friend ended the game. The table has closed.';
-const continueButton = (page: Page) => page.getByRole('button', { name: 'Continue Checkers' });
 
 /** A new page in the player's browser, as after the earlier one was closed. */
 async function continueGame(player: BrowserContext): Promise<Page> {
@@ -65,7 +65,6 @@ async function takeRematch(player: BrowserContext) {
 }
 
 const board = (page: Page) => page.getByRole('group', { name: 'Checkers board' });
-const waitsForFriend = 'Waiting for your friend. The game starts when you are both here.';
 const waitsForCreator = 'Ask your friend to open the game. It starts when you are both here.';
 
 /** A page of the player at the table that waits for its friend. */
@@ -139,12 +138,6 @@ test('a guest closes the page of the waiting table, returns for the friend and c
     await expect(continueButton(other)).toHaveCount(0);
     await Promise.all([host.close(), guest.close(), other.close()]);
 });
-
-async function signIn(page: Page, { name, password }: Account) {
-    await page.getByLabel('Username').fill(name);
-    await page.getByLabel('Password').fill(password);
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-}
 
 test('a second device learns that the game is open elsewhere, and continues it once it is not', async ({ browser }) => {
     test.setTimeout(120000);

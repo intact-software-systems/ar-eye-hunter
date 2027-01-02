@@ -4,6 +4,8 @@ import type { PlayedRoomMatch } from '@shared-react/room-match/use-room-match.ts
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 
 interface MatchNoticesProps extends Pick<PlayedRoomMatch, 'view' | 'reconnect'> {
+    /** Why the page is not connected, in words for the player; null where only the lost connection is worth saying. */
+    readonly error: string | null;
     /** Said of a move after the list reached its longest length. */
     readonly tooLong: string;
     /** Shown while the other player is away. */
@@ -11,8 +13,8 @@ interface MatchNoticesProps extends Pick<PlayedRoomMatch, 'view' | 'reconnect'> 
 }
 
 /** What the page waits for, and why a move did not count. */
-export function MatchNotices({ view, reconnect, tooLong, away }: MatchNoticesProps) {
-    const { status, isConnected, error, isFull, ownMove, refusal } = view;
+export function MatchNotices({ view, reconnect, error, tooLong, away }: MatchNoticesProps) {
+    const { status, isConnected, isFull, ownMove, refusal } = view;
     const isPlaying = status === 'playing';
     return (
         <>

@@ -16,7 +16,8 @@ import type { EndedTable } from '../../src/party/group-table.tsx';
 import type { TableRoom } from '../../src/table-room.ts';
 
 const roomRef = { applicationId: 'rallar-table', workspaceId: 'default', groupId: 'table' };
-const both = createGroupSnapshotFixture({ ...roomRef, sessionIds: ['ada', 'ben'] });
+const fixture = createGroupSnapshotFixture({ ...roomRef, sessionIds: ['ada', 'ben'] });
+const both: GroupSnapshot = { ...fixture, group: { ...fixture.group, joinMode: 'code' } };
 const page = vi.hoisted((): { view: RoomMatchView; played: Parameters<PlayedRoomMatch['play']>[]; } => ({
     view: {} as RoomMatchView,
     played: []
@@ -50,6 +51,7 @@ let left: boolean;
 let closed: ('table' | 'game')[];
 let canEnd: boolean;
 let endSession: () => void;
+let signedOut: boolean;
 
 beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -65,15 +67,18 @@ beforeEach(() => {
     ended = [];
     closed = [];
     left = false;
+    signedOut = false;
     canEnd = true;
     page.played = [];
     snapshot = both;
     container = document.createElement('div');
+    document.body.append(container);
     root = createRoot(container);
 });
 
 afterEach(async () => {
     await act(async () => root.unmount());
+    container.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
@@ -102,6 +107,9 @@ async function show(view: Partial<RoomMatchView>, { moves = [], table: options }
                     closed.push(isWaiting ? 'table' : 'game');
                 }}
                 onEnd={(end) => ended.push(end)}
+                signedOut={() => {
+                    signedOut = true;
+                }}
             />
         )
     );
@@ -141,6 +149,79 @@ it('keeps waiting when a friend leaves before the start, also after a return', a
     expect(container.textContent).toContain('Your friend can use the invitation you sent.');
 });
 
+const invited = (status: 'left' | 'active' | 'invited'): GroupSnapshot => {
+    return {
+        ...both,
+        group: { ...both.group, joinMode: 'invite-only' },
+        members: both.members.map((member) => member.principalId === 'ben' ? { ...member, status } as GroupMember : member)
+    };
+};
+
+it('ends a waiting table that only its invited friend could enter, once that friend left', async () => {
+    snapshot = invited('active');
+    await show(waiting);
+    expect(container.textContent).not.toContain('the invitation you sent');
+    snapshot = invited('left');
+    await act(async () => tellRoomChange());
+    expect(ended.map(({ status }) => status)).toEqual(['Your friend left before the game started. The table has closed.']);
+});
+
+it('waits for a friend whose invitation is open, and for a guest, who can come back with the link', async () => {
+    snapshot = invited('invited');
+    await show(waiting);
+    snapshot = { ...invited('left'), group: { ...invited('left').group, temporaryPlayerRoom: true } } as GroupSnapshot;
+    await show(waiting, { table: { temporary: {} } });
+    await act(async () => tellRoomChange());
+    expect(ended).toEqual([]);
+});
+
+it('tells the result of a game whose invited friend left, and not that it never started', async () => {
+    snapshot = invited('left');
+    await show({ ...waiting, isConnected: false });
+    expect(ended).toEqual([]);
+    await show({}, { moves: [[2, { resign: true }]] });
+    expect(ended.map(({ result, status }) => [result, status])).toEqual([
+        ['You won · Resignation', 'Your friend ended the game. The table has closed.']
+    ]);
+});
+
+it('ends nothing before it knows whether the game started', async () => {
+    await show({ ...waiting, isConnected: false });
+    expect(container.textContent).toContain('Connecting to table…');
+    expect(container.textContent).not.toMatch(/End game|Close table/);
+    expect(container.textContent).toContain('Game library');
+});
+
+it('says in plain words that the table cannot be read', async () => {
+    await show({ ...waiting, isConnected: false, error: 'Failed to fetch' });
+    expect(container.textContent).toContain('Cannot reach the table. Trying again…');
+    await show({ isConnected: false, error: 'Failed to fetch' });
+    expect(container.textContent).toContain('Connection lost. Trying again…');
+    expect(container.textContent).not.toContain('Failed to fetch');
+});
+
+it('keeps the meaning of an open question while the connection is lost, and takes no answer until it is back', async () => {
+    await show(waiting);
+    await press('Close table');
+    await show({ ...waiting, isConnected: false });
+    expect(container.textContent).toContain('Close this table? You cannot return to it later.');
+    await press('Close now');
+    expect(closed).toEqual([]);
+    await show(waiting);
+    await press('Close now');
+    expect(closed).toEqual(['table']);
+});
+
+it('asks again when the game started behind an open question', async () => {
+    await show(waiting);
+    await press('Close table');
+    await show({ status: 'rules-differ' });
+    expect(container.textContent).not.toContain('Close this table?');
+    await press('End game');
+    await press('End for both');
+    expect(closed).toEqual(['game']);
+});
+
 it('does not say who ended a table that closed', async () => {
     await show(waiting);
     snapshot = { ...both, group: { ...both.group, status: 'archived' } } as GroupSnapshot;
@@ -168,6 +249,18 @@ it('leaves only after the last move has arrived, or when the player says so', as
     expect(left).toBe(true);
 });
 
+it('moves the focus to the choice about an unsent move, and back to where it was', async () => {
+    await show({ ownMove: 'sending' });
+    const library = [...container.querySelectorAll('button')].find(({ textContent }) => textContent === '← Library')!;
+    library.focus();
+    await press('← Library');
+    expect(document.activeElement?.textContent).toBe('Stay');
+    expect(document.activeElement?.closest('fieldset')?.querySelector('legend')?.textContent)
+        .toBe('Your move is still on its way. The library opens once it has arrived.');
+    await press('Stay');
+    expect(document.activeElement).toBe(library);
+});
+
 it('stays when the last move was refused, and leaves at once without one', async () => {
     await show({ ownMove: 'unanswered' });
     await press('← Library');
@@ -184,11 +277,10 @@ it('leaves an unsent move behind when the player insists', async () => {
     expect(left).toBe(true);
 });
 
-it('says that the sign-in ended instead of trying for ever', async () => {
+it('hands the player whose sign-in ended back to the lobby, and the game goes on', async () => {
     await show({ isConnected: false });
     await act(async () => endSession());
-    expect(container.textContent).toContain('Your sign-in has ended.');
-    expect(container.textContent).not.toContain('Trying again…');
+    expect(signedOut).toBe(true);
     expect(ended).toEqual([]);
 });
 

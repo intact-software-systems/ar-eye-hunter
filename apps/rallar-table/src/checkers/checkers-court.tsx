@@ -81,6 +81,7 @@ export function CourtBoard({ view, play, reconnect }: PlayedRoomMatch) {
                 <MatchNotices
                     view={view}
                     reconnect={reconnect}
+                    error={view.error}
                     tooLong="this game has reached its longest length."
                     away="Your opponent is away. The game waits for them, and your own move still counts."
                 />

@@ -15,7 +15,10 @@ export interface RoomMatchView {
     readonly status: RoomMatchView.Status;
     /** False while this page cannot hear of new moves. What it showed stays, and it comes back by itself. */
     readonly isConnected: boolean;
-    /** Why the list cannot be read, in words for the player; null while it can, or while no reason is known. */
+    /**
+     * Why the list cannot be read; null while it can, or while no reason is known. After a failed request it can be the
+     * browser's own text, such as `Failed to fetch`.
+     */
     readonly error: string | null;
     /** False while another player is away. This player's own moves still count. */
     readonly isFull: boolean;
