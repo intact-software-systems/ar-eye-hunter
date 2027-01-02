@@ -8,8 +8,8 @@ import {
     Trick,
     useHandSelection
 } from './hearts/hand-controls.tsx';
-import { computeTable, type HeartsTable } from './hearts/hearts-hand.ts';
 import { type Play } from './hearts/hearts-rules.ts';
+import { computeTable, type HeartsTable } from './hearts/hearts-table.ts';
 
 const lessons = ['Opening lead', 'Pass left'] as const;
 type Lesson = typeof lessons[number];

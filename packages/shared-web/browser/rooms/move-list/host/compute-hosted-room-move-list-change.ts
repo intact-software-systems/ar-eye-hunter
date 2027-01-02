@@ -35,7 +35,8 @@ export function computeHostedRoomMoveListChange(
         {
             snapshot: snapshot && toObservedRoomPresence(snapshot, nowEpochMs),
             nowEpochMs,
-            list: log && log.list
+            list: log && log.list,
+            hidden: null
         },
         player,
         change

@@ -70,7 +70,7 @@ export class RoomPlayersFixture {
             } as GroupMember);
         }
         for (const session of snapshot.activeSessions) {
-            await this.admit(session);
+            await this.admitSession(session);
         }
     }
 
@@ -80,7 +80,7 @@ export class RoomPlayersFixture {
         await this.groups.putPresenceSession({ ...session!, expiresAtEpochMs: Date.now() + (present ? 60_000 : -1) });
     }
 
-    private async admit(session: GroupPresenceSession): Promise<void> {
+    private async admitSession(session: GroupPresenceSession): Promise<void> {
         const { sessionId, generationId, generationVersion, connectedAtEpochMs, principalId } = session;
         await this.groups.putPresenceSession({ ...session, expiresAtEpochMs: Date.now() + 60_000 });
         const admission = {
@@ -99,7 +99,7 @@ export class RoomPlayersFixture {
         const session = (await this.groups.findPresenceSession({ ...PLAYERS_ROOM, sessionId: principalId }))!;
         await this.leave(principalId);
         await this.changeMember(principalId, { status: 'active' });
-        await this.admit(session);
+        await this.admitSession(session);
     }
 
     leave(principalId: string): Promise<void> {
@@ -165,7 +165,8 @@ export class RoomPlayersFixture {
         return { roomRef: PLAYERS_ROOM, principalId, sessionId: principalId, requestId, change };
     }
 
-    protected async deliver(): Promise<void> {
+    /** One pass of a worker over the queued commands. */
+    async deliver(): Promise<void> {
         await this.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
     }
 
@@ -174,14 +175,26 @@ export class RoomPlayersFixture {
         operation: RallarServerAppInbox.Operation<Command, Outcome>,
         command: Command
     ): Promise<Outcome> {
+        const admission = await this.admit(operation, command);
+        for (let delivery = 0; delivery < 3; delivery++) {
+            await this.deliver();
+        }
+        return await this.readOutcome(admission);
+    }
+
+    async admit<Command extends RoomPlayerRequest, Outcome>(
+        operation: RallarServerAppInbox.Operation<Command, Outcome>,
+        command: Command
+    ): Promise<RallarServerAppInbox.Admission<Outcome>> {
         const admitted = await operation.enqueue({ command, traceId: command.requestId });
         if (admitted.right === undefined) {
             throw new Error(`Room command refused at admission: ${admitted.left!.code}`);
         }
-        for (let delivery = 0; delivery < 3; delivery++) {
-            await this.deliver();
-        }
-        const outcome = await admitted.right.wait();
+        return admitted.right;
+    }
+
+    async readOutcome<Outcome>(admission: RallarServerAppInbox.Admission<Outcome>): Promise<Outcome> {
+        const outcome = await admission.wait();
         if (outcome.right === undefined) {
             throw new Error(`Room command failed: ${outcome.left!.code}`);
         }

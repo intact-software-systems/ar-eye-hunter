@@ -2,8 +2,10 @@ import { authorizationDenied } from '@shared-server/http/request-auth-service.ts
 import type { RoomMoveListRepository } from '@shared-server/rallar-system/room-move-lists/room-move-list-repository.ts';
 import type { RoomMoveListService } from '@shared-server/rallar-system/room-move-lists/room-move-list-service.ts';
 import { requirePositiveInteger } from '@shared/api/exact-object-decoding.ts';
+import type { RoomPlayerSession } from '@shared/api/group-presence/present-room-players.ts';
 import { decodeRoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
 import type { Context, Hono } from 'hono';
 
 import {
@@ -13,18 +15,25 @@ import {
     ROOM_PATH,
     type RoomPlayerRequestDependencies
 } from '../room-players/room-player-request.ts';
+import { ApiMutationRouteFailure, createApiMutationFailure } from '../routes/api-mutation-route-failure.ts';
 
 export interface RoomMoveListRouteDependencies extends RoomPlayerRequestDependencies {
     readonly change: Pick<RoomMoveListService['change'], 'submit'>;
-    readonly moveLists: Pick<RoomMoveListRepository, 'readPage'>;
+    readonly moveLists: Pick<RoomMoveListRepository, 'readPage' | 'readOwnShare'>;
 }
+
+const MOVE_LIST_PATH = `${ROOM_PATH}/move-list`;
 
 export function registerRoomMoveListRoutes(app: Hono, dependencies: RoomMoveListRouteDependencies): void {
     app.get(
-        `${ROOM_PATH}/move-list`,
+        MOVE_LIST_PATH,
         (context) => respondToRoomRead(context, () => readRoomMoveListPage(context, dependencies))
     );
-    app.post(`${ROOM_PATH}/move-list/requests/:requestId`, (context) =>
+    app.get(
+        `${MOVE_LIST_PATH}/shares/:deal`,
+        (context) => respondToRoomRead(context, () => readOwnRoomShare(context, dependencies))
+    );
+    app.post(`${MOVE_LIST_PATH}/requests/:requestId`, (context) =>
         respondToRoomPlayerChange(context, {
             dependencies,
             decodeChange: decodeRoomMoveListChange,
@@ -36,12 +45,41 @@ async function readRoomMoveListPage(
     context: Context,
     dependencies: RoomMoveListRouteDependencies
 ): Promise<RoomMoveList.Read> {
-    const { roomRef, principalId } = await requireRoomPlayerSession(context, dependencies);
-    const room = await dependencies.readRoom(roomRef);
-    if (!room?.members.some((member) => member.principalId === principalId && member.status === 'active')) {
-        throw authorizationDenied('Only current room members can read the move list.');
-    }
+    const { roomRef } = await requireActiveMember(context, dependencies);
     const fromNumber = Number(context.req.query('from') ?? '1');
     requirePositiveInteger(fromNumber, 'First room move number');
     return await dependencies.moveLists.readPage(roomRef, fromNumber);
+}
+
+async function readOwnRoomShare(context: Context, dependencies: RoomMoveListRouteDependencies): Promise<RoomShare> {
+    const { roomRef, principalId } = await requireActiveMember(context, dependencies);
+    const deal = Number(context.req.param('deal'));
+    requirePositiveInteger(deal, 'Room deal number');
+    const share = await dependencies.moveLists.readOwnShare(roomRef, deal, principalId);
+    if (share.left !== undefined) {
+        throw toShareRefusal(share.left);
+    }
+    return share.right!;
+}
+
+async function requireActiveMember(
+    context: Context,
+    dependencies: RoomMoveListRouteDependencies
+): Promise<RoomPlayerSession> {
+    const player = await requireRoomPlayerSession(context, dependencies);
+    const room = await dependencies.readRoom(player.roomRef);
+    if (!room?.members.some((member) => member.principalId === player.principalId && member.status === 'active')) {
+        throw authorizationDenied('Only current room members can read the move list.');
+    }
+    return player;
+}
+
+function toShareRefusal(refusal: RoomMoveListRepository.ShareRefusal): Error {
+    return refusal === 'not-seated'
+        ? authorizationDenied('Only a seat of the move list has a share.')
+        : new ApiMutationRouteFailure(createApiMutationFailure({
+            code: refusal,
+            status: 404,
+            message: 'The current move list has no such deal.'
+        }));
 }

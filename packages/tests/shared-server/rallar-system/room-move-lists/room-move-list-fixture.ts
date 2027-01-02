@@ -1,9 +1,11 @@
+import type { RoomMoveListCommand } from '@shared-server/rallar-system/room-move-lists/room-move-list-command.ts';
 import { RoomMoveListRepository } from '@shared-server/rallar-system/room-move-lists/room-move-list-repository.ts';
 import { RoomMoveListService } from '@shared-server/rallar-system/room-move-lists/room-move-list-service.ts';
-import type { RoomPlayerCommand } from '@shared-server/rallar-system/room-players/room-player-command.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupMember } from '@shared/api/group-types.ts';
+import type { RoomDeal } from '@shared/api/room-move-lists/room-deal.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
+import { drawForDeal } from '@shared/random/draw-for-deal.ts';
 
 import { createAuditStampFixture } from '../../../shared-web/authoritative-group-fixtures.ts';
 import { toCourtRoomSnapshot } from '../../../shared/to-court-room-snapshot.ts';
@@ -13,7 +15,9 @@ import { PLAYERS_ROOM, RoomPlayersFixture } from '../room-players/room-players-f
 
 export class RoomMoveListFixture extends RoomPlayersFixture {
     readonly moveLists: RoomMoveListRepository;
-    private readonly service: RoomMoveListService;
+    readonly service: RoomMoveListService;
+    /** Every draw of a shuffle. */
+    readonly draws: number[] = [];
 
     constructor(storage: ResourceInboxTestStorage) {
         super(storage);
@@ -22,8 +26,15 @@ export class RoomMoveListFixture extends RoomPlayersFixture {
             appInbox: this.queue.inbox,
             groups: this.groups,
             moveLists: this.moveLists,
-            nowEpochMs: Date.now
+            nowEpochMs: Date.now,
+            random: () => this.draw()
         }, { serviceId: 'move-list-test', finishedRetentionMs: 60_000 });
+    }
+
+    private draw(): number {
+        const drawn = drawForDeal();
+        this.draws.push(drawn);
+        return drawn;
     }
 
     /** Makes the seeded room the court room of an event, with a seat for each of its members. */
@@ -36,7 +47,7 @@ export class RoomMoveListFixture extends RoomPlayersFixture {
         }
     }
 
-    change(command: RoomPlayerCommand<RoomMoveListChange>): Promise<RoomMoveListChange.Outcome> {
+    change(command: RoomMoveListCommand): Promise<RoomMoveListChange.Outcome> {
         return this.run(this.service.change, command);
     }
 
@@ -46,6 +57,14 @@ export class RoomMoveListFixture extends RoomPlayersFixture {
 
     append(principalId: string, expectedNumber: number, value: ApiJsonValue = { step: expectedNumber }) {
         return this.change(this.command(principalId, { action: 'append', listId: 'list-1', expectedNumber, value }));
+    }
+
+    deal(principalId: string, expectedNumber: number, deal: RoomDeal) {
+        return this.change(this.command(principalId, { action: 'deal', listId: 'list-1', expectedNumber, ...deal }));
+    }
+
+    pass(principalId: string, deal: number, values: readonly string[]) {
+        return this.change(this.command(principalId, { action: 'pass', listId: 'list-1', deal, values }));
     }
 
     report(principalId: string, lastNumber: number, value: ApiJsonValue) {

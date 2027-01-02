@@ -87,8 +87,6 @@ details p { max-width: 70ch; line-height: 1.55; margin-bottom: .7rem; }
 .cards:not(:has(.catalogue-page)) button:disabled:not(.hand button) { background:#d9ded3; color:#49564b; }
 .cards:not(:has(.catalogue-page)) input { width:100%; padding:.8rem; font-size:1rem; border:1px solid #637c72; border-radius:.5rem; }
 .cards:not(:has(.catalogue-page)) img { display:block; max-width:100%; }
-.eights .hand button:disabled { opacity: .72; }
-.cards [aria-label="Choose suit"] { display:flex; gap:.4rem; flex-wrap:wrap; margin-bottom:1rem; }
 
 .cards:has(.catalogue-page) > :is(.intro, details) { display: none; }
 .cards .game-entry { width: 100%; }

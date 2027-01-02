@@ -299,6 +299,12 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         requestId: 'movelist-append-first-move-{runId}'
     },
     {
+        actionNames: ['playerADealsHiddenValues', 'playerARetriesTheDealAndGetsItsReceipt'],
+        file: `${apiV1RecipeDirectory}/api-v1-room-move-list.json`,
+        kind: 'sequential-replay',
+        requestId: 'movelist-deal-second-list-{runId}'
+    },
+    {
         actionNames: ['playerAAgrees', 'playerARetriesItsAgreementAndGetsItsReceipt'],
         file: `${apiV1RecipeDirectory}/api-v1-room-viewing.json`,
         kind: 'sequential-replay',

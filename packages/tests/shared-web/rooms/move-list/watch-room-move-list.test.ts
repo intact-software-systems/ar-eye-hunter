@@ -255,6 +255,16 @@ it('reads the list after an answer that it does not show yet, although no notice
     stopOpened();
 });
 
+it('reads the list after a pass that came too late, because this player’s other page passed', async () => {
+    stored.append(1);
+    const stop = await changeUnnoticed({ action: 'pass', listId: 'list-1', deal: 1, values: ['a'] }, () => {
+        stored.append(1);
+        return { status: 'refused', code: 'pass-closed' };
+    });
+    expect(deliveredNumbers()).toEqual([1, 2]);
+    stop();
+});
+
 it('reads once for a change whose notice comes after its answer', async () => {
     const stop = await changeUnnoticed({ action: 'append', listId: 'list-1', expectedNumber: 1, value: 'list-1' }, () => {
         stored.append(1);

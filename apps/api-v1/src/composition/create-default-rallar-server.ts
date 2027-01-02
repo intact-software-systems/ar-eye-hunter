@@ -28,6 +28,7 @@ import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-p
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
+import { drawForDeal } from '@shared/random/draw-for-deal.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { resolveExposedGarbageCollector } from '@shared/runtime-health/resolve-exposed-garbage-collector.ts';
 
@@ -681,7 +682,10 @@ function createDefaultApiV1RoomPlayerServices(
     };
     const moveLists = new RoomMoveListRepository(runtimeStateRepository);
     return {
-        roomMoveLists: { change: new RoomMoveListService({ ...dependencies, moveLists }, config).change, moveLists },
+        roomMoveLists: {
+            change: new RoomMoveListService({ ...dependencies, moveLists, random: drawForDeal }, config).change,
+            moveLists
+        },
         roomViewing: new RoomViewingService({
             ...dependencies,
             viewings: new RoomViewingRepository(runtimeStateRepository),

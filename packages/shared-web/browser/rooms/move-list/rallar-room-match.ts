@@ -1,8 +1,11 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { computePresentRoomPlayers } from '@shared/api/group-presence/present-room-players.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupRef, PrincipalId } from '@shared/api/group-types.ts';
+import type { RoomMoveRequest } from '@shared/api/room-move-lists/compute-requested-room-move.ts';
+import type { RoomDeal, RoomShareProof } from '@shared/api/room-move-lists/room-deal.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
+import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
@@ -16,15 +19,18 @@ import { resolveRoomMatchChange } from './match/resolve-room-match-change.ts';
 import { RoomMatchRequest } from './match/room-match-request.ts';
 import {
     NO_ROOM_MATCH_STATE,
+    resolveDueShare,
+    toNextRoomMatchListId,
     toRoomMatchState,
     type RoomMatchRules,
     type RoomMatchState
 } from './match/room-match-state.ts';
+import { RoomShareReader } from './match/room-share-reader.ts';
 import { RallarRoomMoveList } from './rallar-room-move-list.ts';
 
 export namespace RallarRoomMatch {
     export interface Dependencies {
-        readonly list: Pick<RallarRoomMoveList, 'open' | 'append' | 'report' | 'watch' | 'close'>;
+        readonly list: Pick<RallarRoomMoveList, RoomMoveListChange['action'] | 'readShare' | 'watch' | 'close'>;
         readonly timers: Timers;
         readonly session: () => AuthSession | undefined;
         readonly readSnapshot: () => GroupSnapshot | undefined;
@@ -46,6 +52,7 @@ export class RallarRoomMatch {
     private readonly dependencies: RallarRoomMatch.Dependencies;
     private readonly rules: RoomMatchRules;
     private readonly request: RoomMatchRequest;
+    private readonly shares: RoomShareReader;
     private readonly listeners = new Set<(view: RoomMatchView) => void>();
     private readonly subscriptions = new SubscriptionScope();
     private state: RoomMatchState = NO_ROOM_MATCH_STATE;
@@ -58,8 +65,13 @@ export class RallarRoomMatch {
         this.request = new RoomMatchRequest({
             list,
             timers,
-            onRefused: (code) => this.updateRefusedMove(code),
-            onUnanswered: () => this.updateUnansweredMove()
+            onRefused: (code) => this.updateRefusedChange(code),
+            onUnanswered: () => this.updateUnansweredChange()
+        });
+        this.shares = new RoomShareReader({
+            list,
+            timers,
+            onShare: (share, version) => this.update({ ...this.state, held: { share, version } })
         });
         this.view = computeRoomMatchView(this.state, rules);
         this.subscriptions
@@ -79,35 +91,62 @@ export class RallarRoomMatch {
         return () => this.listeners.delete(listener);
     }
 
-    /** Plays this player's move after the moves shown now. It does nothing while an earlier one is on its way. */
-    play(value: ApiJsonValue): void {
-        const { list, ownMove } = this.state;
-        if (list === null || ownMove !== null || this.view.status !== 'playing') {
-            return;
+    /**
+     * Plays this player's move after the moves shown now. `proof` says what it claims about this player's own share, and
+     * the server refuses a false one. Like `deal` and `pass`, it does nothing while an earlier one is on its way.
+     */
+    play(value: ApiJsonValue, proof?: RoomShareProof): void {
+        this.send((list) => ({
+            action: 'append',
+            ...toNextPlace(list),
+            value,
+            ...(proof === undefined ? {} : { proof })
+        }));
+    }
+
+    /** Deals the values. Another player's deal can come first, and then this one is dropped without a word. */
+    deal(deal: RoomDeal): void {
+        this.send((list) => ({ action: 'deal', ...toNextPlace(list), ...deal }));
+    }
+
+    /** Passes values of this player's share of a deal, whatever the other seats send meanwhile. */
+    pass(deal: number, values: readonly string[]): void {
+        this.send(({ listId }) => ({ action: 'pass', listId, deal, values }));
+    }
+
+    /** Opens the next list after a finished match, in a room that plays one match after another. */
+    playAgain(): void {
+        const { list } = this.state;
+        if (this.rules.matchId === null && list !== null && list.result !== null) {
+            this.update({ ...this.state, nextListId: toNextRoomMatchListId(list) });
         }
-        this.update({
-            ...this.state,
-            refusal: null,
-            ownMove: { value, expectedNumber: list.lastNumber + 1, isUnanswered: false }
-        });
     }
 
     close(): void {
         this.subscriptions.unsubscribe();
         this.request.stop();
+        this.shares.stop();
         this.listeners.clear();
         this.dependencies.list.close();
     }
 
+    private send(toRequest: (list: RoomMoveList) => RoomMoveRequest): void {
+        const { list, ownChange } = this.state;
+        if (list !== null && ownChange === null && this.view.status === 'playing') {
+            this.update({
+                ...this.state,
+                refusal: null,
+                ownChange: { request: toRequest(list), isUnanswered: false }
+            });
+        }
+    }
+
     private update(state: RoomMatchState): void {
         const { session, isSocketOpen } = this.dependencies;
-        this.state = {
-            ...state,
-            principalId: session()?.clientId,
-            isFull: this.isFull(),
-            isSocketOpen: isSocketOpen()
-        };
+        const principalId = session()?.clientId;
+        this.state = { ...state, principalId, ...this.readPlayers(principalId), isSocketOpen: isSocketOpen() };
         this.request.setDue(resolveRoomMatchChange(this.state, this.rules));
+        this.shares.setDue(resolveDueShare(this.state, this.rules));
         const view = computeRoomMatchView(this.state, this.rules);
         if (!jsonEquals(view, this.view)) {
             this.view = view;
@@ -115,33 +154,49 @@ export class RallarRoomMatch {
         }
     }
 
-    private isFull(): boolean {
+    private readPlayers(
+        principalId: PrincipalId | undefined
+    ): Pick<RoomMatchState, 'capacity' | 'isFull' | 'isPlayer'> {
         const snapshot = this.dependencies.readSnapshot();
         const nowEpochMs = this.dependencies.nowEpochMs();
-        return snapshot !== undefined && nowEpochMs !== undefined &&
-            computePresentRoomPlayers(toObservedRoomPresence(snapshot, nowEpochMs), nowEpochMs).length ===
-                snapshot.group.maxMembers;
+        if (snapshot === undefined || nowEpochMs === undefined) {
+            return { capacity: 0, isFull: false, isPlayer: false };
+        }
+        const players = computePresentRoomPlayers(toObservedRoomPresence(snapshot, nowEpochMs), nowEpochMs);
+        const { maxMembers } = snapshot.group;
+        return {
+            capacity: maxMembers ?? 0,
+            isFull: players.length === maxMembers,
+            isPlayer: players.some((player) => player.principalId === principalId)
+        };
     }
 
     /**
      * A page that is not back in the room yet sends its move again. After a `number-conflict` the list shows which move
-     * has the number, and that can be this one after a lost answer. Another refusal is final.
+     * has the number, and that can be this one after a lost answer. After `pass-closed` the list shows this player's
+     * earlier pass. Another refusal is final.
      */
-    private updateRefusedMove(code: RoomMoveListChange.Refusal): void {
+    private updateRefusedChange(code: RoomMoveListChange.Refusal): void {
         if (code === 'not-present-player') {
-            this.updateUnansweredMove();
+            this.updateUnansweredChange();
         }
-        else if (code !== 'number-conflict' && this.state.ownMove) {
-            this.update({ ...this.state, ownMove: null, refusal: code });
+        else if (code !== 'number-conflict' && this.state.ownChange) {
+            this.update({ ...this.state, ownChange: null, refusal: code === 'pass-closed' ? null : code });
         }
     }
 
-    private updateUnansweredMove(): void {
-        const { ownMove } = this.state;
-        if (ownMove) {
-            this.update({ ...this.state, ownMove: { ...ownMove, isUnanswered: true } });
+    private updateUnansweredChange(): void {
+        const { ownChange } = this.state;
+        if (ownChange) {
+            this.update({ ...this.state, ownChange: { ...ownChange, isUnanswered: true } });
         }
     }
+}
+
+function toNextPlace(
+    { listId, lastNumber }: RoomMoveList
+): Pick<RoomMoveListChange.Append, 'listId' | 'expectedNumber'> {
+    return { listId, expectedNumber: lastNumber + 1 };
 }
 
 /** The `rallar` object fits as the browser. */

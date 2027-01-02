@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { computeRoomMoveListChange } from '@shared/api/room-move-lists/compute-room-move-list-change.ts';
+import { decodeRoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
@@ -16,7 +17,7 @@ function withoutBen(snapshot: GroupSnapshot): GroupSnapshot {
 
 function open(snapshot: GroupSnapshot, listId: string, list: RoomMoveListRecord | null = null) {
     return computeRoomMoveListChange(
-        { snapshot, nowEpochMs: 2, list },
+        { snapshot, nowEpochMs: 2, list, hidden: null },
         { roomRef: snapshot.group, principalId: 'ada', sessionId: 'ada' },
         { action: 'open', listId, rulesId: 'rules@1' }
     );
@@ -47,4 +48,17 @@ it('leaves the list id and the missing players of any other room to its players'
         status: 'opened',
         list: { listId: 'any-list', seats: [{ seat: 1, principalId: 'ada' }] }
     });
+});
+
+it('opens a list for an asked number of seats only while exactly so many players are present', () => {
+    const openFor = (snapshot: GroupSnapshot, seatCount: number) =>
+        computeRoomMoveListChange(
+            { snapshot, nowEpochMs: 2, list: null, hidden: null },
+            { roomRef: snapshot.group, principalId: 'ada', sessionId: 'ada' },
+            decodeRoomMoveListChange({ action: 'open', listId: 'any-list', rulesId: 'rules@1', seatCount })
+        ).outcome;
+    expect(openFor(ordinary, 2)).toMatchObject({ status: 'opened', list: { seats: [{ seat: 1 }, { seat: 2 }] } });
+    expect(openFor(withoutBen(ordinary), 2)).toEqual({ status: 'refused', code: 'players-missing' });
+    expect(openFor(ordinary, 1)).toEqual({ status: 'refused', code: 'too-many-players' });
+    expect(() => openFor(ordinary, 0)).toThrow();
 });

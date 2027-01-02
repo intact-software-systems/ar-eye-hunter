@@ -196,6 +196,7 @@ export function toRouteRequestPath(routePath: string, session: AuthSession): str
         ...TEST_SCOPE,
         groupId: 'room',
         requestId: REQUEST_ID,
+        deal: '1',
         principalId: session.clientId,
         clientInstanceId: 'browser',
         sessionId: session.sessionId,

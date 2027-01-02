@@ -128,6 +128,10 @@ async function enterRoom(page: Page, room: GroupRef, invitationSecret: string | 
     const state = await rallar.evaluateHandle(async (rallar, { room, sharedWeb }) => {
         const { RallarRoomMoveList }: typeof import('@shared-web/browser/rooms/move-list/rallar-room-move-list.ts') =
             await import(`${sharedWeb}rooms/move-list/rallar-room-move-list.ts`);
+        const { createHostedRoomMoveList }:
+            typeof import('@shared-web/browser/rooms/move-list/host/create-hosted-room-move-list.ts') = await import(
+                `${sharedWeb}rooms/move-list/host/create-hosted-room-move-list.ts`
+            );
         const carriers: Carrier[] = [];
         const channel = { topicId: 'room.move-list-host', typeId: 'room.move-list-host' };
         rallar.messages.rtc.onMessage(channel, () => void carriers.push('rtc'));
@@ -136,7 +140,7 @@ async function enterRoom(page: Page, room: GroupRef, invitationSecret: string | 
             (message) => void carriers.push(message.raw.delivery?.reliability === 'fast' ? 'ws' : 'ws-stored')
         );
         const updates: RoomMoveListPlace.Update[] = [];
-        const list = new RallarRoomMoveList(rallar, room, { place: 'host' });
+        const list = new RallarRoomMoveList(rallar, room, { place: createHostedRoomMoveList });
         list.watch((update) => void updates.push(update));
         return { rallar, list, updates, carriers };
     }, { room, sharedWeb });

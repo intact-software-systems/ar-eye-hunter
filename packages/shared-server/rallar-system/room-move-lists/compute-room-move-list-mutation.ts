@@ -16,7 +16,13 @@ import {
     type RoomPlayerMutationConfig
 } from '../room-players/room-player-mutation.ts';
 import type { RoomMoveListRead } from './room-move-list-service.ts';
-import { ROOM_MOVE_LISTS_NAMESPACE, ROOM_MOVES_NAMESPACE, roomMoveStorageKey } from './room-move-list-storage.ts';
+import {
+    ROOM_MOVE_LISTS_NAMESPACE,
+    ROOM_MOVES_NAMESPACE,
+    ROOM_SHARES_NAMESPACE,
+    roomMoveStorageKey,
+    roomSharesStorageKey
+} from './room-move-list-storage.ts';
 
 export function computeRoomMoveListMutation(
     read: RoomMoveListRead,
@@ -24,7 +30,12 @@ export function computeRoomMoveListMutation(
 ): ComputedRoomPlayerChange<RoomMoveListChange.Outcome> {
     const { command, traceId, nowEpochMs, room, list } = read;
     const { outcome, write } = computeRoomMoveListChange(
-        { snapshot: room?.group.snapshot ?? null, nowEpochMs, list: list?.value ?? null },
+        {
+            snapshot: room?.group.snapshot ?? null,
+            nowEpochMs,
+            list: list?.value ?? null,
+            hidden: { shuffled: command.shuffled ?? null, shares: read.shares?.value ?? null }
+        },
         command,
         command.change
     );
@@ -40,7 +51,7 @@ export function computeRoomMoveListMutation(
         // An opening replaces the moves it read, and a concurrent room deletion has not read its new list.
         fencesRoom: command.change.action === 'open',
         guard: toListGuard(read, write),
-        effects: toMoveEffects(read, write),
+        effects: [...toMoveEffects(read, write), ...toSharesEffects(read, write)],
         resource: 'room-move-list'
     }, config);
     return { outcome, mutation };
@@ -62,14 +73,14 @@ function toListGuard(
 }
 
 function toMoveEffects(
-    { command: { roomRef }, replacedMoves }: RoomMoveListRead,
+    { command: { roomRef }, replacedRows }: RoomMoveListRead,
     { move }: RoomMoveListWrite
 ): readonly RuntimeStateGuardedBatchEffect[] {
     return move === null
-        ? replacedMoves.map((entry) => ({
+        ? replacedRows.map(({ namespace, entry }) => ({
             effectId: `replaced:${entry.key}`,
             operation: 'delete',
-            namespace: ROOM_MOVES_NAMESPACE,
+            namespace,
             key: entry.key,
             expectedRevision: entry.revision
         }))
@@ -81,4 +92,24 @@ function toMoveEffects(
             value: JSON.stringify({ roomRef, move }),
             expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
         }];
+}
+
+/** A deal inserts its shares and a pass rewrites them. */
+function toSharesEffects(
+    { shares: stored }: RoomMoveListRead,
+    { shares }: RoomMoveListWrite
+): readonly RuntimeStateGuardedBatchEffect[] {
+    if (shares === null) {
+        return [];
+    }
+    const row = {
+        effectId: 'shares',
+        namespace: ROOM_SHARES_NAMESPACE,
+        key: roomSharesStorageKey(shares.roomRef, shares.deal),
+        value: JSON.stringify(shares),
+        expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
+    };
+    return stored === null
+        ? [{ ...row, operation: 'insert' }]
+        : [{ ...row, operation: 'update', expectedRevision: stored.entry.revision }];
 }

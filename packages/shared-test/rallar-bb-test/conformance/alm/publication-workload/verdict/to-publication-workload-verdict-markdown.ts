@@ -1,3 +1,5 @@
+import type { PublicationWorkloadRecordedSampleAge } from '../decode-publication-workload-subscriber-figures.ts';
+
 import type {
     PublicationWorkloadAgentClock,
     PublicationWorkloadAgeUse
@@ -21,6 +23,8 @@ import { toPublicationWorkloadRecordingLines } from './recordings/to-publication
 
 /** The record names every missing frame; a summary that listed thousands would not be read. */
 const MAX_LISTED_FRAMES = 50;
+/** The level of D1414, a bound of the ages' histogram. */
+const ARRIVAL_LEVEL_MS = 1_000;
 
 export function toPublicationWorkloadVerdictMarkdown(verdict: PublicationWorkloadVerdict): string {
     return `${['## Publication workload verdict', '', ...toVerdictLines(verdict)].join('\n').trimEnd()}\n`;
@@ -127,6 +131,7 @@ function toJudgedLines(verdict: PublicationWorkloadJudgedVerdict): readonly stri
         ...toFaultLines(verdict),
         ...verdict.rooms.flatMap(toRoomLines),
         ...toClockLines(verdict.clocks),
+        ...toArrivalTimeLines(verdict),
         ...toAgeLines(verdict.ages),
         ...toPublicationWorkloadRecordingLines(verdict.recordings)
     ];
@@ -253,6 +258,29 @@ function toClockLines(clocks: readonly PublicationWorkloadAgentClock[]): readonl
         ),
         ''
     ];
+}
+
+/** The 95 % range of all the frames delivered, and the subscribers above the level of D1414. Nothing judges it. */
+function toArrivalTimeLines({ ages, figures }: PublicationWorkloadJudgedVerdict): readonly string[] {
+    const { delivered, rooms } = figures.measured;
+    // Without the API's clock an age is the difference of two agents' clocks.
+    if (ages.length === 0 || delivered.sampleAgeMs.kind !== 'recorded') {
+        return [];
+    }
+    const late = rooms.flatMap(({ subscribers }) => subscribers).flatMap(({ agentId, sampleAgeMs }) =>
+        sampleAgeMs.kind === 'recorded' && sampleAgeMs.p95.atMost > ARRIVAL_LEVEL_MS
+            ? [`${agentId} (${toRangeText(sampleAgeMs.p95)})`]
+            : []
+    );
+    return [
+        `95 % of the frames arrived within: ${toRangeText(delivered.sampleAgeMs.p95)}. ` +
+        `Subscribers over ${ARRIVAL_LEVEL_MS / 1_000} s: ${late.length === 0 ? 'none' : late.join(', ')}.`,
+        ''
+    ];
+}
+
+function toRangeText({ atLeast, atMost }: PublicationWorkloadRecordedSampleAge['p95']): string {
+    return atLeast === atMost ? `${atMost} ms` : `${atLeast} to ${atMost} ms`;
 }
 
 function toAgeLines(ages: readonly PublicationWorkloadAgeUse[]): readonly string[] {

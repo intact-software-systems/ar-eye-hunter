@@ -36,6 +36,7 @@ const receipts = {
     unavailableAgents: [],
     commandOnly: [],
     agents,
+    roomEntries: { agents: 10, agentsWithJoin: 10, joins: 10, answered503: 0, askedAgain: 0, longestJoinMs: 900, returns: 0, noted: [] },
     delivery: {
         githubToGithub: delivered(2),
         cloudflareToCloudflare: delivered(2),
@@ -86,6 +87,34 @@ it('rejects a fully delivered graph spanning two active layouts with the same ro
         delivery: { passed: false, sent: 20, received: 20, sendLayouts: { status: 'skew' } }
     });
     expect(computeMixedQualification({ ...evidence, receipts: decodeJsonValue({ ...report, diagnosis }) }).stopReason).toBe('evidence');
+});
+
+function qualifyEntries(answers503: readonly number[], changes: object = {}) {
+    const noted = answers503.map((answered503, index) => ({
+        agentId: fleet!.roster.github[index],
+        joins: 1,
+        answered503,
+        askedAgain: answered503,
+        longestJoinMs: 41_000,
+        returns: 0
+    }));
+    const answered503 = answers503.reduce((total, count) => total + count, 0);
+    const roomEntries = { ...receipts.roomEntries, answered503, askedAgain: answered503, noted, ...changes };
+    return { roomEntries, result: computeMixedQualification({ ...evidence, receipts: decodeJsonValue({ ...receipts, roomEntries }) }) };
+}
+
+it('states how the browsers got into the room, and names each that was answered 503 or came back', () => {
+    const { roomEntries, result } = qualifyEntries([1, 1]);
+    expect(result).toMatchObject({ stopReason: undefined, roomEntries });
+});
+
+it.each([
+    ['more than one browser in five was answered 503', qualifyEntries([1, 1, 1])],
+    ['one browser was answered 503 twice', qualifyEntries([2])],
+    ['a browser states no join', qualifyEntries([], { agentsWithJoin: 9 })],
+    ['the joins cannot be read', qualifyEntries([], { noted: [{ agentId: 'github-01' }] })]
+])('stops before the next size when %s, though every message arrived', (_, { result }) => {
+    expect(result).toMatchObject({ stopReason: 'joins', delivery: { passed: true } });
 });
 
 it('allows a reciprocal ten-agent cycle with a common accepted layout', () => {
