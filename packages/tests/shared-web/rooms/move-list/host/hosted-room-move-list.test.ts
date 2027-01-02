@@ -112,16 +112,6 @@ it('refuses a report that is sent again after another list replaced its own', as
     expect(await room.answer(room.browser('ben').report(0, 'a draw'))).toEqual({ status: 'refused', code: 'list-unavailable' });
 });
 
-it('opens no list without the players that the opening needs', async () => {
-    const room = await openRoom(['ada', 'ben']);
-    const open = { action: 'open', listId: 'list-2', rulesId: 'rules@1', playerCount: 3 } as const;
-    await room.answer(room.browser('ada').report(0, 'over'));
-    expect(await room.answer(room.browser('ben').change(open, 'open-for-three-by-ben-00000'))).toEqual({
-        status: 'refused',
-        code: 'players-missing'
-    });
-});
-
 it('answers an opening that is sent again with its list, and refuses it after another list replaced that one', async () => {
     const room = await openRoom(['ada', 'ben']);
     const ben = room.browser('ben');

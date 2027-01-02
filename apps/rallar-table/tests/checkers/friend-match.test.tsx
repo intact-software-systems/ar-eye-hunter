@@ -26,6 +26,7 @@ const page = vi.hoisted((): { view: RoomMatchView; played: Parameters<RoomMatch[
 vi.mock('@shared-react/room-match/use-room-match.ts', () => ({
     useRoomMatch: (): RoomMatch => ({
         view: page.view,
+        start: () => {},
         play: (value, facts) => page.played.push([value, facts]),
         deal: () => {},
         pass: () => {},
@@ -39,14 +40,24 @@ vi.mock('../../src/install/alert-device.ts', () => ({
     readAlertDevice: async () => ({ manager: {}, subscribed: false, publicKey: 'key' })
 }));
 
+function toList(...players: readonly string[]): RoomMatchView['list'] {
+    return {
+        listId: 'match-first',
+        openedAtEpochMs: 1,
+        seats: players.map((principalId, index) => ({ seat: index + 1, principalId }))
+    };
+}
+
 const playing: RoomMatchView = {
     status: 'playing',
     isConnected: true,
     hasRead: true,
     error: null,
     isFull: true,
+    canStart: false,
+    canPlayAgain: false,
+    list: toList('ada', 'ben'),
     seat: 1,
-    players: ['ada', 'ben'],
     moves: [],
     ownMove: null,
     refusal: null,
@@ -147,7 +158,7 @@ async function press(label: string) {
     await act(async () => button!.click());
 }
 
-const waiting: Partial<RoomMatchView> = { status: 'waiting-for-players', seat: null, players: [], isFull: false };
+const waiting: Partial<RoomMatchView> = { status: 'waiting-for-players', seat: null, list: null, isFull: false };
 const friendStatus = (status: 'left' | 'active'): GroupSnapshot => ({
     ...both,
     members: both.members.map((member) => member.principalId === 'ben' ? { ...member, status } as GroupMember : member)
@@ -265,12 +276,12 @@ it('does not say who ended a table that closed', async () => {
 });
 
 it('ends the game when its friend left, although somebody else took the free place', async () => {
-    await show({ players: ['ada', 'cleo'] });
+    await show({ list: toList('ada', 'cleo') });
     expect(ended.map(({ status }) => status)).toEqual(['Your friend ended the game. The table has closed.']);
 });
 
 it('tells a person without a seat that the table has its players', async () => {
-    await show({ seat: null, players: ['ben', 'cleo'] });
+    await show({ seat: null, list: toList('ben', 'cleo') });
     expect(container.textContent).toContain('This table already has its two players.');
     expect(ended).toEqual([]);
 });

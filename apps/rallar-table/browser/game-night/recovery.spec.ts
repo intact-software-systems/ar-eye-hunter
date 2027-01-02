@@ -1,12 +1,16 @@
 import {
     expect,
     test,
-    type Page
+    type Page,
+    type WebSocket as ObservedSocket,
+    type WebSocketRoute
 } from '@playwright/test';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { WebSocket } from 'ws';
 
+import { installPageVisibility, setPageVisibility } from '../../../../tests/playwright/page-visibility.ts';
+import { RoomSocketInterruption } from '../../../../tests/playwright/room-socket-interruption.ts';
 import { attachTables } from '../../server/attach-tables.ts';
 import { play } from '../players.ts';
 import {
@@ -108,6 +112,60 @@ test('a seat still held after a verification denial lets the player reconnect', 
     await guest.getByRole('button', { name: 'Reconnect' }).click();
     await expect(guest.getByRole('button', { name: 'b4 red' })).toBeVisible();
     await play(guest, ['b6', 'a5']);
+    await expect(page.getByText('Your turn')).toBeVisible();
+    await guest.close();
+});
+
+test('a running round goes on by itself after a short cut, with its board in view meanwhile', async ({ browser, page }) => {
+    const guest = await browser.newPage();
+    const room = await RoomSocketInterruption.install(guest);
+    const rounds: WebSocketRoute[] = [];
+    await guest.routeWebSocket('**/table-round', (socket) => {
+        socket.connectToServer();
+        rounds.push(socket);
+    });
+    await startRound(page, guest);
+    await room.disconnect();
+    await rounds.at(-1)!.close({ code: 4000 });
+    await expect(guest.getByText('Reconnecting…')).toBeVisible();
+    await expect(guest.getByRole('group', { name: 'Checkers board' })).toBeVisible();
+    await expect(guest.getByRole('button', { name: 'Reconnect' })).toHaveCount(0);
+    await room.reconnect();
+    await expect(guest.getByText('Your turn')).toBeVisible();
+    await play(guest, ['b6', 'a5']);
+    await expect(page.getByText('Your turn')).toBeVisible();
+    await guest.close();
+});
+
+test('a running round goes on by itself after its tab was hidden for a moment', async ({ browser, page }) => {
+    const guest = await browser.newPage();
+    await guest.addInitScript(installPageVisibility);
+    const sockets: ObservedSocket[] = [];
+    guest.on('websocket', (socket) => {
+        if (new URL(socket.url()).pathname.startsWith('/api/ws/')) {
+            sockets.push(socket);
+        }
+    });
+    await startRound(page, guest);
+    await setPageVisibility(guest, 'hidden');
+    await expect.poll(() => sockets.at(-1)!.isClosed()).toBe(true);
+    await setPageVisibility(guest, 'visible');
+    await expect(guest.getByText('Your turn')).toBeVisible();
+    await play(guest, ['b6', 'a5']);
+    await expect(page.getByText('Your turn')).toBeVisible();
+    await guest.close();
+});
+
+test('a lobby shows what happened after its tab was hidden for a moment', async ({ browser, page }) => {
+    const guest = await browser.newPage();
+    await guest.addInitScript(installPageVisibility);
+    await createGameNight(page);
+    await admit(guest, await copyInvitation(page), 'Cam');
+    await setPageVisibility(guest, 'hidden');
+    await setPageVisibility(guest, 'visible');
+    await takeSeat(page);
+    await expect(guest.getByText('1 of 2 seats taken')).toBeVisible();
+    await takeSeat(guest);
     await expect(page.getByText('Your turn')).toBeVisible();
     await guest.close();
 });

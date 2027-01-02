@@ -20,6 +20,8 @@ const questions = {
     doneIds: ['b']
 } as const;
 
+const guest = { kind: 'guest', turnId: 2, principalId: 'maja', name: 'Maja', line: { order: 1, text: 'Hello!' } } as const;
+
 describe('what the screens show', () => {
     it.each([
         line,
@@ -27,14 +29,18 @@ describe('what the screens show', () => {
         result,
         { ...result, rightChoice: null },
         questions,
-        { ...questions, shown: null }
+        { ...questions, shown: null },
+        guest,
+        { ...guest, line: null }
     ])('reads back a scene of the kind $kind', (scene) => {
         expect(decodeScene(JSON.parse(JSON.stringify(scene)))).toEqual(scene);
     });
 
     it.each([
         ['text', 'Welcome!'],
-        ['an unknown kind', { kind: 'guest', line: '' }],
+        ['an unknown kind', { kind: 'film', line: '' }],
+        ['a guest on stage without a turn', { ...guest, turnId: null }],
+        ['a guest on stage without a line that is known', { kind: 'guest', turnId: 2, principalId: 'maja', name: 'Maja' }],
         ['a line that is too long', { ...line, line: 'x'.repeat(161) }],
         ['an open vote that gives the right answer away', { ...poll, rightChoice: 1 }],
         ['an open vote that gives the votes away', { ...poll, totals: [1, 0] }],

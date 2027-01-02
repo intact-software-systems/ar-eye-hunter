@@ -39,8 +39,8 @@ export namespace RallarRoomMoveList {
     export interface OpenInput extends ChangeInput {
         /** Names the rules and their version. The server only compares it. */
         readonly rulesId: string;
-        /** The list opens only with exactly this many players present, else `players-missing`; absent when any number will do. */
-        readonly playerCount?: number;
+        /** Opens only while exactly this many players are present. Absent: with whoever is present. */
+        readonly seatCount?: number;
     }
 
     export interface AppendInput extends ChangeInput {

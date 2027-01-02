@@ -31,7 +31,7 @@ function turnAlert(groupId: string, moveNumber = 1) {
     return {
         type: 'rallar-your-turn',
         room: { applicationId: 'rallar-table', workspaceId: 'default', groupId },
-        listId: groupId,
+        listId: 'match-first',
         moveNumber,
         tag: groupId.replaceAll('-', '').slice(0, 32).padEnd(32, '0').toLowerCase().replaceAll(/[^0-9a-f]/gu, '0')
     };

@@ -30,8 +30,8 @@ export namespace RoomMoveListChange {
         readonly action: 'open';
         readonly listId: string;
         readonly rulesId: string;
-        /** The list opens only with exactly this many players present; absent when any number will do. */
-        readonly playerCount?: number;
+        /** Opens only while exactly this many players are present. Absent: with whoever is present. */
+        readonly seatCount?: number;
     }
 
     export interface Append {
@@ -155,15 +155,18 @@ function decodeOpening(value: unknown): Omit<RoomMoveListChange.Open, 'action' |
     requireExactOptionalKeys({
         value: change,
         required: ['action', 'listId', 'rulesId'],
-        optional: ['playerCount'],
+        optional: ['seatCount'],
         label: 'Room move list opening'
     });
     const rulesId = decodeRoomMoveListId(change.rulesId, 'Room move list rules id');
-    if (change.playerCount === undefined) {
+    if (change.seatCount === undefined) {
         return { rulesId };
     }
-    requirePositiveInteger(change.playerCount, 'Room move list player count');
-    return { rulesId, playerCount: change.playerCount };
+    requirePositiveInteger(change.seatCount, 'Room move list seat count');
+    if (change.seatCount > ROOM_MOVE_LIST_LIMITS.seats) {
+        throw new TypeError('Room move list seat count is too large');
+    }
+    return { rulesId, seatCount: change.seatCount };
 }
 
 function decodeAppend(value: unknown): Omit<RoomMoveListChange.Append, 'action' | 'listId'> {

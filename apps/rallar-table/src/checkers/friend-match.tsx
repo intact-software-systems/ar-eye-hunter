@@ -35,6 +35,7 @@ import {
 const listOptions = { rulesId: 'checkers-friends.v1', computeRanks: () => null };
 
 const words: RoomMatchWords = {
+    game: 'Checkers',
     away: 'Your friend is away. The game waits for them, and your own move still counts.',
     tooLong: 'this table has reached its longest length. End the game and open a new table.',
     endings: {}
@@ -70,11 +71,11 @@ export function FriendMatch(props: KeptTableProps) {
 }
 
 /** Who holds the other seat; null before the game starts, and undefined while the page does not know whether it did. */
-function resolveFriend({ isConnected, seat, players }: RoomMatchView): PrincipalId | null | undefined {
+function resolveFriend({ isConnected, seat, list }: RoomMatchView): PrincipalId | null | undefined {
     if (seat !== null) {
-        return players.find((_, index) => index + 1 !== seat);
+        return list?.seats.find((other) => other.seat !== seat)?.principalId;
     }
-    return isConnected && players.length === 0 ? null : undefined;
+    return isConnected && list === null ? null : undefined;
 }
 
 /** What this player can end now. Without a seat only a list that was just read says that there is no game to end. */
@@ -85,12 +86,15 @@ function resolveEnding({ isConnected, seat }: RoomMatchView): TableEnding | unde
     return isConnected ? 'table' : undefined;
 }
 
-/** The list belongs to the room and never to one visit, so a page that comes back late cannot start another over it. */
+/**
+ * The match follows the room's list, whose id is the same for every visit, so a page that comes back late cannot start
+ * another over it. It opens only with both players, also when one leaves at that moment.
+ */
 function useFriendList({ room }: TableRoom) {
     const place = useMemo(() => ({
         roomRef: room.roomRef,
         sessionId: rallar.session()?.sessionId,
-        matchId: room.roomRef.groupId,
+        matchId: null,
         rejoin: (signal: AbortSignal) => reconnectTable(room, signal),
         seatEnd: null
     }), [room]);
@@ -105,7 +109,7 @@ function BeforeGame({ table, leave, endTable, played }: BeforeGameProps) {
     useTapLeavesTable(table.room.roomRef.groupId, leave);
     const view = played?.view;
     const ending = view && resolveEnding(view);
-    const isWaiting = ending === 'table' && view?.players.length === 0;
+    const isWaiting = ending === 'table' && view?.list === null;
     const hasCode = table.room.snapshot()?.group.joinMode === 'code';
     return (
         <main className="page lobby">
@@ -133,7 +137,7 @@ function toOpeningStatus(view: RoomMatchView | undefined, isCreator: boolean): s
     if (view.status === 'rules-differ') {
         return 'This game started with another version of Checkers. Reload the page.';
     }
-    if (view.players.length > 0 && view.seat === null) {
+    if (view.list !== null && view.seat === null) {
         return 'This table already has its two players.';
     }
     switch (view.status) {
@@ -210,12 +214,13 @@ function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoard
 
 function AfterGame({ view, game, seat }: Pick<FriendBoardProps, 'game' | 'seat'> & { readonly view: RoomMatchView; }) {
     const { match, rematchFrom } = game;
+    const players = view.list?.seats.map(({ principalId }) => principalId) ?? [];
     return (
         <>
             {rematchFrom !== null && <p role="status">{toOfferStatus(rematchFrom === seat)}</p>}
             {match.result && (
                 <RememberOpponent
-                    principals={toSide(game, seat) === seat - 1 ? view.players : view.players.toReversed()}
+                    principals={toSide(game, seat) === seat - 1 ? players : players.toReversed()}
                     colours={colours}
                 />
             )}

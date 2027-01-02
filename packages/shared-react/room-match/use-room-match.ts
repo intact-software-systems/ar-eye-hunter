@@ -22,7 +22,7 @@ export interface RoomMatchPlace {
     readonly seatEnd: string | null;
 }
 
-type RoomMatchActions = Pick<RallarRoomMatch, 'play' | 'deal' | 'pass' | 'playAgain'>;
+type RoomMatchActions = Pick<RallarRoomMatch, 'start' | 'play' | 'deal' | 'pass' | 'playAgain'>;
 
 export interface RoomMatch extends RoomMatchActions {
     readonly view: RoomMatchView;
@@ -62,6 +62,7 @@ export function useRoomMatch(
         const wayBack = startPlaceReturn(place, setStranded);
         setOpened({
             actions: {
+                start: () => match.start(),
                 play: (value, facts) => match.play(value, facts),
                 deal: (deal) => match.deal(deal),
                 pass: (deal, values) => match.pass(deal, values),

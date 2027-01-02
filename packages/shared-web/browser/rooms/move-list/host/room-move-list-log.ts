@@ -49,15 +49,7 @@ export function addRoomMoveListEntries(
 
 export function getRoomMoveListPosition(log: RoomMoveListLog | null): RoomMoveListLog.Position | null {
     const last = log?.entries.at(-1);
-    return log && last ? toRoomMoveListPosition(last, log.digests.at(-1)!) : null;
-}
-
-/** `digest` is the chained one of the entry. */
-export function toRoomMoveListPosition(
-    { revision, epoch }: RoomMoveListLog.Entry,
-    digest: string
-): RoomMoveListLog.Position {
-    return { revision, epoch, digest };
+    return log && last ? { revision: last.revision, epoch: last.epoch, digest: log.digests.at(-1)! } : null;
 }
 
 /** Over the entry's own JSON text: a frame and the tab's storage keep the order of its keys. */

@@ -152,7 +152,6 @@ export class BrowserTypedMessageChannels {
         if (definition.access !== 'granted' || roomRef === undefined || topicId === undefined) {
             return throwUnsupportedSubscribe();
         }
-        const token = this.input.topicSubscriptions.hold({ roomRef, topicId });
         const removeWsListener = channel.onWs(async (payload, message) => {
             if (isRoomFrame(message.raw, roomRef)) {
                 await listener(payload, message);
@@ -167,14 +166,15 @@ export class BrowserTypedMessageChannels {
                 }
             }
         );
+        // The token's end detaches both, so a page that subscribes again after a refusal hears each copy once.
+        const token = this.input.topicSubscriptions.hold({ roomRef, topicId }, () => {
+            removeWsListener();
+            removeRtcListener();
+        });
         return {
             status: () => token.status(),
             wait: async () => await token.wait(),
-            unsubscribe: async () => {
-                removeWsListener();
-                removeRtcListener();
-                await token.unsubscribe();
-            }
+            unsubscribe: async () => await token.unsubscribe()
         };
     }
 }

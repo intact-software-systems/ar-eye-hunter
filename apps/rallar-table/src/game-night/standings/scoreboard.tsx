@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
@@ -13,11 +14,12 @@ import './scoreboard.css';
 interface TvViewProps {
     readonly view: RoomEvent.View;
     readonly event: RallarRoomEvent;
+    readonly link: GuestLobbyConnection.State;
     readonly game: NightGame;
     exit(): void;
 }
 
-export function TvView({ view, game, event, exit }: TvViewProps) {
+export function TvView({ view, game, event, link, exit }: TvViewProps) {
     const [results, setResults] = useState(0);
     const finished = useCallback(() => setResults((count) => count + 1), []);
     return (
@@ -43,6 +45,7 @@ export function TvView({ view, game, event, exit }: TvViewProps) {
                                     groupId={groupId}
                                     occurrence={occurrence}
                                     event={event}
+                                    link={link}
                                     finished={finished}
                                 />
                             )}

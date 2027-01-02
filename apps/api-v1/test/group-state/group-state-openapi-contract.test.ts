@@ -457,14 +457,15 @@ test('the move list documents an opening, a deal, a pass and a proof as the serv
     const deal = { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], pass: { count: 1, offset: 1 } };
     const pass = { action: 'pass', listId: 'list-1', deal: 1, values: ['a'] };
     const proof = { deal: 1, holds: ['a'], lacks: [] };
-    const append = { action: 'append', listId: 'list-1', expectedNumber: 2, value: null, proof, alertSeats: [2] };
-    const open = { action: 'open', listId: 'list-1', rulesId: 'rules@1', playerCount: 4 };
+    const append = { action: 'append', listId: 'list-1', expectedNumber: 2, value: null, proof };
+    const open = { action: 'open', listId: 'list-1', rulesId: 'rules@1', seatCount: 4 };
     for (const change of [open, deal, { ...deal, pass: null }, pass, append]) {
         assert.deepEqual(decodeRoomMoveListChange(change), change);
         assert.ok(accepts(change), JSON.stringify(accepts.errors));
     }
     const invalid = [
-        { ...open, playerCount: 0 },
+        { ...open, seatCount: 0 },
+        { ...open, seatCount: ROOM_MOVE_LIST_LIMITS.seats + 1 },
         { ...deal, values: ['a', 'a'] },
         { ...deal, pass: { count: 0, offset: 1 } },
         { ...pass, expectedNumber: 2 },

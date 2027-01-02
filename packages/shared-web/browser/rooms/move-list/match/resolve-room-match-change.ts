@@ -6,6 +6,7 @@ import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts
 import { hasOwnRoomReport } from '../has-own-room-report.ts';
 import {
     isRoomMatchConnected,
+    isRoomMatchOpening,
     resolveRoomMatchListId,
     resolveRoomMatchSeat,
     type RoomMatchRules,
@@ -14,36 +15,37 @@ import {
 
 /** The one change that the list still needs from this page, or null. */
 export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRules): RoomMoveListChange | null {
-    const { principalId, isPlayer, fullRoomPlayerCount, list, moves, ownChange } = state;
-    const { rulesId } = rules;
+    const { principalId, isPresentPlayer, list, moves, ownChange } = state;
+    const { matchId, rulesId, minimumPlayers } = rules;
+    if (!isRoomMatchConnected(state)) {
+        return null;
+    }
+    const isSeated = list !== null && (matchId === null || matchId === list.listId) && list.rulesId === rulesId &&
+        resolveRoomMatchSeat(state) !== null;
+    const report = isSeated ? computeRoomMatchReport(list, moves, rules) : null;
+    // Also after `playAgain`, because the next list deletes this one.
+    if (isSeated && report !== null && !hasOwnRoomReport(list, principalId)) {
+        return { action: 'report', listId: list.listId, lastNumber: list.lastNumber, value: report };
+    }
     const listId = resolveRoomMatchListId(state, rules);
-    if (!isRoomMatchConnected(state) || principalId === undefined) {
-        return null;
-    }
     if (list?.listId !== listId) {
-        return fullRoomPlayerCount === null || !isPlayer
-            ? null
-            : { action: 'open', listId, rulesId, playerCount: fullRoomPlayerCount };
+        // A court's own rule knows how many players it needs. Another room's list must not open without one who just left.
+        const seats = matchId === null && minimumPlayers === undefined ? { seatCount: state.capacity } : {};
+        return isPresentPlayer && isRoomMatchOpening(state, rules)
+            ? { action: 'open', listId, rulesId, ...seats }
+            : null;
     }
-    if (list.rulesId !== rulesId || resolveRoomMatchSeat(state) === null) {
-        return null;
-    }
-    const report = computeRoomMatchReport(list, moves, rules);
-    if (report !== null) {
-        return hasOwnRoomReport(list, principalId)
-            ? null
-            : { action: 'report', listId, lastNumber: list.lastNumber, value: report };
-    }
-    return ownChange && ownChange.request;
+    return isSeated && report === null && ownChange ? ownChange.request : null;
 }
 
 /** What this page reports: each seated player's rank, in seat order. Null while the match goes on. */
 export function computeRoomMatchReport(
-    { seats }: RoomMoveList,
+    list: RoomMoveList,
     moves: readonly RoomMoveList.Move[],
     { computeRanks }: RoomMatchRules
 ): ApiJsonObject | null {
-    const ranks = computeRanks(moves);
+    const { seats } = list;
+    const ranks = computeRanks(moves, list);
     if (ranks !== null && ranks.length !== seats.length) {
         throw new TypeError('A finished room match needs a rank for each seat.');
     }

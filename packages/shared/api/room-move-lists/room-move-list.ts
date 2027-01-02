@@ -86,14 +86,6 @@ export namespace RoomMoveList {
     }
 }
 
-/** The seat this player holds in the list, if any. */
-export function resolveRoomMoveListSeat(
-    { seats }: Pick<RoomMoveList, 'seats'>,
-    principalId: PrincipalId | undefined
-): RoomMoveList.Seat['seat'] | undefined {
-    return seats.find((candidate) => candidate.principalId === principalId)?.seat;
-}
-
 export function decodeRoomMoveList(value: unknown): RoomMoveList {
     const list = requireRecord(value, 'Room move list');
     requireExactKeys(
@@ -193,9 +185,14 @@ export function decodeRoomMoveListResult(value: unknown): RoomMoveList.Result {
     requireExactKeys(result, ['status', 'trust', 'lastNumber', 'reports'], 'Room result');
     const status = requireOneOf(result.status, ['agreed', 'unconfirmed', 'disputed'], 'Room result status');
     requireEpoch(result.lastNumber, 'Room result last number');
-    requireOneOf(result.trust, [status === 'agreed' ? 'player-agreed' : 'player-reported'], 'Room result trust');
-    const { trust, lastNumber } = result;
-    return { status, trust, lastNumber, reports: decodeRoomMoveListReports(result.reports) } as RoomMoveList.Result;
+    const { lastNumber } = result;
+    const reports = decodeRoomMoveListReports(result.reports);
+    if (result.trust !== (status === 'agreed' ? 'player-agreed' : 'player-reported')) {
+        throw new TypeError('Room result trust differs from its status');
+    }
+    return status === 'agreed'
+        ? { status, trust: 'player-agreed', lastNumber, reports }
+        : { status, trust: 'player-reported', lastNumber, reports };
 }
 
 function decodeEntries<Entry>(

@@ -7,7 +7,6 @@ import {
     getRoomMoveListPosition,
     isLaterRoomMoveListPosition,
     toRoomMoveListLog,
-    toRoomMoveListPosition,
     type RoomMoveListLog
 } from './room-move-list-log.ts';
 
@@ -126,7 +125,11 @@ function computePartEnd({ after, entries }: RoomMoveListPart): RoomMoveListLog.P
     const last = entries.at(-1);
     return last === undefined
         ? after
-        : toRoomMoveListPosition(last, entries.reduce(computeRoomMoveListEntryDigest, after?.digest ?? ''));
+        : {
+            revision: last.revision,
+            epoch: last.epoch,
+            digest: entries.reduce(computeRoomMoveListEntryDigest, after?.digest ?? '')
+        };
 }
 
 /** The own index the part starts at; undefined when an entry before the part is missing or differs. */

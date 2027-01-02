@@ -10408,7 +10408,9 @@ components:
           type: boolean
           description: >-
             Whether a client may send with `reliability: 'fast'` on the topic: straight to the recipients, stored nowhere,
-            possibly lost. Absent: it may not, and a client refuses such a send at the origin.
+            possibly lost. Absent: it may not, and a client refuses such a send at the origin. A topic that no declaration
+            meets allows it when its id starts with `room.fast.` or `app.fast.`, while `allowImplicitUserTopics` is true,
+            `defaultFanout` is `live-only` and no proxy route meets the message.
       additionalProperties: false
 
     WsTopicPolicyProxyRoute:
@@ -11357,18 +11359,20 @@ components:
           description: >-
             Opens a list for the players present now, or returns the current list when it has this id and rules id. A new
             id replaces the current list once that has a result or none of its seats is present. In the court room of an
-            event, only the list whose id is `eventRoom.destination.matchId` opens, and it needs the court's `maxMembers`
-            players, whatever `playerCount` says. Another id is refused as `another-match`.
+            event, only the list whose id is `eventRoom.destination.matchId` opens, and only while at least
+            `eventRoom.destination.minimumPlayers` of the court's players are present, or all `maxMembers` of them when the
+            court names no minimum. Another id is refused as `another-match`, too few players as `players-missing`.
           properties:
             action: { type: string, const: open }
             listId: { $ref: '#/components/schemas/RoomMoveListId' }
             rulesId: { $ref: '#/components/schemas/RoomMoveListId' }
-            playerCount:
+            seatCount:
               type: integer
               minimum: 1
+              maximum: 32
               description: >-
-                A new list opens only while exactly this many players are present, else it is refused as
-                `players-missing`. Absent, it opens for whoever is present.
+                Opens only while exactly this many players are present. Fewer are refused as `players-missing` and more
+                as `too-many-players`. Without it the list seats whoever is present.
         - type: object
           additionalProperties: false
           required: [action, listId, expectedNumber, value]

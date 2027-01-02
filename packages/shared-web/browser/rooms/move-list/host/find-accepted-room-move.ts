@@ -1,5 +1,4 @@
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
-import { resolveRoomMoveListSeat } from '@shared/api/room-move-lists/room-move-list.ts';
 
 import type { RoomMoveListLog } from './room-move-list-log.ts';
 
@@ -17,8 +16,8 @@ export function findAcceptedRoomMove(
     if (log === null) {
         return undefined;
     }
-    const { listId } = log.list;
-    const seat = resolveRoomMoveListSeat(log.list, principalId);
+    const { listId, seats } = log.list;
+    const seat = seats.find((candidate) => candidate.principalId === principalId)?.seat;
     const accepted = log.entries.findLast(({ change }) =>
         change.kind === 'move' && change.requestId === requestId && change.move.seat === seat
     )?.change;

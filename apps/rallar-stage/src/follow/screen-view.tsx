@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 import { ShownCheers } from '../cheers/shown-cheers.tsx';
 import { ConnectionNotice } from '../connection/connection-notice.tsx';
 import { JoinCode } from '../show/join-code.tsx';
-import type { PollScene, ResultScene, Scene } from '../show/scene.ts';
+import type { GuestScene, PollScene, ResultScene, Scene } from '../show/scene.ts';
 import { toStageLink } from '../show/stage-link.ts';
 import { toVotesText } from '../show/to-votes-text.ts';
 import type { ShowFollower } from './show-follower.ts';
@@ -54,6 +54,8 @@ function ScreenScene({ scene }: { readonly scene: Scene; }) {
         case 'poll':
         case 'result':
             return <ScreenPoll scene={scene} />;
+        case 'guest':
+            return <ScreenGuest {...scene} />;
         case 'questions':
             return scene.shown
                 ? (
@@ -71,6 +73,18 @@ function ScreenScene({ scene }: { readonly scene: Scene; }) {
                     </>
                 );
     }
+}
+
+function ScreenGuest({ name, line }: GuestScene) {
+    const title = `${name} is on stage`;
+    return line
+        ? (
+            <>
+                <p className="on-stage">{title}</p>
+                <p className="line" style={toLineFit(line.text)}>{line.text}</p>
+            </>
+        )
+        : <p className="line" style={toLineFit(title)}>{title}</p>;
 }
 
 function ScreenPoll({ scene }: { readonly scene: PollScene | ResultScene; }) {

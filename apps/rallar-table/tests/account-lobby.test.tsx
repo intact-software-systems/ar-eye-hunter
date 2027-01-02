@@ -32,6 +32,7 @@ const list = vi.hoisted((): { view: RoomMatchView; } => ({ view: {} as RoomMatch
 vi.mock('@shared-react/room-match/use-room-match.ts', () => ({
     useRoomMatch: (): RoomMatch => ({
         view: list.view,
+        start: () => {},
         play: () => {},
         deal: () => {},
         pass: () => {},
@@ -60,8 +61,10 @@ const waiting: RoomMatchView = {
     hasRead: true,
     error: null,
     isFull: false,
+    canStart: false,
+    canPlayAgain: false,
+    list: null,
     seat: null,
-    players: [],
     moves: [],
     ownMove: null,
     refusal: null,

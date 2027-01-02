@@ -1,18 +1,27 @@
 import type { PrincipalId } from '@shared/api/group-types.ts';
 import type { RoomMoveRequest } from '@shared/api/room-move-lists/compute-requested-room-move.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
-import { resolveRoomMoveListSeat, type RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import { isSameRoomMoveList } from '../is-same-room-move-list.ts';
 import type { RoomMoveListPlace } from '../room-move-list-place.ts';
 
+/** What a list fixes when it opens. Every page reads the same, whatever was played since. */
+export type StartedRoomMatch = Pick<RoomMoveList, 'listId' | 'openedAtEpochMs' | 'seats'>;
+
 /** The id of the first list in a room that plays one match after another. */
 const FIRST_LIST_ID = 'match-first';
 
 /** What the app gives a match. Nothing else here knows the game. */
 export interface RoomMatchRules {
+    /**
+     * With it a room's first match never opens by itself: a player starts it while at least this many players are
+     * present. The next match after `playAgain` opens once as many are. In an event's court room the court's own minimum
+     * counts too. Without it every match opens once the room is full.
+     */
+    readonly minimumPlayers?: number;
     /**
      * The id of the match's list. In an event's court room it is the court's `matchId`. Null in a room that plays one
      * match after another: the match then follows the room's list.
@@ -21,10 +30,14 @@ export interface RoomMatchRules {
     /** Names the rules and their version. */
     readonly rulesId: string;
     /**
-     * Pure: each seat's rank in seat order, or null while the match goes on. Every page must get the same from the same
-     * moves, so it skips a move that the rules do not allow.
+     * Pure: the rank of each of the list's seats in their order, or null while the match goes on. Every page must get
+     * the same from the same moves, so it skips a move that the rules do not allow. A timed game takes its start from
+     * the list.
      */
-    readonly computeRanks: (moves: readonly RoomMoveList.Move[]) => readonly number[] | null;
+    readonly computeRanks: (
+        moves: readonly RoomMoveList.Move[],
+        list: StartedRoomMatch
+    ) => readonly number[] | null;
     /**
      * Pure: the number of the deal in play, whose share this player's page reads, or null while there is none. Absent
      * in a game that deals nothing.
@@ -49,32 +62,47 @@ export interface RoomShareVersion {
 /** What a page knows of its match. */
 export interface RoomMatchState {
     readonly principalId: PrincipalId | undefined;
-    /** Whether this page's player has one of the room's seats, so it may open the list. */
-    readonly isPlayer: boolean;
-    /** How many players the room holds while all of them are present, else null. */
-    readonly fullRoomPlayerCount: number | null;
+    /** Whether this page's session is one of the room's present players, and no spectator. Only then may it open a list. */
+    readonly isPresentPlayer: boolean;
+    /** The room's present players, as far as this page knows. */
+    readonly presentPlayerIds: readonly PrincipalId[];
+    /** How many players the room seats; zero until the page knows its room. */
+    readonly capacity: number;
+    /** Whether every seat of the room has a present player. */
+    readonly isFull: boolean;
+    /** Whether enough players are present for the match to open: the minimum, or without one every seat's. */
+    readonly hasEnoughPlayers: boolean;
+    /** This page's player started the match, and the list does not show it yet. It ends once `mayStartRoomMatch` is false. */
+    readonly isStarting: boolean;
     readonly isSocketOpen: boolean;
     /** Whether the last read of the list succeeded; what was read before stays. */
     readonly isCurrent: boolean;
     /** Whether a read of the list ever succeeded. */
     readonly hasRead: boolean;
-    /** Why the last read failed, as `RoomMatchView.error`. */
+    /** Why the last read failed, in words for the player. */
     readonly error: string | null;
     readonly list: RoomMoveList | null;
     readonly moves: readonly RoomMoveList.Move[];
     readonly ownChange: OwnRoomChange | null;
-    /** Why the player's last move does not count. */
+    /** Why the player's last change or start does not count. */
     readonly refusal: RoomMoveListChange.Refusal | null;
     /** The last share this page read, which can belong to an earlier deal. */
     readonly held: { readonly share: RoomShare; readonly version: RoomShareVersion; } | null;
-    /** The list that the player asked for after a finished match, until the room has another list. */
+    /**
+     * The list that the player asked for with `playAgain`, until the room has another list or the present match
+     * goes on again. Unlike a start it is a wish for whoever comes, so it waits for players and for this page's return.
+     */
     readonly nextListId: string | null;
 }
 
 export const NO_ROOM_MATCH_STATE: RoomMatchState = {
     principalId: undefined,
-    isPlayer: false,
-    fullRoomPlayerCount: null,
+    isPresentPlayer: false,
+    presentPlayerIds: [],
+    capacity: 0,
+    isFull: false,
+    hasEnoughPlayers: false,
+    isStarting: false,
     isSocketOpen: false,
     isCurrent: false,
     hasRead: false,
@@ -92,12 +120,14 @@ export function toRoomMatchState(state: RoomMatchState, update: RoomMoveListPlac
     if (update.status !== 'current') {
         return { ...state, isCurrent: false, error: update.status === 'stale' ? update.error : null };
     }
-    const { list } = update;
-    const seen = (list?.lastNumber ?? 0) - update.moves.length;
+    const { list, moves } = update;
     const current = { ...state, isCurrent: true, hasRead: true, error: null, list };
-    return state.list !== null && list !== null && !isSameRoomMoveList(state.list, list)
-        ? { ...current, moves: update.moves, ownChange: null, refusal: null, nextListId: null }
-        : resolveOwnChange({ ...current, moves: [...state.moves.slice(0, seen), ...update.moves] });
+    const isSameList = list && state.list ? isSameRoomMoveList(list, state.list) : list === state.list;
+    if (!isSameList) {
+        return { ...current, moves, isStarting: false, ownChange: null, refusal: null, nextListId: null };
+    }
+    const seen = (list?.lastNumber ?? 0) - moves.length;
+    return resolveOwnChange({ ...current, moves: [...state.moves.slice(0, seen), ...moves] });
 }
 
 /** Whether this page hears of new moves. Until then it sends nothing either. */
@@ -105,8 +135,16 @@ export function isRoomMatchConnected({ isCurrent, isSocketOpen }: RoomMatchState
     return isCurrent && isSocketOpen;
 }
 
+/** Whether the match's list is due: a player started it, or there are enough players for one that waits for no start. */
+export function isRoomMatchOpening(
+    { isStarting, hasEnoughPlayers, nextListId }: RoomMatchState,
+    { minimumPlayers }: RoomMatchRules
+): boolean {
+    return isStarting || hasEnoughPlayers && (minimumPlayers === undefined || nextListId !== null);
+}
+
 export function resolveRoomMatchSeat({ list, principalId }: RoomMatchState): number | null {
-    return (list && resolveRoomMoveListSeat(list, principalId)) ?? null;
+    return list?.seats.find((seat) => seat.principalId === principalId)?.seat ?? null;
 }
 
 /** The id of the list that this page plays or wants opened. */

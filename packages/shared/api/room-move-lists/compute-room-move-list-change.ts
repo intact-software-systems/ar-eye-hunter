@@ -7,7 +7,13 @@ import {
     type RoomMoveRequest
 } from './compute-requested-room-move.ts';
 import { computeRoomMoveListResult } from './compute-room-move-list-result.ts';
-import { computePresentRoomPlayers, isPresentRoomPlayer, type RoomPlayerSession } from './present-room-players.ts';
+import { isRoomMoveListInUse } from './is-room-move-list-in-use.ts';
+import {
+    computePresentRoomPlayers,
+    hasEnoughRoomPlayers,
+    isPresentRoomPlayer,
+    type RoomPlayerSession
+} from './present-room-players.ts';
 import type { RoomMoveListChange } from './room-move-list-change.ts';
 import {
     addRoomMove,
@@ -17,7 +23,7 @@ import {
     toRoomMoveList,
     type RoomMoveListRecord
 } from './room-move-list-record.ts';
-import { resolveRoomMoveListSeat, ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from './room-move-list.ts';
+import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from './room-move-list.ts';
 import type { RoomHiddenState, RoomSharesRecord } from './room-shares.ts';
 
 export interface RoomMoveListState {
@@ -86,14 +92,13 @@ function computeRoomMoveListOpening(
     if (match && change.listId !== match.matchId) {
         return toRefusal('another-match');
     }
-    const playerCount = match ? snapshot.group.maxMembers : change.playerCount;
-    if (playerCount !== undefined && players.length !== playerCount) {
+    if (!hasEnoughRoomPlayers(snapshot.group, players.length) || players.length < (change.seatCount ?? 0)) {
         return toRefusal('players-missing');
     }
-    if (list && list.reports.length === 0 && list.seats.some((seat) => players.includes(seat.principalId))) {
+    if (list && isRoomMoveListInUse(toRoomMoveList(list), players)) {
         return toRefusal('list-in-use');
     }
-    if (players.length > ROOM_MOVE_LIST_LIMITS.seats) {
+    if (players.length > (change.seatCount ?? ROOM_MOVE_LIST_LIMITS.seats)) {
         return toRefusal('too-many-players');
     }
     const opened: RoomMoveListRecord = {
@@ -205,8 +210,8 @@ function resolveSeatedList(
     if (list?.listId !== listId) {
         return Either.ofLeft('list-unavailable');
     }
-    const seat = resolveRoomMoveListSeat(list, principalId);
-    return seat === undefined ? Either.ofLeft('not-seated') : Either.ofRight({ list, seat });
+    const seated = list.seats.find((candidate) => candidate.principalId === principalId);
+    return seated ? Either.ofRight({ list, seat: seated.seat }) : Either.ofLeft('not-seated');
 }
 
 function toRoomRef({ group: { applicationId, workspaceId, groupId } }: GroupSnapshot): GroupRef {

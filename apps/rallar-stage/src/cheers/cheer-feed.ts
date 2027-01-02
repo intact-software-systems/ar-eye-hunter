@@ -1,10 +1,10 @@
 import type { RallarFacade, RallarMessage, RallarTypedMessageChannel } from '@shared-web/browser/rallar.ts';
-import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+
+import { isForRoom } from '../show/resolve-sender.ts';
 
 export const CHEER_KINDS = ['clap', 'heart', 'star'] as const;
 export type CheerKind = typeof CHEER_KINDS[number];
@@ -68,9 +68,8 @@ export class CheerFeed {
         }
     }
 
-    private receive(kind: CheerKind, { raw }: RallarMessage<CheerKind>): void {
-        const messageRoom = readALTargetGroupRef(raw);
-        if (CHEER_KINDS.includes(kind) && messageRoom && isSameGroupRef(messageRoom, this.roomRef)) {
+    private receive(kind: CheerKind, message: RallarMessage<CheerKind>): void {
+        if (CHEER_KINDS.includes(kind) && isForRoom(message, this.roomRef)) {
             this.show(kind);
         }
     }

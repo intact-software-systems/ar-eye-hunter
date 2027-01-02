@@ -11,8 +11,14 @@ const playing: RoomMatchView = {
     hasRead: true,
     error: null,
     isFull: true,
+    canStart: false,
+    canPlayAgain: false,
+    list: {
+        listId: 'match',
+        openedAtEpochMs: 1,
+        seats: [{ seat: 1, principalId: 'red' }, { seat: 2, principalId: 'black' }]
+    },
     seat: 1,
-    players: ['ada', 'ben'],
     moves: [],
     ownMove: null,
     refusal: null,
@@ -35,7 +41,7 @@ describe('the Checkers court', () => {
     it.each<readonly [string, Partial<RoomMatchView>]>([
         ['Waiting for opponent', { status: 'waiting-for-players', isFull: false, seat: null }],
         ['Setting up the board…', { status: 'opening', seat: null }],
-        ['This game started with another version of Checkers. Reload the page.', { status: 'rules-differ' }],
+        ['This match started with another version of Checkers. Reloading the page may help.', { status: 'rules-differ' }],
         ['Opponent’s turn', { seat: 2 }],
         ['Sending your move…', { ownMove: 'sending' }],
         ['Your move has not arrived yet. Trying again…', { ownMove: 'unanswered' }],

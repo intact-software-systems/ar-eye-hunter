@@ -1,4 +1,3 @@
-import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { GroupRef } from '../group-types.ts';
 import { computeRoomMoveListResult } from './compute-room-move-list-result.ts';
 import type { RoomDeal, RoomPass, RoomShareProof } from './room-deal.ts';
@@ -42,7 +41,7 @@ export function computeRoomMoveBytes({ value, dealt, passed, proof }: RoomMoveLi
 export function computeRoomMoveListValueBytes(
     value: RoomMoveList.Move['value'] | RoomDeal | RoomPass | RoomShareProof
 ): number {
-    return computeUtf8ByteLength(JSON.stringify(value));
+    return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
 export function toRoomMoveList(record: RoomMoveListRecord): RoomMoveList {

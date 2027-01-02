@@ -20,7 +20,7 @@ import {
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
 const roomRef = { applicationId: 'rallar-cards', workspaceId: 'default', groupId: 'room' };
-export const players = ['anna', 'ben', 'cal', 'don'];
+const players = ['anna', 'ben', 'cal', 'don'];
 const snapshot = createGroupSnapshotFixture({ ...roomRef, sessionIds: players });
 const listId = 'match';
 

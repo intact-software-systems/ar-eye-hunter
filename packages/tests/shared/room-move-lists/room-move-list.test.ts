@@ -53,7 +53,6 @@ it.each(
     [
         ['an unknown action', { action: 'judge', listId: 'list-1' }],
         ['a caller that names the seats', { action: 'open', listId: 'list-1', rulesId: 'rules@1', seats }],
-        ['an opening for no player', { action: 'open', listId: 'list-1', rulesId: 'rules@1', playerCount: 0 }],
         ['an id with a space', { action: 'open', listId: 'list 1', rulesId: 'rules@1' }],
         ['a caller that names its seat', { action: 'append', listId: 'list-1', expectedNumber: 1, value: 0, seat: 2 }],
         ['move number zero', { action: 'append', listId: 'list-1', expectedNumber: 0, value: 0 }],

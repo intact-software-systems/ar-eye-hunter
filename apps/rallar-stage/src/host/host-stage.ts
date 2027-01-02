@@ -1,8 +1,7 @@
 import { isApiAnswer } from '@shared-web/browser/api/read-api-view.ts';
 import type { RallarFacade, RallarMessage, RallarTypedMessageChannel } from '@shared-web/browser/rallar.ts';
-import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { resolveGroupPublicationPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { settleAll } from '@shared/resilience/settle-all.ts';
@@ -15,21 +14,25 @@ import { decodeGuestMessage, toGuestMessageChannel } from '../audience/guest-mes
 import { resolveGuestSender, toGuestName } from '../audience/resolve-guest-sender.ts';
 import { enterStage } from '../connection/enter-stage.ts';
 import { StageConnection } from '../connection/stage-connection.ts';
+import { acceptsGuestLine } from '../show/accepts-show.ts';
 import { computeRepeatWaitMs, LONGEST_REPEAT_MS } from '../show/compute-repeat-wait-ms.ts';
+import { decodeGuestLine } from '../show/guest-line.ts';
 import { toNextShow, type ShowState } from '../show/show-state.ts';
-import { SHOW_TOPIC_ID, STAGE_SCOPE, toShowChannel } from '../show/show-topic.ts';
+import { ShowSubscription } from '../show/show-subscription.ts';
+import { resolveShowRights, SHOW_TOPIC_ID, STAGE_SCOPE, toShowChannel } from '../show/show-topic.ts';
 import { receiveQuestion } from './guest-questions.ts';
-import type { HostedShow } from './hosted-show.ts';
+import { receiveLine } from './guest-turn.ts';
+import type { HostedShow, PresentGuest } from './hosted-show.ts';
 import { isInvitationDue } from './is-invitation-due.ts';
 import { receiveVote } from './poll/poll.ts';
-import { resolveMissingTopicRights } from './resolve-missing-topic-rights.ts';
+import { resolveTopicRightChanges } from './resolve-topic-right-changes.ts';
 import {
     readSavedShow,
     removeSavedShow,
     writeSavedShow,
     type SavedShow
 } from './saved-show.ts';
-import { issueStageInvitation } from './stage-invitation.ts';
+import { issueStageInvitation, ROOM_CHANGE_TIMEOUT_MS } from './stage-invitation.ts';
 
 /** How long the end waits for its receipts before the room closes. */
 const LAST_MESSAGE_WAIT_MS = 3_000;
@@ -41,8 +44,8 @@ export namespace HostStage {
         readonly roomId: string;
         readonly hosted: HostedShow;
         readonly connection: StageConnection.State;
-        /** The names of the guests and the big screen in the room; undefined while this page cannot know them. */
-        readonly present: readonly string[] | undefined;
+        /** The guests and the big screen in the room, by name; undefined while this page cannot know them. */
+        readonly present: readonly PresentGuest[] | undefined;
         /** The last work on the room failed; the page tries again by itself. */
         readonly isBehind: boolean;
         readonly isOver: boolean;
@@ -56,18 +59,21 @@ export namespace HostStage {
 }
 
 /**
- * The host's running show: it gives each newcomer the right to follow, keeps the invitation fresh, and sends the whole
- * state at once after a change and after an arrival, and then again at growing waits.
+ * The host's running show: it keeps everyone's rights as the show needs them and the invitation fresh, and sends the
+ * whole state at once after a change and after an arrival, and then again at growing waits.
  */
 export class HostStage {
     private readonly rallar: RallarFacade;
     private readonly hostPrincipalId: string;
     private readonly roomRef: GroupRef;
     private readonly channel: RallarTypedMessageChannel<ShowState>;
+    private readonly hearing: ShowSubscription;
     private readonly guestMessages: RallarTypedMessageChannel<ApiJsonObject>;
     private readonly connection: StageConnection;
     private readonly timers = createDefaultTimers();
-    private readonly upkeep: ThrottledFlush;
+    private readonly sending: ThrottledFlush;
+    /** Apart from the sending, so that a request without an answer never holds the show up. */
+    private readonly roomUpkeep: ThrottledFlush;
     private readonly subscriptions = new SubscriptionScope();
     private readonly lifetime = new AbortController();
     private readonly changes = new SynchronousNotifications<void>((error) => console.error('Stage view failed', error));
@@ -77,7 +83,8 @@ export class HostStage {
     private sentCount = 0;
     private nextSendAtMs = 0;
     private cancelWake = (): void => {};
-    private isBehind = false;
+    private isSendingBehind = false;
+    private isRoomBehind = false;
     private isOver = false;
     private state: HostStage.State;
 
@@ -88,11 +95,14 @@ export class HostStage {
         this.current = saved;
         this.stored = saved;
         this.channel = rallar.messages.room<ShowState>(toShowChannel(this.roomRef));
-        this.guestMessages = rallar.messages.room<ApiJsonObject>(toGuestMessageChannel(this.roomRef));
-        this.upkeep = new ThrottledFlush(
-            { timers: this.timers, write: () => this.keepUp() },
-            { minIntervalMs: SHORTEST_SEND_INTERVAL_MS, firstMarkDelayMs: 0 }
+        this.hearing = new ShowSubscription(
+            rallar.messages.room<ApiJsonObject>(toShowChannel(this.roomRef)),
+            (payload, message) => this.receiveGuestLine(payload, message)
         );
+        this.guestMessages = rallar.messages.room<ApiJsonObject>(toGuestMessageChannel(this.roomRef));
+        const pace = { minIntervalMs: SHORTEST_SEND_INTERVAL_MS, firstMarkDelayMs: 0 };
+        this.sending = new ThrottledFlush({ timers: this.timers, write: () => this.sendShow() }, pace);
+        this.roomUpkeep = new ThrottledFlush({ timers: this.timers, write: () => this.keepRoom() }, pace);
         this.connection = new StageConnection({
             ws: rallar.ws,
             enterRoom: (signal) => this.enterRoom(signal),
@@ -105,9 +115,11 @@ export class HostStage {
         this.subscriptions
             .add(() => this.connection.stop())
             .add(() => this.cancelWake())
+            .add(() => this.hearing.stop())
             .add(this.guestMessages.onWs((payload, message) => this.receive(payload, message)))
             .add(this.rallar.rooms.onChange(() => {
-                void this.upkeep.mark();
+                this.hear();
+                void this.sending.mark();
                 this.publishState();
             }, { emitCurrent: false }));
         this.connection.enter();
@@ -148,14 +160,14 @@ export class HostStage {
      * the show also goes out again for one that changes nothing. Before this page is in the room, another tab can still
      * have the newer show.
      */
-    private receive(payload: ApiJsonObject, { senderId, raw }: RallarMessage<ApiJsonObject>): void {
-        if (this.current.show.phase === 'ended' || this.connection.getState().kind !== 'here') {
+    private receive(payload: ApiJsonObject, received: RallarMessage<ApiJsonObject>): void {
+        if (this.current.show.phase === 'ended') {
             return;
         }
         const message = decodeGuestMessage(payload);
-        const messageRoom = readALTargetGroupRef(raw);
-        const guest = resolveGuestSender(this.readRoom(), senderId);
-        if (!message || !guest || !messageRoom || !isSameGroupRef(messageRoom, this.roomRef)) {
+        const room = this.readOwnRoom();
+        const guest = room && resolveGuestSender(received, room);
+        if (!message || !guest) {
             return;
         }
         this.update((hosted) =>
@@ -165,10 +177,22 @@ export class HostStage {
         );
     }
 
+    /** From the guest on stage, over the same topic as the show. Everyone else gets it at the same time. */
+    private receiveGuestLine(payload: ApiJsonObject, message: RallarMessage<ApiJsonObject>): void {
+        const received = decodeGuestLine(payload);
+        const room = this.readOwnRoom();
+        if (!received || !room) {
+            return;
+        }
+        if (acceptsGuestLine({ shown: this.current.show, received, message }, room)) {
+            this.update((hosted) => receiveLine(hosted, received));
+        }
+    }
+
     private sendSoon(): void {
         this.sentCount = 0;
         this.nextSendAtMs = 0;
-        void this.upkeep.mark();
+        void this.sending.mark();
     }
 
     /** Another tab of this browser can have gone on with the show, or ended it, while this one was replaced. */
@@ -197,39 +221,65 @@ export class HostStage {
         if (connection.kind === 'lost' && isApiAnswer(connection.error, [403, 404])) {
             void this.close();
         }
+        this.hear();
         this.publishState();
     }
 
+    private hear(): void {
+        if (this.connection.getState().kind === 'here') {
+            this.hearing.follow(this.rallar.rooms.session(this.roomRef));
+        }
+    }
+
     /** One run at a time. A failed run is tried again at the next wake, which comes within 15 seconds. */
-    private async keepUp(): Promise<void> {
-        const { signal } = this.lifetime;
-        if (this.isOver || signal.aborted) {
+    private async sendShow(): Promise<void> {
+        if (this.isOver || this.lifetime.signal.aborted) {
             return;
         }
         // Set before anything can fail; serving the room moves it to the next send.
         this.wakeAfter(LONGEST_REPEAT_MS);
-        try {
+        this.isSendingBehind = await this.isBehindAfter(async () => {
             await this.saveShow();
-            signal.throwIfAborted();
-            const room = this.readRoom();
-            if (room !== undefined && this.connection.getState().kind === 'here') {
+            this.lifetime.signal.throwIfAborted();
+            const room = this.readOwnRoom();
+            if (room) {
                 await this.serveRoom(room);
             }
-            this.isBehind = false;
+        });
+        this.publishState();
+        void this.roomUpkeep.mark();
+    }
+
+    /** After each run of the sending, so that it is tried again as often. */
+    private async keepRoom(): Promise<void> {
+        const room = this.readOwnRoom();
+        const isEnding = this.current.show.phase === 'ended';
+        if (isEnding || this.lifetime.signal.aborted || room?.group.status !== 'active') {
+            return;
+        }
+        // A member who cannot be served must hold up neither the others nor the invitation.
+        this.isRoomBehind = await this.isBehindAfter(async () => {
+            await settleAll([this.correctRights(room), this.renewInvitation(room)]);
+        });
+        this.publishState();
+    }
+
+    private async isBehindAfter(work: () => Promise<void>): Promise<boolean> {
+        try {
+            await work();
+            return false;
         }
         catch (error) {
-            if (signal.aborted) {
-                return;
+            if (!this.lifetime.signal.aborted) {
+                console.warn('The show is behind:', toError(error).message);
             }
-            this.isBehind = true;
-            console.warn('The show is behind:', toError(error).message);
+            return true;
         }
-        this.publishState();
     }
 
     private wakeAfter(delayMs: number): void {
         this.cancelWake();
-        this.cancelWake = this.timers.schedule(() => void this.upkeep.mark(), delayMs);
+        this.cancelWake = this.timers.schedule(() => void this.sending.mark(), delayMs);
     }
 
     private async serveRoom(room: GroupSnapshot): Promise<void> {
@@ -244,13 +294,8 @@ export class HostStage {
             this.nextSendAtMs = this.timers.nowMs() + computeRepeatWaitMs(this.sentCount);
         }
         this.wakeAfter(this.nextSendAtMs - this.timers.nowMs());
-        if (isSendDue && this.rallar.rooms.session(this.roomRef).topicRole(SHOW_TOPIC_ID) === 'publisher') {
+        if (isSendDue && resolveShowRights(this.rallar.rooms.session(this.roomRef)).publish) {
             await this.send();
-            this.lifetime.signal.throwIfAborted();
-        }
-        if (!this.isOver) {
-            // A member who cannot be served must hold up neither the others nor the invitation.
-            await settleAll([this.giveMissingRights(room), this.renewInvitation(room)]);
         }
     }
 
@@ -266,14 +311,19 @@ export class HostStage {
         }
     }
 
-    private async giveMissingRights(room: GroupSnapshot): Promise<void> {
-        const missing = resolveMissingTopicRights(room);
+    /** A change that fails is found again in the next run, also by a page that has reloaded meanwhile. */
+    private async correctRights(room: GroupSnapshot): Promise<void> {
+        const { rooms } = this.rallar;
+        const changes = resolveTopicRightChanges(room, this.current.show.scene);
         await settleAll(
-            missing.map(({ principalId, rights }) =>
-                this.rallar.rooms.grantTopic({ room: this.roomRef, principalId }, SHOW_TOPIC_ID, rights)
-            )
+            changes.map(({ kind, principalId, rights }) => {
+                const member = { room: this.roomRef, principalId, options: { timeoutMs: ROOM_CHANGE_TIMEOUT_MS } };
+                return kind === 'grant'
+                    ? rooms.grantTopic(member, SHOW_TOPIC_ID, rights)
+                    : rooms.revokeTopic(member, SHOW_TOPIC_ID, rights);
+            })
         );
-        if (missing.length > 0) {
+        if (changes.length > 0) {
             this.sendSoon();
         }
     }
@@ -325,8 +375,11 @@ export class HostStage {
         }
     }
 
-    private readRoom(): GroupSnapshot | undefined {
-        return this.rallar.rooms.session(this.roomRef).snapshot();
+    /** The room, once this page is in it. */
+    private readOwnRoom(): GroupSnapshot | undefined {
+        return this.connection.getState().kind === 'here'
+            ? this.rallar.rooms.session(this.roomRef).snapshot()
+            : undefined;
     }
 
     private publishState(): void {
@@ -336,24 +389,28 @@ export class HostStage {
 
     private toState(): HostStage.State {
         const connection = this.connection.getState();
-        const room = connection.kind === 'here' ? this.readRoom() : undefined;
+        const room = this.readOwnRoom();
         return {
             roomId: this.current.roomId,
             hosted: this.current,
             connection,
-            present: room && toPresentNames(room, this.hostPrincipalId),
-            isBehind: this.isBehind,
+            present: room && toPresentGuests(room, this.hostPrincipalId),
+            isBehind: this.isSendingBehind || this.isRoomBehind,
             isOver: this.isOver
         };
     }
 }
 
-function toPresentNames(room: GroupSnapshot, hostPrincipalId: string): readonly string[] {
+function toPresentGuests(room: GroupSnapshot, hostPrincipalId: string): readonly PresentGuest[] {
     const present = new Set(
         room.activeSessions.filter(({ status }) => status === 'active').map(({ principalId }) => principalId)
     );
     return room.members
         .filter(({ principalId }) => principalId !== hostPrincipalId && present.has(principalId))
-        .map(toGuestName)
-        .sort((one, other) => one.localeCompare(other));
+        .map((member) => ({
+            principalId: member.principalId,
+            name: toGuestName(member),
+            canSend: resolveGroupPublicationPermissions(room, member.principalId, SHOW_TOPIC_ID).publish
+        }))
+        .sort((one, other) => one.name.localeCompare(other.name));
 }

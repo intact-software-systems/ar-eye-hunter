@@ -362,8 +362,7 @@
         "body": {
           "action": "open",
           "listId": "list-one-{runId}",
-          "rulesId": "rules@1",
-          "playerCount": 2
+          "rulesId": "rules@1"
         }
       },
       "expect": {
@@ -1531,12 +1530,12 @@
       }
     },
     {
-      "name": "aListForTwoPlayersStaysClosedWhileOneIsAway",
+      "name": "aListForTwoSeatsWaitsForTheAbsentPlayer",
       "type": "http",
       "connection": "api",
       "request": {
         "method": "POST",
-        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-open-for-two-while-away-{runId}",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-open-for-two-seats-{runId}",
         "headers": {
           "Authorization": "{playeraAuthHeader}",
           "x-client-id": "{playeraClientId}"
@@ -1545,7 +1544,7 @@
           "action": "open",
           "listId": "list-three-{runId}",
           "rulesId": "rules@1",
-          "playerCount": 2
+          "seatCount": 2
         }
       },
       "expect": {
