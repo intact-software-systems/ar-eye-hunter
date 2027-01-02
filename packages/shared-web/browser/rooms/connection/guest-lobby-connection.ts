@@ -194,6 +194,10 @@ export class GuestLobbyConnection {
         else if (kind === 'connected' || kind === 'disconnected') {
             this.isReopening = false;
         }
+        if (kind === 'connected' && this.room.getState().kind === 'replaced') {
+            // The guest went on in this tab, for example with "Resume seat", and so took the connection back.
+            this.room.settle();
+        }
         this.update();
     }
 

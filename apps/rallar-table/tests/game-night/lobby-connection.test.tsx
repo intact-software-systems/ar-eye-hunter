@@ -626,6 +626,33 @@ it('says only that another tab took the connection of a lobby that the server co
     expect(findButton('Retry')).toBeUndefined();
 });
 
+it('leaves the connection with the other tab when the table is released, until its player asks', async () => {
+    const { page, refresh, press, readNotices, findButton, findButtons } = await openRound();
+    await act(async () => page.openInAnotherTab());
+    const { connects } = page;
+    page.view = { ...view, revision: 2, courts: [{ ...view.courts[0], availableSeats: 2 }], offer: null };
+    await refresh();
+    await passTime(60_000);
+    expect(page.connects).toBe(connects);
+    expect(readNotices()).toEqual(['Game Night is open in another tab, which took over the connection.']);
+    expect(findButtons('Reconnect')).toHaveLength(1);
+    await press('Reconnect');
+    await passTime(1_000);
+    expect(page.joins).toEqual([lobby]);
+    expect(readNotices()).toEqual([]);
+    expect(findButton('Play next')?.disabled).toBe(false);
+});
+
+it('does not say any more that another tab has the connection once its player resumes the seat here', async () => {
+    const { page, press, read, readNotices } = await openLobby(view);
+    await act(async () => page.openInAnotherTab());
+    await press('Resume seat');
+    await passTime(1_000);
+    expect(page.joins).toEqual([court]);
+    expect(read()).toContain('Your turn');
+    expect(readNotices().join()).not.toContain('another tab');
+});
+
 it('tells a removed guest that the access has ended, and offers no way to reconnect', async () => {
     const { page, read, findButton } = await openLobby({ ...view, offer: null });
     await act(async () => page.endAccess());

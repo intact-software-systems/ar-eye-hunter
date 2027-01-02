@@ -52,7 +52,9 @@ export function useLobbyReturn(event: RallarRoomEvent, connection: GuestLobbyCon
     const room = rallar.session()?.guestRoom;
     const returning = open && room && room.groupId !== view.lobby.groupId &&
         !(offer?.deadline === null && offer.groupId === room.groupId);
-    const canReturn = returning && !busy && !retryPending && !failure && !isStale && !link.isReturning;
+    // Another tab of the same guest goes to the lobby with the connection it has; only a press takes that from it.
+    const canReturn = returning && !busy && !retryPending && !failure && !isStale && !link.isReturning &&
+        link.connection.kind !== 'replaced';
     useEffect(() => {
         if (!canReturn) {
             return;
