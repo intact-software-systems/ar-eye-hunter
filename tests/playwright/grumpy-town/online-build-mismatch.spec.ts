@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { TOWN_MATCH_BUILD } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import { decodeMatchWire, registerPlayer } from './match-browser.ts';
+import { keepMatchOnWebSocket } from './match-rtc-browser.ts';
 
 test('a friend sees reload guidance when the host sends a previous-build lobby', async ({ browser }) => {
     test.setTimeout(60000);
     const hostContext = await browser.newContext();
     const friendContext = await browser.newContext();
+    await keepMatchOnWebSocket(friendContext);
     let previousBuild = true;
     await friendContext.routeWebSocket(/\/api\/ws\//, socket => {
         const server = socket.connectToServer();

@@ -89,7 +89,7 @@ meter and the two budgets.
 ### RW5
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; RW32 sets the number
 - Other entries: confirms RW2
 - Question: "Whether the Grumpy Town guest budget before compression moves to what the platform alone can reach, or
   Grumpy Town's move to value channels comes into this plan as the example's own change."
@@ -438,7 +438,7 @@ meter and the two budgets.
 ### RW26
 
 - Date: 2026-12-28
-- Status: In force; amended by RW28, which sets the Town number
+- Status: In force; amended by RW28, which sets the Town number; RW32 sets it before compression
 - Other entries: amends the numbers of RW21, RW22 and RW23
 - Question: "Do you accept these three budgets?" They were put with the measurement as "Idle room of two, compressed: 2,250 B per
   renewal", "Idle room of two, before compression: 7,500 B per renewal" and "Grumpy Town match message, compressed: 700 B".

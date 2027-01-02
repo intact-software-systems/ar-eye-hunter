@@ -106,6 +106,8 @@ it.each<{ condition: string; traffic: MemberTraffic; reason: string; }>([
     { condition: 'a WebSocket count that misses bytes of the frames', traffic: { webSocketWireBytes: 670 }, reason: 'counted 670 B' },
     { condition: 'a WebSocket count of nothing', traffic: { webSocketWireBytes: 0 }, reason: 'counted 0 B' },
     { condition: 'a count that is broken', traffic: { httpWireBytes: NaN }, reason: 'counted NaN B' },
+    { condition: 'answers without their text', traffic: { exchanges: { plainReceivedBytes: 0 } }, reason: '0 B of answers before compression' },
+    { condition: 'answers whose text is broken', traffic: { exchanges: { plainReceivedBytes: NaN } }, reason: 'NaN B of answers' },
     { condition: 'answers that Caddy left uncompressed', traffic: { renewals: { compressedCount: 99 } }, reason: '99 of 100' },
     { condition: 'a WebSocket that compresses nothing', traffic: { webSocketWireBytes: 1_800, httpWireBytes: 48_200 }, reason: 'did not compress' }
 ])('is not measured, and never within, with $condition', ({ traffic, reason }) => {

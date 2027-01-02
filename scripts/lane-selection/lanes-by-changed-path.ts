@@ -96,6 +96,18 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         paths: [/^tests\/playwright\/page-visibility\.ts$/u],
         lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'dropworks']
     },
+    {
+        paths: [/^tests\/playwright\/slow-server-messages\.ts$/u],
+        lanes: ['unit', 'dropworks', 'grumpy-town', 'fjordfall-multiplayer']
+    },
+    {
+        paths: [/^tests\/playwright\/withhold-direct-messages\.ts$/u],
+        lanes: ['unit', 'dropworks', 'fjordfall-multiplayer']
+    },
+    {
+        paths: [/^tests\/playwright\/(?:observe-rtc-channels|page-frame)\.ts$/u],
+        lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'dropworks', 'fjordfall-multiplayer']
+    },
     { paths: [/^tests\/playwright\/[^/]+$/u], lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS] },
 
     // Vitest and Bun tests
