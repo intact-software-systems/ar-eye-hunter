@@ -37,7 +37,7 @@ interface WatchedRoomProps<View> extends RoomViewerProps<View> {
 
 const UNSHOWN: Readonly<Record<Exclude<RallarRoomViewer.State['status'], 'live'>, string>> = {
     connecting: 'Connecting…',
-    paused: 'There is nothing to show right now. This page goes on by itself when there is.',
+    paused: 'There is nothing to show right now. When the players show something at this link, it appears here.',
     ended: 'There is nothing to watch at this link. The players stopped it, or the link is wrong.'
 };
 

@@ -428,7 +428,7 @@ The viewer's page needs no account and no room client. `watchRoomViewing(viewing
 
 - `live`, with the newest `view`.
 - `paused`: there is nothing to show now. Not every player agrees, for example because somebody entered, no player is
-  present, or no page sends. It goes on by itself.
+  present, no page sends, or the pages show another subject. The next view at this link shows at once.
 - `connecting`: no current picture. The page tries again by itself.
 - `ended`: for good. A link that was never valid reads the same.
 

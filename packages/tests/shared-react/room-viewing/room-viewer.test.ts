@@ -88,7 +88,9 @@ it('draws the newest view, and one sentence and no old picture whenever there is
 
     await connection.receive({ kind: 'paused' });
     expect(readPicture()).toBeUndefined();
-    expect(readSentence('status')).toContain('nothing to show right now');
+    expect(readSentence('status')).toBe(
+        'There is nothing to show right now. When the players show something at this link, it appears here.'
+    );
 
     await connection.receive({ kind: 'view', view: { score: '3-0' } });
     expect(readPicture()).toBe('3-0');
