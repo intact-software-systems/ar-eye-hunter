@@ -63,7 +63,8 @@ viewer learns the player's network address.
 State: slices 1 and 2 had a review on 2027-01-02. Its findings on timing, order, reads, logging and documents are repaired,
 each code fault with a test that failed before. So are those of the review of slice 3 on the same day: a device's wrong clock, taking back an
 agreement under way or without an answer, a view that cannot be drawn, the viewer's address and the keyboard's place. Slice 3 changes no app.
-Slice 4 has had no review yet. The browser tests of both apps are run by hand and by no CI lane (`tests/manual-suites.json`).
+So are those of the review of slice 4, on a page that cannot read the match and on tests that did not notice a missing page. The maintainer approved the limits
+of RM23 and RM24 on 2027-01-02. The browser tests of both apps are run by hand and by no CI lane (`tests/manual-suites.json`).
 
 ## Needs the maintainer's yes
 
