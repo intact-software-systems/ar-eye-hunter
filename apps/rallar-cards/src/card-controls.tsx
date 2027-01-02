@@ -14,16 +14,15 @@ interface HandControlsProps {
     readonly selected: readonly Card[];
     readonly done: boolean;
     readonly choose: (card: Card) => void;
-    readonly playable?: readonly Card[];
 }
 
-export function HandControls({ hand, selected, done, choose, playable }: HandControlsProps) {
+export function HandControls({ hand, selected, done, choose }: HandControlsProps) {
     return (
         <div className="hand" role="group" aria-label="Your hand">
             {toSortedHand(hand).map((card) => (
                 <button
                     key={card}
-                    disabled={done || !!playable && !playable.includes(card)}
+                    disabled={done}
                     aria-pressed={selected.includes(card)}
                     aria-label={toCardName(card)}
                     onClick={() => choose(card)}

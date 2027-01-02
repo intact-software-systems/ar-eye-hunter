@@ -9,57 +9,77 @@ import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/co
 import { createRallarRoomMatch, type RallarRoomMatch } from '@shared-web/browser/rooms/move-list/rallar-room-match.ts';
 import { isLostConnectionEnd } from '@shared-web/browser/session/is-lost-connection-end.ts';
 import { rejoinTemporaryGame, type TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
+import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 
-export interface CourtMatch {
+type RoomMatchActions = Pick<RallarRoomMatch, 'play' | 'deal' | 'pass' | 'playAgain'>;
+
+export interface RoomMatch extends RoomMatchActions {
     readonly view: RoomMatchView;
-    readonly play: RallarRoomMatch['play'];
     /**
      * Takes the connection back once the page no longer does so by itself: another tab took it, or it gave up. Null also
-     * once the sign-in of the seat ended, because nothing takes that back.
+     * once the seat ended.
      */
     readonly reconnect: (() => void) | null;
+    /** What the player reads once the seat ended, because nothing takes it back; null until then. */
+    readonly seatEnd: string | null;
 }
 
 interface OpenedMatch {
-    readonly match: RallarRoomMatch;
+    readonly actions: RoomMatchActions;
     readonly wayBack: RejoinAfterSuspension;
 }
 
 /**
- * Plays the match of this court seat. A page that was hidden or offline returns to its seat by itself. Undefined until
- * the page mounted, and for a seat that belongs to no court. The list runs on the server, because nobody in a court room
- * may take the host's seat. `options` stays the same object.
+ * Plays the match of this court seat, or one match after another in a private room. A page that was hidden or offline
+ * returns to its seat by itself. Undefined until the page mounted. The list runs on the server, because nobody in a court
+ * room may take the host's seat. `options` stays the same object.
  */
-export function useCourtMatch(
+export function useRoomMatch(
     seat: TemporaryGameSeat,
     options: Omit<RallarRoomMatch.Options, 'matchId' | 'place'>
-): CourtMatch | undefined {
+): RoomMatch | undefined {
     const [opened, setOpened] = useState<OpenedMatch>();
     const [view, setView] = useState<RoomMatchView>();
     const [isStranded, setStranded] = useState(false);
     useEffect(() => {
-        if (!seat.court) {
-            return;
-        }
         const match = createRallarRoomMatch(rallar, seat.roomRef, {
             ...options,
             place: 'server',
-            matchId: seat.court.matchId
+            matchId: seat.court?.matchId ?? null
         });
         match.onChange(setView);
         setView(match.getView());
         const wayBack = startSeatReturn(seat, setStranded);
-        setOpened({ match, wayBack });
+        setOpened({
+            actions: {
+                play: (value, proof) => match.play(value, proof),
+                deal: (deal) => match.deal(deal),
+                pass: (deal, values) => match.pass(deal, values),
+                playAgain: () => match.playAgain()
+            },
+            wayBack
+        });
         return () => {
             wayBack.stop();
             match.close();
         };
     }, [seat, options]);
+    const hasSeat = rallar.session()?.sessionId === seat.sessionId;
     return opened && view && {
         view,
-        play: (value) => opened.match.play(value),
-        reconnect: isStranded && rallar.session()?.sessionId === seat.sessionId ? () => opened.wayBack.resume() : null
+        ...opened.actions,
+        reconnect: isStranded && hasSeat ? () => opened.wayBack.resume() : null,
+        seatEnd: hasSeat ? null : toSeatEnd(seat)
     };
+}
+
+/** The server names no cause. Most seats in a private room end with the room, and the others are told how it works too. */
+function toSeatEnd({ court }: TemporaryGameSeat): string {
+    return court
+        ? 'Your seat at this table has ended.'
+        : `Your seat in this room has ended. A room lasts at most ${
+            ROOM_GUEST_LIFETIME_MS / 3_600_000
+        } hours. Exit the game to host or join another.`;
 }
 
 /** Takes the seat again after a lost connection. `setStranded` learns whether the page waits for its player instead. */

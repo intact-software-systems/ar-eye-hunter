@@ -25,7 +25,7 @@ const routes = [
         name: 'a turn',
         path: '/requests/',
         limitBytes: 16_384,
-        body: { action: { kind: 'deal' }, revision: 0 },
+        body: { action: { kind: 'start' }, revision: 0 },
         refused: { status: 400, body: { error: 'Invalid turn' } }
     },
     {

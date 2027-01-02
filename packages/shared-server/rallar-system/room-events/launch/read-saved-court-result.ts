@@ -87,20 +87,8 @@ function decodeNativeResult(
     { room, matchId, occurrence }: CourtLaunch['destination']
 ): ReturnType<typeof requireRecord> {
     const state = requireRecord(value, 'Court save');
-    if ('result' in state) {
-        if (
-            'results' in state || state.matchId !== matchId || state.courtOccurrence !== occurrence ||
-            !jsonEquals(state.roomRef, room)
-        ) {
-            throw new TypeError('Court match unavailable.');
-        }
-        return requireRecord(state.result, 'Native match');
-    }
-    if (
-        state.groupId !== room.groupId || state.id !== matchId || !Array.isArray(state.results) ||
-        state.results.length !== 1
-    ) {
+    if (state.matchId !== matchId || state.courtOccurrence !== occurrence || !jsonEquals(state.roomRef, room)) {
         throw new TypeError('Court match unavailable.');
     }
-    return requireRecord(state.results[0], 'Native match');
+    return requireRecord(state.result, 'Native match');
 }

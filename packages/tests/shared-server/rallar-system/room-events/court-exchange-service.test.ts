@@ -148,14 +148,14 @@ it.each(
             listBytes: 0,
             reports: [{ seat: 1, value: { standings: [{ principalId: clientId, rank: 1 }] } }]
         };
-        save = { id: matchId, groupId: room.groupId, results: [result] };
+        save = { roomRef: room, matchId, courtOccurrence: 1, result };
         list = agreed;
         const collect = () => worker.send({ ...actor, action: 'collect', groupId: 'court', occurrence: 1, requestId: crypto.randomUUID() });
         expect((await collect()).right).toEqual({ revision: 7 });
         worker.stop();
         worker = start(policy);
         expect((await collect()).right).toEqual({ revision: 7 });
-        save = { id: matchId, groupId: room.groupId, results: [{ ...result, summary: { hands: 2 } }] };
+        save = { roomRef: room, matchId, courtOccurrence: 1, result: { ...result, summary: { hands: 2 } } };
         list = { ...agreed, openedAtEpochMs: f.nowEpochMs + 1 };
         expect((await collect()).left).toBeTruthy();
         const stored = await events.read(lobby);

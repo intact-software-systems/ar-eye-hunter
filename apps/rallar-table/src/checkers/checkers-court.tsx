@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 
+import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
 import { readSavedRoom, SeatedGame, useTemporaryGameNavigation } from '@shared-react/temporary-game/temporary-game.tsx';
-import { useCourtMatch, type CourtMatch } from '@shared-react/temporary-game/use-court-match.ts';
+import { useRoomMatch, type RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import {
     readTemporaryGameCourt,
@@ -19,19 +20,14 @@ import { computeCheckersRanks, replayCheckersCourt, type CheckersCourtMove } fro
 
 const courtOptions = { rulesId: checkersRulesId, computeRanks: computeCheckersRanks };
 
-const endings: Partial<Record<RoomMatchView.Status, string>> = {
-    reporting: 'Saving the result…',
-    'report-missing': 'Waiting for your opponent’s page to confirm the result.',
-    agreed: 'Both players confirmed the result.',
-    disputed: 'You and your opponent have different results, so this game gives no points.'
-};
-
-const tooLong = ', because this game has reached its longest length';
-
-const refusals: Partial<Record<NonNullable<RoomMatchView['refusal']>, string>> = {
-    'number-conflict': ', because another move came first',
-    'move-limit': tooLong,
-    'list-too-large': tooLong
+const words: RoomMatchWords = {
+    away: 'Your opponent is away. The game waits for them, and your own move still counts.',
+    endings: {
+        reporting: 'Saving the result…',
+        'report-missing': 'Waiting for your opponent’s page to confirm the result.',
+        agreed: 'Both players confirmed the result.',
+        disputed: 'You and your opponent have different results, so this game gives no points.'
+    }
 };
 
 export function CheckersCourt() {
@@ -54,12 +50,14 @@ export function CheckersCourt() {
 }
 
 function CourtTable({ seat }: { readonly seat: TemporaryGameSeat; }) {
-    const court = useCourtMatch(seat, courtOptions);
+    const court = useRoomMatch(seat, courtOptions);
     return court ? <CourtBoard {...court} /> : <p role="status">Checking your seat…</p>;
 }
 
 /** The board with what this player may do and what the page waits for. */
-export function CourtBoard({ view, play, reconnect }: CourtMatch) {
+export function CourtBoard(
+    { view, play, reconnect, seatEnd }: Pick<RoomMatch, 'view' | 'play' | 'reconnect' | 'seatEnd'>
+) {
     const [confirm, setConfirm] = useState(false);
     const match = useMemo(() => replayCheckersCourt(view.moves), [view.moves]);
     const { position, result } = match;
@@ -81,8 +79,8 @@ export function CourtBoard({ view, play, reconnect }: CourtMatch) {
                 <div className="table-head">
                     <h1>Checkers</h1>
                 </div>
-                <p role="status">{toTurnLabel(view, match, seat)}</p>
-                <CourtNotices view={view} reconnect={reconnect} />
+                {(result || !seatEnd) && <p role="status">{toTurnLabel(view, match, seat)}</p>}
+                <RoomMatchNotices view={view} reconnect={reconnect} seatEnd={seatEnd} words={words} />
                 {seat !== null && <p>You play {colours[seat]}</p>}
                 <CheckersHelp />
                 {result
@@ -97,28 +95,6 @@ export function CourtBoard({ view, play, reconnect }: CourtMatch) {
                     )}
             </aside>
         </div>
-    );
-}
-
-function CourtNotices({ view, reconnect }: Pick<CourtMatch, 'view' | 'reconnect'>) {
-    const { status, isConnected, error, isFull, ownMove, refusal } = view;
-    const isPlaying = status === 'playing';
-    return (
-        <>
-            {endings[status] && <p role="status">{endings[status]}</p>}
-            {!isConnected && (error || !reconnect) && <p role="status">{error ?? 'Connection lost. Trying again…'}</p>}
-            {reconnect && (
-                <p role="alert">
-                    This page is not connected. <button onClick={reconnect}>Play here</button>
-                </p>
-            )}
-            {isPlaying && isConnected && !isFull && (
-                <p role="status">Your opponent is away. The game waits for them, and your own move still counts.</p>
-            )}
-            {isPlaying && ownMove === 'sending' && <p role="status">Sending your move…</p>}
-            {isPlaying && ownMove === 'unanswered' && <p role="status">Your move has not arrived yet. Trying again…</p>}
-            {isPlaying && refusal && <p role="alert">{`Your move did not count${refusals[refusal] ?? ''}.`}</p>}
-        </>
     );
 }
 
