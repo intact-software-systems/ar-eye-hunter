@@ -1,8 +1,7 @@
 import { useMemo } from 'react';
 
-import { GameInvitations } from '@shared-react/temporary-game/game-invitations.tsx';
 import { gameTranslations } from '@shared-react/temporary-game/game-translations.ts';
-import { useRoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import { RoomMatchSeat } from '@shared-react/temporary-game/room-match-seat.tsx';
 import { useRoomSnapshot } from '@shared-react/temporary-game/use-room-snapshot.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomMatchRules } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
@@ -37,23 +36,20 @@ interface SeatedRaceProps extends BeaconSeatProps {
 }
 
 function SeatedRace({ seat, language, course }: SeatedRaceProps) {
-    const match = useRoomMatch(seat, useMemo(() => toBeaconRules(course), [course]));
+    const options = useMemo(() => toBeaconRules(course), [course]);
     return (
-        <>
-            {match
-                ? (
-                    <BeaconRoom
-                        {...match}
-                        roomRef={seat.roomRef}
-                        ownId={rallar.session()?.clientId}
-                        course={course}
-                        isCourt={!!seat.court}
-                        language={language}
-                    />
-                )
-                : <p role="status">{gameTranslations[language].checkingSeat}</p>}
-            {match && !match.seatEnd && seat.invitationSecret && <GameInvitations seat={seat} />}
-        </>
+        <RoomMatchSeat seat={seat} options={options}>
+            {(match) => (
+                <BeaconRoom
+                    {...match}
+                    roomRef={seat.roomRef}
+                    ownId={rallar.session()?.clientId}
+                    course={course}
+                    isCourt={!!seat.court}
+                    language={language}
+                />
+            )}
+        </RoomMatchSeat>
     );
 }
 

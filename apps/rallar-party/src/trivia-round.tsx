@@ -5,16 +5,16 @@ import {
     questionCount,
     type Letter,
     type TriviaQuestion,
-    type TriviaReveal,
-    type TriviaStanding
+    type TriviaReveal
 } from '../trivia.ts';
+import type { PlayerPlace } from './compute-places.ts';
 
 interface TriviaRoundProps {
     readonly question: TriviaQuestion;
     readonly position: number;
     readonly phase:
         | { readonly kind: 'open'; readonly timer: string; }
-        | { readonly kind: 'reveal'; readonly reveal: TriviaReveal; readonly standings: readonly TriviaStanding[]; };
+        | { readonly kind: 'reveal'; readonly reveal: TriviaReveal; readonly standings: readonly PlayerPlace[]; };
     readonly audience:
         | { readonly kind: 'screen'; }
         | {

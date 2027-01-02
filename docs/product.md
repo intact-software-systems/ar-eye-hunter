@@ -387,7 +387,8 @@ first sends its own report on the finished match. Until it opens, the pages keep
 opens a list.
 
 In React, `useRoomMatch(seat, options)` from `@shared-react/temporary-game/use-room-match.ts` does this for a seat in a court or in a
-private room with the list on the server, and takes the seat again after the page was hidden or offline. An event's court room has
+private room with the list on the server, and takes the seat again after the page was hidden or offline. `RoomMatchSeat` from
+`room-match-seat.tsx` beside it also shows the invitations of a private room. An event's court room has
 nobody who may take the host's seat, so its list does not run in a browser.
 
 ## Temporary games and pickup events

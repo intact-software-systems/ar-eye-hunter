@@ -21,20 +21,20 @@ it('pairs five distinct questions with four choices, one factual answer and an e
 
 it('awards one point per correct answer, zero for wrong or absent answers and equal ranks for a tie', () => {
     const standings = computeTriviaStandings(triviaPack, [
-        { alias: 'Wren', answers: {} },
-        { alias: 'Bear', answers: { 0: 'A', 1: 'C', 2: 'B', 3: 'D', 4: 'A' } },
-        { alias: 'Fox', answers: { 0: 'B', 1: 'C', 2: 'B', 3: 'D' } },
-        { alias: 'Lark', answers: { 0: 'B', 1: 'C', 2: 'B', 3: 'D', 4: 'A' } },
-        { alias: 'Yak', answers: { 1: 'A', 4: 'A' } },
-        { alias: 'Owl', answers: { 0: 'A' } }
+        { seat: 1, alias: 'Wren', answers: {} },
+        { seat: 2, alias: 'Bear', answers: { 0: 'A', 1: 'C', 2: 'B', 3: 'D', 4: 'A' } },
+        { seat: 3, alias: 'Fox', answers: { 0: 'B', 1: 'C', 2: 'B', 3: 'D' } },
+        { seat: 4, alias: 'Lark', answers: { 0: 'B', 1: 'C', 2: 'B', 3: 'D', 4: 'A' } },
+        { seat: 5, alias: 'Yak', answers: { 1: 'A', 4: 'A' } },
+        { seat: 6, alias: 'Owl', answers: { 0: 'A' } }
     ]);
 
     expect(standings).toEqual([
-        { rank: 1, alias: 'Lark', points: 5 },
-        { rank: 2, alias: 'Bear', points: 4 },
-        { rank: 2, alias: 'Fox', points: 4 },
-        { rank: 4, alias: 'Yak', points: 1 },
-        { rank: 5, alias: 'Owl', points: 0 },
-        { rank: 5, alias: 'Wren', points: 0 }
+        { rank: 1, seat: 4, alias: 'Lark', points: 5 },
+        { rank: 2, seat: 2, alias: 'Bear', points: 4 },
+        { rank: 2, seat: 3, alias: 'Fox', points: 4 },
+        { rank: 4, seat: 5, alias: 'Yak', points: 1 },
+        { rank: 5, seat: 6, alias: 'Owl', points: 0 },
+        { rank: 5, seat: 1, alias: 'Wren', points: 0 }
     ]);
 });

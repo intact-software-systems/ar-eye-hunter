@@ -109,12 +109,12 @@ describe('the result', () => {
         expect(quiz.ranks()).toBeNull();
         quiz.answer(5, 9_000, 'BAABAB');
         expect(quiz.replay().standings).toEqual([
-            { alias: 'Comet', points: 5, rank: 1 },
-            { alias: 'Nova', points: 5, rank: 1 },
-            { alias: 'Atlas', points: 4, rank: 3 },
-            { alias: 'Orbit', points: 3, rank: 4 },
-            { alias: 'Solis', points: 1, rank: 5 },
-            { alias: 'Vega', points: 0, rank: 6 }
+            { seat: 2, alias: 'Comet', points: 5, rank: 1 },
+            { seat: 3, alias: 'Nova', points: 5, rank: 1 },
+            { seat: 1, alias: 'Atlas', points: 4, rank: 3 },
+            { seat: 4, alias: 'Orbit', points: 3, rank: 4 },
+            { seat: 5, alias: 'Solis', points: 1, rank: 5 },
+            { seat: 6, alias: 'Vega', points: 0, rank: 6 }
         ]);
         expect(quiz.replay().isOver).toBe(true);
         expect(quiz.ranks()).toEqual([3, 1, 1, 4, 5, 6]);

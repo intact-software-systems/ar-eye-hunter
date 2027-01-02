@@ -12,11 +12,5 @@ export interface TriviaReveal {
     readonly explanation: string;
 }
 
-export interface TriviaStanding {
-    readonly alias: string;
-    readonly points: number;
-    readonly rank: number;
-}
-
 /** By seat, in the order of the alphabet, so players with the same points stay in seat order. */
 export const playerNames = ['Atlas', 'Comet', 'Nova', 'Orbit', 'Solis', 'Vega'] as const;

@@ -1,9 +1,6 @@
 import { beaconHeatCount } from '../beacon-course.ts';
 import type { BeaconRaceMove, BeaconRaceReplay } from './replay-beacon-race.ts';
-import type { DueMove } from './use-due-move.ts';
-
-/** One page's end is enough, so each seat waits for those before it. */
-const lastNextTurnMs = 1_000;
+import { toEndingMove, type DueMove } from './use-due-move.ts';
 
 /**
  * The move that the page of this seat sends by itself, or null while the race needs none. It stays due until the race
@@ -26,10 +23,6 @@ export function computeDueBeaconMove(
         };
     }
     return heat.heat === beaconHeatCount
-        ? {
-            move: { kind: 'next', heat: heat.heat } satisfies BeaconRaceMove,
-            sendsAt: heat.endsFrom + seat * lastNextTurnMs,
-            landsAnywhere: false
-        }
+        ? toEndingMove({ kind: 'next', heat: heat.heat } satisfies BeaconRaceMove, heat.endsFrom, seat)
         : null;
 }

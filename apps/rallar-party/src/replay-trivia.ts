@@ -3,7 +3,8 @@ import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.t
 import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
-import { letters, playerNames, questionCount, type Letter, type TriviaStanding } from '../trivia.ts';
+import { letters, playerNames, questionCount, type Letter } from '../trivia.ts';
+import { toSeatRanks, type PlayerPlace } from './compute-places.ts';
 import { computeTriviaStandings } from './compute-trivia-standings.ts';
 import { triviaPack } from './trivia-pack.ts';
 
@@ -36,7 +37,7 @@ export interface AskedQuestion {
 export interface TriviaQuiz {
     readonly question: AskedQuestion;
     /** The points of every question so far, so a page shows them only while the question is closed. */
-    readonly standings: readonly TriviaStanding[];
+    readonly standings: readonly PlayerPlace[];
     readonly isOver: boolean;
 }
 
@@ -60,6 +61,7 @@ export function replayTrivia(moves: readonly RoomMoveList.Move[], list: StartedR
     });
     const current = answers[answers.length - 1];
     const players = list.seats.map(({ seat }) => ({
+        seat,
         alias: playerNames[seat - 1],
         answers: answers.map((given) => given[seat - 1])
     }));
@@ -83,9 +85,7 @@ export function computeTriviaRanks(
     list: StartedRoomMatch
 ): readonly number[] | null {
     const { standings, isOver } = replayTrivia(moves, list);
-    return isOver
-        ? list.seats.map(({ seat }) => standings.find(({ alias }) => alias === playerNames[seat - 1])!.rank)
-        : null;
+    return isOver ? toSeatRanks(standings) : null;
 }
 
 function applyMove(earlier: QuizAnswers, { seat, acceptedAtEpochMs, value }: RoomMoveList.Move): QuizAnswers {

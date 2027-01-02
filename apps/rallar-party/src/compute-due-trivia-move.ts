@@ -1,9 +1,6 @@
 import { questionCount } from '../trivia.ts';
 import type { TriviaMove, TriviaQuiz } from './replay-trivia.ts';
-import type { DueMove } from './use-due-move.ts';
-
-/** Six pages that send at the same instant would mostly get in each other's way, so each seat has its own turn. */
-const lastNextTurnMs = 1_000;
+import { toEndingMove, type DueMove } from './use-due-move.ts';
 
 interface DueTriviaMoveInput {
     readonly quiz: TriviaQuiz;
@@ -24,11 +21,7 @@ export function computeDueTriviaMove({ quiz, seat, asked, isClosed }: DueTriviaM
         return null;
     }
     if (isClosed && position === questionCount) {
-        return {
-            move: { kind: 'next', question: position } satisfies TriviaMove,
-            sendsAt: endsFrom + seat * lastNextTurnMs,
-            landsAnywhere: false
-        };
+        return toEndingMove({ kind: 'next', question: position } satisfies TriviaMove, endsFrom, seat);
     }
     const isWanted = isClosed ? asked?.kind === 'next' : asked?.kind === 'answer' && answers[seat - 1] === null;
     // An answer counts wherever it lands. Of two votes to go on the list needs only one.

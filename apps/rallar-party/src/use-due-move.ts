@@ -15,6 +15,17 @@ export interface DueMove {
     readonly landsAnywhere: boolean;
 }
 
+/** Long enough for the pages of the later seats to see that an earlier one sent the move. */
+const endingTurnMs = 1_000;
+
+/**
+ * The move that ends the last part of a game for a player who stays away, from `endsFrom` on. Every page has it, and one is
+ * enough, so each seat waits for those before it.
+ */
+export function toEndingMove(move: ApiJsonValue, endsFrom: number, seat: number): DueMove {
+    return { move, sendsAt: endsFrom + seat * endingTurnMs, landsAnywhere: false };
+}
+
 /**
  * Sends the due move. A move that needs its place goes out again after another one took it, as long as the game still asks
  * for it.
