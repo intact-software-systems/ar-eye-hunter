@@ -46,6 +46,7 @@ import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
@@ -420,7 +421,7 @@ describe('WS first dequeue authority', () => {
 
         await expect.poll(() => awaitedNative.sent.length).toBe(1);
         expect(heldRechecks).toEqual(messages.map((message) => message.id.msgId));
-        expect(awaitedNative.sent[0]).toContain(messages[1]!.id.msgId);
+        expect(decodeSentALMessage(awaitedNative.sent[0]!).id.msgId).toBe(messages[1]!.id.msgId);
         expect(loggedErrors).toEqual([['Held WebSocket send failed:', failure]]);
     });
 

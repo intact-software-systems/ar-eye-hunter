@@ -22,7 +22,8 @@ export interface TemporaryGameSeat {
     readonly sessionId: string;
     readonly invitationSecret: string | undefined;
     readonly watchSecret?: string;
-    readonly returnUrl?: string;
+    /** Present on a seat in an event's court. */
+    readonly court?: { readonly matchId: string; readonly returnUrl: string; };
 }
 
 export type TemporaryGameEntry =
@@ -73,11 +74,11 @@ export async function enterTemporaryGame(
         if (!destination || role === 'spectator') {
             throw new Error('The court is no longer assigned.');
         }
-        const returnUrl = verifyAssignment(destination, entry, admission);
+        const court = { matchId: destination.matchId, returnUrl: verifyAssignment(destination, entry, admission) };
         if (admission.court) {
             await saveEventGuestAccess(guestRoomProofKey(roomRef), access);
         }
-        return { roomRef, sessionId: access.sessionId, invitationSecret: undefined, returnUrl };
+        return { roomRef, sessionId: access.sessionId, invitationSecret: undefined, court };
     }
     if (
         !group.temporaryPlayerRoom || group.eventRoom ||
@@ -189,12 +190,24 @@ function verifyReturnUrl(value: string, lobby: GroupRef) {
     return url.href;
 }
 
+/** Takes the seat again after the platform disconnected this page, for example because the phone was locked. */
+export async function rejoinTemporaryGame(
+    { roomRef, sessionId }: TemporaryGameSeat,
+    signal: AbortSignal
+): Promise<void> {
+    await connectSeat(roomRef, sessionId, signal);
+}
+
 async function connectGuest(roomRef: GroupRef, access: RoomGuestAccess, signal: AbortSignal) {
     await rallar.auth.activateGuest({ room: roomRef, access, username: 'Game guest' });
     signal.throwIfAborted();
+    return await connectSeat(roomRef, access.sessionId, signal);
+}
+
+async function connectSeat(roomRef: GroupRef, sessionId: string, signal: AbortSignal) {
     const started = await rallar.start({ connect: true, refreshRooms: false, signal });
     signal.throwIfAborted();
-    if (started.session?.sessionId !== access.sessionId || !started.connected) {
+    if (started.session?.sessionId !== sessionId || !started.connected) {
         throw new Error('The guest session could not connect.');
     }
     const { group, members } = await rallar.rooms.join(roomRef, {

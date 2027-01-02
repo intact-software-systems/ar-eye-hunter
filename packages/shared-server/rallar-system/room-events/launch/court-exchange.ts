@@ -4,7 +4,6 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import type { GuestEventPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import type { RoomOwnedAppData } from '../../../app-data/room-owned-app-data.ts';
 import type { RallarServerAppInbox } from '../../../rallar-server/rallar-server-app-inbox.ts';
 import type { AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
@@ -12,13 +11,12 @@ import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { RoomEventAuthority } from '../room-event-authority.ts';
 import type { RoomEventRepository } from '../room-event-repository.ts';
 import type { EventTransition, TemporaryEventService } from '../temporary-event-service.ts';
-import { collectReceipt } from './collect-receipt.ts';
+import { collectReceipt, type CourtResultSources } from './collect-receipt.ts';
 import { decodeCourtCommand, type CourtCommand } from './command.ts';
 import { destinationFor, issueLaunch, readGrant, redeemLaunch } from './exchange.ts';
 
-export interface CourtDeployments {
+export interface CourtDeployments extends CourtResultSources {
     readonly policies: Readonly<Record<string, GuestEventPolicy>>;
-    readonly data: Pick<RoomOwnedAppData, 'read'>;
 }
 interface Dependencies extends CourtDeployments {
     readonly repository: RoomEventRepository;
@@ -89,7 +87,7 @@ export class CourtExchange {
         ) {
             throw new TypeError('This match is not available for collection.');
         }
-        const receipt = await collectReceipt(this.dependencies.data, launch, policy);
+        const receipt = await collectReceipt(this.dependencies, launch, policy);
         const previous = event.receipts?.find((r) => r.destination.matchId === launch.destination.matchId);
         if (previous) {
             if (!jsonEquals(previous, receipt)) {

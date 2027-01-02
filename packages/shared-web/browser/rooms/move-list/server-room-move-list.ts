@@ -8,7 +8,7 @@ import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
 import { captureRoomSession } from '../room-session-fence.ts';
 import { changeRoomMoveList, readRoomMoveListPage } from './room-move-list-http-api.ts';
 import type { RoomMoveListPlace } from './room-move-list-place.ts';
-import { watchRoomMoveList } from './watch-room-move-list.ts';
+import { watchRoomMoveList, type RoomMoveListAnswer } from './watch-room-move-list.ts';
 
 export namespace ServerRoomMoveList {
     export interface Browser extends SubscribeViewRecovery.RoomBrowser {
@@ -20,6 +20,7 @@ export namespace ServerRoomMoveList {
 export class ServerRoomMoveList implements RoomMoveListPlace {
     private readonly browser: ServerRoomMoveList.Browser;
     private readonly room: GroupRef;
+    private readonly answerListeners = new Set<(answer: RoomMoveListAnswer) => void>();
 
     constructor(browser: ServerRoomMoveList.Browser, room: GroupRef) {
         this.browser = browser;
@@ -36,6 +37,7 @@ export class ServerRoomMoveList implements RoomMoveListPlace {
             signal
         });
         fence.assertCurrent();
+        this.answerListeners.forEach((listener) => listener({ change, outcome }));
         return outcome;
     }
 
@@ -47,7 +49,16 @@ export class ServerRoomMoveList implements RoomMoveListPlace {
     }
 
     watch(listener: (update: RoomMoveListPlace.Update) => void, signal: AbortSignal | undefined): () => void {
-        return watchRoomMoveList({ browser: this.browser, room: this.room, listener, signal });
+        return watchRoomMoveList({
+            browser: this.browser,
+            room: this.room,
+            listener,
+            signal,
+            onAnswer: (answerListener) => {
+                this.answerListeners.add(answerListener);
+                return () => this.answerListeners.delete(answerListener);
+            }
+        });
     }
 
     /** The server runs the list, so no browser has it to give. */

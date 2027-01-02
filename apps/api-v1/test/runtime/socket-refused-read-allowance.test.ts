@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { configureGroupStateSnapshotRepository } from '@shared/repository/group-state-snapshots-repository.ts';
@@ -13,7 +14,7 @@ import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { JsonWebSocketServer, type ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
-import { toALSlimWireText } from '../../../../packages/tests/shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
+import { decodeSentALMessage } from '../../../../packages/tests/shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { createJsonWebSocketEvents } from '../../src/runtime/create-json-web-socket-events.ts';
 import { RoomGuestSocket } from '../../src/runtime/room-guest-socket.ts';
 import { createGroupStateRouteSnapshotWithMember, TEST_GROUP_SCOPE } from '../group-state/group-state-route-test-runtime.ts';
@@ -81,10 +82,12 @@ async function openSocket(kind: SocketKind, readRoom: () => Promise<GroupSnapsho
         receive: connect(1),
         counts,
         authorized,
+        send: (message: ALMessage) => socketServer.sendEncoded(GUEST.sessionId, socketServer.encode(message)),
+        sent,
         isOpen: () => socketServer.connections.get(GUEST.sessionId)?.isOpen === true,
         readNackedIds: () =>
             sent.flatMap((text) => {
-                const control = parseALControlMessage(JSON.parse(text) as ALMessage);
+                const control = parseALControlMessage(decodeSentALMessage(text));
                 return control?.type === 'nack' ? [control.payload.msgId] : [];
             }),
         close: async () => {
@@ -137,10 +140,23 @@ test.each<SocketKind>(['account', 'guest'])('%s: a message in the slim form reac
     const socket = await openSocket(kind);
     try {
         await socket.receive('al5{}');
-        await socket.receive(toALSlimWireText(createRoomMessage('slim-message')));
+        await socket.receive(toALWireText(createRoomMessage('slim-message')));
 
         assert.deepEqual(socket.authorized, ['slim-message']);
         assert.equal(socket.isOpen(), true);
+    }
+    finally {
+        await socket.close();
+    }
+});
+
+test.each<SocketKind>(['account', 'guest'])('%s: the server writes the slim form to a socket that has sent nothing', async (kind) => {
+    const socket = await openSocket(kind);
+    try {
+        const message = createRoomMessage('from-the-server');
+        socket.send(message);
+
+        assert.deepEqual(socket.sent, [toALWireText(message)]);
     }
     finally {
         await socket.close();

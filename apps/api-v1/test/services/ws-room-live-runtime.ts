@@ -7,7 +7,6 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALReceiptPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import { newALAckControlMessage, type ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
@@ -23,6 +22,7 @@ import {
 
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { createOpenTestWebSocket } from '../../../../packages/tests/shared-server/rallar-system/websocket/test-support/open-test-websocket.ts';
+import { decodeSentALMessage } from '../../../../packages/tests/shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
 import { createApiV1RoomWsAuthorizer } from '../../src/services/ws-topic-room-authorizer.ts';
 import { waitUntil } from '../wait-for.ts';
@@ -131,7 +131,7 @@ export function receiverAck(message: ALMessage, recipient: string): ALMessage {
 export function readOriginReceipts(sent: readonly RoomLiveSend[]): readonly ALReceiptPayload[] {
     return sent
         .filter((send) => send.sessionId === 'session-1')
-        .map((send) => decodePersistedALMessage(send.encoded))
+        .map((send) => decodeSentALMessage(send.encoded))
         .filter((message) => message.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID)
         .map((message) => decodeALReceiptPayload(JSON.parse(message.payload.resource)));
 }

@@ -1090,6 +1090,10 @@ whose `sessionStorage` refuses the write or the read back (never signalled; `sta
 stale, and it stays until reloaded by hand), and for a page reloaded onto the same old bundle, which
 is quiet until a later server build or a new tab.
 
+- **Stated limit for 1.0.** Every page and server writes a message in the slim form (RW31), which builds read since #1611. A page or server from before it drops each message it gets in that form, with one line in its log and nothing sent back; the WebSocket stays open, and what the older end sends over it still arrives, but it reads no receipt, so its app is told that the send failed. Over `rtc` an older page and a current one do not connect, because the older one cannot read the signals. An open page from before #1611 loses what current servers and pages send it until it is reloaded. Fjordfall starts its installed build first and only then looks for a newer one, so a reload does not help there: a visitor whose installed build is from before #1611 gets no room message or shared document change, also on a first visit weeks later, until the newer build is installed, every Fjordfall tab was closed and it is opened again. It still gets the signal to reload, which comes with a clock answer. A current page on an older server gets no signal, because that server's build is not a newer one: it loses what it sends there.
+  - Applies to: `ws`, `rtc`, `rtc-with-ws-fallback`; a page opened before #1611 and not reloaded since, also one a headless worker keeps open; a Fjordfall installed before #1611; a server rolled back behind #1611, or a game server that was not deployed since.
+  - Removed by: Nothing planned. Reload such a page, or close every Fjordfall tab and open it again, and take no page or server back behind 59d6e29a14 ([upgrade rule](rallar-alm-upgrade-rule.md#the-rule), rule 1).
+  - Source: [`toALWireText`](../packages/shared/al-contracts/wire-form/to-al-wire-text.ts). A current page's message to an older server, and a current server's message to an older page, were run on real sockets with the socket classes of both builds; a whole older page with a current page and server was run once in Chromium. Fjordfall: `loadAsset` in [`offline.ts`](../apps/fjordfall/offline.ts), read from the code.
 - **Stated limit for 1.0.** A page whose build sends an RTC signal that names no room has every signal refused as malformed at the server, with nothing sent back, until it reloads: it sets up and repairs no RTC connection in that window, and a page of the current build gets no answer from it. Its WebSocket traffic is not affected.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; an open tab across a deploy.
   - Removed by: Telling an open tab to reload, built in #1205: the platform's apps reload at their next safe point (above).
@@ -1221,7 +1225,7 @@ made a 1.0 mode the same day, "1.0 mode (Recommended)"), and the durability tier
 closed. What preview means for
 an application is in the [developer guide](rallar-alm-guide.md#preview-capabilities).
 
-- **Preview.** Granted topics and subscriptions have no consumer in a game and no hosted evidence. A send on a topic that needs a publication grant is not resent when a recipient misses it, and one whose NOTIFY failed is not published again. The granted unicast rows are under [Receipts](#receipts).
+- **Preview.** Granted topics and subscriptions have one consumer, Rallar Stage, with local evidence only; no game uses them and there is no hosted evidence. A send on a topic that needs a publication grant is not resent when a recipient misses it, and one whose NOTIFY failed is not published again. The granted unicast rows are under [Receipts](#receipts).
   - Applies to: Every carrier.
   - Removed by: Promotion: a consumer, hosted evidence, its open items closed.
   - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #939; #992. [decision 4, T2]

@@ -74,6 +74,8 @@ export type RoomMoveListChange = RoomMoveListChange.Open | RoomMoveListChange.Ap
 export const ROOM_MOVE_LIST_REFUSALS = [
     'not-present-player',
     'too-many-players',
+    'another-match',
+    'players-missing',
     'rules-differ',
     'list-in-use',
     'list-unavailable',

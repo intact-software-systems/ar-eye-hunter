@@ -33,7 +33,7 @@ describe('private games on the controller API', () => {
         expect(group.temporaryRoomPoliciesByApplication.dropworks).toBeDefined();
         expect(group.temporaryRoomPoliciesByApplication['grumpy-town']).toBeDefined();
         expect(group.guestEventPoliciesByApplication['pickup-event']).toBeDefined();
-        const stores = ['checkers', 'crazy-eights', 'hearts', 'sketch', 'trivia'];
+        const stores = ['crazy-eights', 'hearts', 'sketch', 'trivia'];
         expect(games.map((game) => game.binding.storeName).sort()).toEqual(stores);
         expect(group.roomOwnedAppDataBindings.map((binding) => binding.storeName).sort()).toEqual(stores);
         for (
@@ -58,20 +58,24 @@ describe('private games on the controller API', () => {
                 activity: 'checkers',
                 launchUrl: 'https://table.rallar.app/checkers-court',
                 returnUrl,
-                capacity: 2
+                capacity: 2,
+                protocol: 'checkers.v1',
+                result: { from: 'player-agreement' }
             },
             {
                 activity: 'hearts',
                 launchUrl: 'https://cards.rallar.app/',
                 returnUrl,
-                capacity: 4
+                capacity: 4,
+                result: { from: 'room-save', authority: 'rallar-cards', storeName: 'hearts' }
             },
             {
                 activity: 'trivia',
                 launchUrl: 'https://party.rallar.app/',
                 returnUrl,
                 capacity: 6,
-                minimumPlayers: 2
+                minimumPlayers: 2,
+                result: { from: 'room-save', authority: 'trivia', storeName: 'trivia' }
             }
         ]);
         expect(event.courtDestinations?.map((court) => court.minimumPlayers)).toEqual([undefined, undefined, 2]);

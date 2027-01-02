@@ -12,6 +12,7 @@ import { AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type
 import { decodeALNackPayload, decodeALReceiptPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import { newALAckControlMessage, type ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import type { ALOutboundCapturedPolicy } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
@@ -34,6 +35,7 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { createTestGroup } from '../../../../packages/tests/create-test-group.ts';
 import { createOpenTestWebSocket } from '../../../../packages/tests/shared-server/rallar-system/websocket/test-support/open-test-websocket.ts';
+import { decodeSentALMessage } from '../../../../packages/tests/shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
 import { createApiV1RoomWsAuthorizer } from '../../src/services/ws-topic-room-authorizer.ts';
 import { waitUntil } from '../wait-for.ts';
@@ -79,7 +81,7 @@ for (const cacheState of ['absent', 'before-presence', 'wrong-scope'] as const) 
             await harness.router.route(message);
 
             assert.deepEqual(senderFrames, []);
-            assert.deepEqual(recipientFrames, [JSON.stringify(message)]);
+            assert.deepEqual(recipientFrames, [toALWireText(message)]);
             assert.deepEqual(outsiderFrames, []);
             assert.equal(harness.state.authorityReads, 1);
             assert.equal(harness.state.cached, cachedBefore);
@@ -124,7 +126,7 @@ test('room delivery excludes revoked or expired recipients even when cache and s
 
             assert.deepEqual(senderFrames, []);
             assert.deepEqual(revokedFrames, []);
-            assert.deepEqual(remainingFrames, [JSON.stringify(message)]);
+            assert.deepEqual(remainingFrames, [toALWireText(message)]);
         }
         catch (caught) {
             bodyFailed = true;
@@ -181,7 +183,7 @@ test('current room denial emits its typed NACK without using a permissive recipi
             await harness.router.route(message);
 
             assert.equal(senderFrames.length, 1);
-            const nack = decodePersistedALMessage(senderFrames[0]!);
+            const nack = decodeSentALMessage(senderFrames[0]!);
             assert.notEqual(nack.route.topicId, 'room.chat');
             assert.equal(decodeALNackPayload(JSON.parse(nack.payload.resource)).reason, reason, denial);
             assert.deepEqual(recipientFrames, []);
@@ -212,7 +214,7 @@ test('a room send behind the server snapshot is retained at ingress with its adv
 
             assert.deepEqual(accepted.right, { kind: 'pending-admission' }, floor);
             assert.equal(senderFrames.length, 1, floor);
-            const nack = decodePersistedALMessage(senderFrames[0]!);
+            const nack = decodeSentALMessage(senderFrames[0]!);
             assert.equal(decodeALNackPayload(JSON.parse(nack.payload.resource)).reason, 'not-yet-in-sync', floor);
             await new Promise((resolve) => setTimeout(resolve, 120));
             assert.deepEqual(recipientFrames, [], floor);
@@ -242,7 +244,7 @@ test('a room send behind the server snapshot is retained at ingress with its adv
             harness.state.current = { ...snapshot, group: { ...snapshot.group, snapshotVersion: 3, rosterVersion: 2 } };
             await waitForRoomFrames(() => recipientFrames.length > 0);
 
-            assert.deepEqual(recipientFrames.map((frame) => decodePersistedALMessage(frame).id), [message.id], floor);
+            assert.deepEqual(recipientFrames.map((frame) => decodeSentALMessage(frame).id), [message.id], floor);
             assert.equal(senderFrames.length, 1, floor);
         }
         catch (caught) {
@@ -307,10 +309,10 @@ test('room reconnect delivers to the current open socket and ignores delayed old
         await harness.router.route(message);
 
         assert.deepEqual(oldFrames, []);
-        assert.deepEqual(currentFrames, [JSON.stringify(message)]);
+        assert.deepEqual(currentFrames, [toALWireText(message)]);
         harness.server.connections.delete('bob');
         await harness.router.route(message);
-        assert.deepEqual(currentFrames, [JSON.stringify(message)]);
+        assert.deepEqual(currentFrames, [toALWireText(message)]);
     }
     catch (caught) {
         bodyFailed = true;
@@ -342,7 +344,7 @@ test('transformed proxy targets never inherit the source room authoritative audi
         });
 
         assert.deepEqual(sourceFrames, []);
-        assert.deepEqual(proxyFrames, [JSON.stringify({ ...message, targets: { mode: 'unicast', toPeerId: 'outsider' } })]);
+        assert.deepEqual(proxyFrames, [toALWireText({ ...message, targets: { mode: 'unicast', toPeerId: 'outsider' } })]);
     }
     catch (caught) {
         bodyFailed = true;
@@ -368,7 +370,7 @@ test('generic custom authorization retains its explicit resolver-owned audience'
 
             await router.route(message);
 
-            assert.deepEqual(frames, [JSON.stringify(message)]);
+            assert.deepEqual(frames, [toALWireText(message)]);
             assert.equal(harness.state.authorityReads, 0);
         }
         catch (caught) {
@@ -516,14 +518,14 @@ test('a WS-carried receiver room multicast queues durable delivery to the other 
 
         const accepted = await harness.service.acceptIncomingMessage(message, 'alice');
         assert.deepEqual(accepted.right, { kind: 'admitted' });
-        const roomFrames = (frames: readonly string[]) => frames.filter((frame) => decodePersistedALMessage(frame).route.topicId === 'room.chat');
+        const roomFrames = (frames: readonly string[]) => frames.filter((frame) => decodeSentALMessage(frame).route.topicId === 'room.chat');
         await waitForRoomFrames(() => roomFrames(bobFrames).length + roomFrames(carolFrames).length >= 2);
 
         // The room message is a row; the origin's admitted receipt went to its socket on this instance and is none.
         assert.deepEqual(readReceipts(senderFrames).map((receipt) => receipt.phase), ['admitted']);
         assert.equal((await harness.outbox.getAllKeys()).filter((key) => key.topicId === 'AL_OUTBOUND_MESSAGE').length, 1);
-        assert.deepEqual(roomFrames(bobFrames).map((frame) => decodePersistedALMessage(frame).id), [message.id]);
-        assert.deepEqual(roomFrames(carolFrames).map((frame) => decodePersistedALMessage(frame).id), [message.id]);
+        assert.deepEqual(roomFrames(bobFrames).map((frame) => decodeSentALMessage(frame).id), [message.id]);
+        assert.deepEqual(roomFrames(carolFrames).map((frame) => decodeSentALMessage(frame).id), [message.id]);
         assert.deepEqual(roomFrames(senderFrames), []);
 
         for (const recipient of ['bob', 'carol']) {
@@ -718,7 +720,7 @@ test('a principal broadcast stamped beyond the server roster is retained at ingr
             const accepted = await harness.service.acceptIncomingMessage(message, 'bob');
 
             assert.deepEqual(accepted.right, { kind: 'pending-admission' }, fanout);
-            assert.equal(decodeALNackPayload(JSON.parse(decodePersistedALMessage(frames['bob']![0]!).payload.resource)).reason, 'not-yet-in-sync');
+            assert.equal(decodeALNackPayload(JSON.parse(decodeSentALMessage(frames['bob']![0]!).payload.resource)).reason, 'not-yet-in-sync');
             const current = createSecondSessionSnapshot();
             harness.state.current = { ...current, group: { ...current.group, rosterVersion: 2 } };
             await waitForRoomFrames(() => readChatIds(frames['alice']!).length + readChatIds(frames['alice-2']!).length >= 2);
@@ -869,7 +871,7 @@ test('an all broadcast from a client is refused unauthorized and reaches no one'
         await letRoomFramesArrive();
 
         assert.equal(accepted.left?.code, 'unauthorized');
-        assert.deepEqual(senderFrames.map((frame) => decodeALNackPayload(JSON.parse(decodePersistedALMessage(frame).payload.resource)).reason), [
+        assert.deepEqual(senderFrames.map((frame) => decodeALNackPayload(JSON.parse(decodeSentALMessage(frame).payload.resource)).reason), [
             'unauthorized'
         ]);
         assert.deepEqual(bobFrames, []);
@@ -966,7 +968,7 @@ for (
 
             assert.equal(accepted.left?.code, 'unauthorized');
             assert.deepEqual(
-                frames[sender]!.map((frame) => decodeALNackPayload(JSON.parse(decodePersistedALMessage(frame).payload.resource)).reason),
+                frames[sender]!.map((frame) => decodeALNackPayload(JSON.parse(decodeSentALMessage(frame).payload.resource)).reason),
                 ['no-leader']
             );
             for (const sessionId of ['alice', 'bob', 'carol']) {
@@ -1059,7 +1061,7 @@ function receiverAck(message: ALMessage, recipient: string): ALMessage {
 
 function readReceipts(frames: readonly string[]): readonly ALReceiptPayload[] {
     return frames
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((frame) => frame.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID)
         .map((frame) => decodeALReceiptPayload(JSON.parse(frame.payload.resource)));
 }
@@ -1087,7 +1089,7 @@ function serverTrackNotice(serverPeerId: string, noticeId: string): ALMessage {
 
 function readNoticeOrderings(frames: readonly string[]): readonly (ALMessage['ordering'])[] {
     return frames
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((frame) => frame.route.topicId === 'room.notice')
         .map((frame) => frame.ordering);
 }
@@ -1140,7 +1142,7 @@ function readChatIds(frames: readonly string[]): readonly string[] {
 
 function readTopicIds(frames: readonly string[], topicId: string): readonly string[] {
     return frames
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((frame) => frame.route.topicId === topicId)
         .map((frame) => frame.id.msgId);
 }

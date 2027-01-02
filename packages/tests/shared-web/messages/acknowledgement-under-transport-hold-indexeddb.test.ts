@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     ACK_AFTER_RECEIPT_EXHAUSTED_CASES,
     ACK_AGAINST_RETRY_SCHEDULE_CASES,
@@ -85,7 +86,7 @@ describe('an acknowledgement that arrives while a transport hold drops another s
         }
 
         const sends = TestWebSocket.instances.flatMap((socket) => socket.sent)
-            .filter((frame) => JSON.parse(String(frame))?.id?.msgId === submission.id.msgId);
+            .filter((frame) => decodeSentALMessage(String(frame))?.id?.msgId === submission.id.msgId);
         expect(handle.lifecycle()).toMatchObject({
             state: 'failed',
             evidence: { reason: `The receipt ran out of retries after ${maxAttempts} of ${maxAttempts}.` }

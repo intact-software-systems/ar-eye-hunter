@@ -1,11 +1,12 @@
 import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TestWebSocket } from './test-web-socket.ts';
 
-/** The WS outbox writes `JSON.stringify(ALMessage)`, whose typeId sits under `payload`. */
+/** The text a row of the WS outbox holds, which a fault matches; the socket sends its message in the slim form. */
 function alFrame(msgId: string, typeId: string): string {
     return JSON.stringify(newALUntargetedMessage(
         {
@@ -54,12 +55,12 @@ describe('JsonWebSocketClient fault port', () => {
         await connected;
 
         const statusFrame = alFrame('2', 'status');
-        client.sendAsJsonString(alFrame('1', 'chat'));
-        client.sendAsJsonString(statusFrame);
+        client.send(alFrame('1', 'chat'));
+        client.send(statusFrame);
         expect(socket.sent).toEqual([]);
 
         await vi.advanceTimersByTimeAsync(100);
-        expect(socket.sent).toEqual([statusFrame]);
+        expect(socket.sent).toEqual([toALWireText(JSON.parse(statusFrame))]);
         expect(faults.getObservations().map((observation) => observation.decision)).toEqual([
             'drop',
             'delay'
@@ -86,7 +87,7 @@ describe('JsonWebSocketClient fault port', () => {
         socket.open();
         await connected;
 
-        client.sendAsJsonString(alFrame('2', 'status'));
+        client.send(alFrame('2', 'status'));
         socket.disconnect(1006, 'closed-before-delay');
 
         await vi.advanceTimersByTimeAsync(100);

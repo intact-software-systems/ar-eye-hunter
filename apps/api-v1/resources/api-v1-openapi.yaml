@@ -11242,7 +11242,10 @@ components:
           required: [action, listId, rulesId]
           description: >-
             Opens a list for the players present now, or returns the current list when it has this id and rules id. A new
-            id replaces the current list once that has a result or none of its seats is present.
+            id replaces the current list once that has a result or none of its seats is present. In the court room of an
+            event, only the list whose id is `eventRoom.destination.matchId` opens, and only while every one of the
+            court's `maxMembers` players is present. Another id is refused as `another-match`, a missing player as
+            `players-missing`.
           properties:
             action: { type: string, const: open }
             listId: { $ref: '#/components/schemas/RoomMoveListId' }
@@ -11308,6 +11311,8 @@ components:
       enum:
         - not-present-player
         - too-many-players
+        - another-match
+        - players-missing
         - rules-differ
         - list-in-use
         - list-unavailable
@@ -13813,7 +13818,11 @@ components:
                 properties:
                   occurrence: { type: integer, minimum: 1 }
                   availableSeats: { type: integer, minimum: 0 }
-                  accepted: { const: true, description: The current court result was collected. }
+                  accepted:
+                    description: >-
+                      The current court result was collected. The value says who vouches for it: the game's server
+                      (`server-validated`), or every player of the match reporting the same (`player-agreed`).
+                    enum: [server-validated, player-agreed]
         queuePosition:
           description: One-based position among waiting parties for the chosen activity.
           type: integer

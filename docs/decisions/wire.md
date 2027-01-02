@@ -532,7 +532,7 @@ meter and the two budgets.
 ### RW30
 
 - Date: 2026-12-31
-- Status: In force; amended by RW31, which says what release 3 deletes
+- Status: In force; amended by RW31, which joins releases 2 and 3 and keeps the reader of JSON
 - Question: "Should I build the slimmer message format, rolled out in steps?" The message before it said that the answer also settles that
   the payload stays text inside Rallar (changes RW4), that the header limit of a small message becomes 700 B (changes RW9), readable
   field names, and three releases.
@@ -549,9 +549,8 @@ meter and the two budgets.
   1574, and a switch in one step would break games for about that long.
 - Other entries: amends RW4 (payload as a value, one change without a transition) and RW9 (300 B)
 - Code and tests: release 1, the reader, is PR 1611, merged on 2027-01-01 (`packages/shared/al-contracts/wire-form/parse-al-wire-text.ts`).
-  The writer, release 2, is PR 1656, in draft (`to-al-slim-wire-text.ts` beside it). It writes the slim form on a connection only once the
-  other end is known to read it: a page's socket from the start, the server once it has read it there, the data channel by its `protocol`
-  field `al5` or once it has read it. RW31 says what release 3 deletes
+  The writer is PR 1656 (`to-al-wire-text.ts` beside it). Releases 2 and 3 are one change there (RW31), so no choice of form for each
+  connection was ever merged
 - Source: the maintainer's answer in the session that works on the plan
 
 ### RW31
@@ -566,9 +565,14 @@ meter and the two budgets.
   each connection. The code that reads JSON stays. Nothing waits for old tabs.
 - Reason, as the recommendation gives it: heartbeats and some app data on the data channel are JSON too and need the same reader. The
   writer has no use once every page reads the slim form.
-- Cost: a tab opened before release 1 and not reloaded since stops receiving messages until it is reloaded.
+- Cost: a tab opened before release 1 and not reloaded since stops receiving messages until it is reloaded. Found after the decision, in
+  the review of PR 1656: an installed Fjordfall starts its stored build first, so a reload does not help there. Whoever last opened it before
+  release 1 gets no messages in the next visit, until every Fjordfall tab was closed and it is opened again. Playing alone is not affected.
 - Measured on a copy of PR 1656: without the reader 144 of 2,064 messaging tests fail, many only because the test itself sends JSON.
   Without the writer there are 14 production lines less and the page's size is the same; the tests of that copy were not run.
-- Not decided: whether PR 1656 does this at once, or a pull request of its own follows it.
-- Code and tests: none yet
+- Where: in PR 1656 itself, chosen in the session that works on the plan, which the maintainer had left to judge it. The choice of form
+  for each connection had not been merged, so a pull request of its own would have merged code only to delete it.
+- Code and tests: PR 1656. One writer, `toALWireText`, is what the page, the server and the data channel send with
+  (`packages/shared/al-contracts/wire-form/to-al-wire-text.ts`); `packages/tests/shared/websocket/slim-form-on-a-socket.test.ts` and
+  `packages/tests/shared/webrtc/slim-form-on-a-data-channel.test.ts` state it for each carrier
 - Source: the maintainer's answers of 2027-01-01 in the project thread on release 3

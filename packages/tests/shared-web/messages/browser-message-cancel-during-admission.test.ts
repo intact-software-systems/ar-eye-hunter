@@ -17,6 +17,7 @@ import { createPassThroughTransportFaultPort } from '@shared/transport-faults/tr
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -411,7 +412,7 @@ function hasSettledSendSince(
 
 function readSocketMsgIds(fixture: CancelDuringAdmissionFixture): readonly string[] {
     return fixture.socket.sent.flatMap((frame) => {
-        const parsed = JSON.parse(frame) as { id?: { msgId?: string; }; resource?: string; };
+        const parsed = decodeSentALMessage(frame) as { id?: { msgId?: string; }; resource?: string; };
         const msgId = parsed.id?.msgId ?? readResourceMsgId(parsed.resource);
         return msgId === undefined ? [] : [msgId];
     });

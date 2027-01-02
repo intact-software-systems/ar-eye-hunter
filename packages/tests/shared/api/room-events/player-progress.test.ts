@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 
+import type { CourtReceipt } from '@shared/api/room-events/court-receipt.ts';
 import { decodeRoomEventView } from '@shared/api/room-events/decode-room-event-view.ts';
 import { decodeRoomEvent } from '@shared/api/room-events/decode-room-event.ts';
 import { changeRoomEvent, createRoomEvent, projectRoomEvent } from '@shared/api/room-events/room-event.ts';
@@ -63,13 +64,12 @@ it('counts only waiting parties for the chosen activity and clears the position 
     expect(offered.queuePosition).toBeUndefined();
 });
 
-function receipt(activity: string, courtId: string, points: Record<string, number>) {
+function receipt(activity: string, courtId: string, points: Record<string, number>): CourtReceipt {
     const room = { ...lobby, applicationId: activity, groupId: activity };
     return {
         destination: { lobby, room, matchId: activity, courtId, occurrence: 1, activity, returnUrl: 'https://night.test/' },
-        finishedAtEpochMs: 5,
+        trust: 'server-validated',
         digest: 'a'.repeat(64),
-        idempotencyKey: activity,
         awards: Object.entries(points).map(([principalId, points]) => ({ principalId, points }))
     };
 }

@@ -1,4 +1,3 @@
-import { computeRoomMoveListResult } from '@shared/api/room-move-lists/compute-room-move-list-result.ts';
 import {
     addRoomMove,
     addRoomReport,
@@ -8,19 +7,11 @@ import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts
 import { hashRallarCrdtCanonicalJson } from '@shared/crdt/crdt-hash.ts';
 
 export namespace RoomMoveListLog {
-    /** One thing a host accepted or did. A log starts with an opening and holds the entries of that one list. */
+    /** One change a host accepted. A log starts with an opening and holds the entries of that one list. */
     export type Change =
-        | {
-            readonly kind: 'opening';
-            readonly list: RoomMoveListRecord;
-            readonly hostPrincipalId: string;
-        }
+        | { readonly kind: 'opening'; readonly list: RoomMoveListRecord; }
         | { readonly kind: 'move'; readonly requestId: string; readonly move: RoomMoveList.Move; }
-        | { readonly kind: 'report'; readonly report: RoomMoveList.Report; }
-        /** The host is about to appoint this successor; null when it stays the host after all. */
-        | { readonly kind: 'successor'; readonly principalId: string | null; }
-        /** Another player runs the list from here on. `isOver` when the host before it played and left. */
-        | { readonly kind: 'host'; readonly principalId: string; readonly isOver: boolean; };
+        | { readonly kind: 'report'; readonly report: RoomMoveList.Report; };
 
     export interface Entry {
         /** Counts on over the room's lists, so the entry with the higher number is the later one. */
@@ -43,9 +34,6 @@ export interface RoomMoveListLog {
     readonly entries: readonly RoomMoveListLog.Entry[];
     readonly digests: readonly string[];
     readonly list: RoomMoveListRecord;
-    readonly hostPrincipalId: string;
-    readonly successorPrincipalId: string | null;
-    readonly isOver: boolean;
 }
 
 export function toRoomMoveListLog(entries: readonly RoomMoveListLog.Entry[]): RoomMoveListLog {
@@ -80,15 +68,6 @@ export function isLaterRoomMoveListPosition(
     return left.epoch === right.epoch ? left.revision > right.revision : left.epoch > right.epoch;
 }
 
-/** Whether the list ends because its host left without a hand-over: it had a seat, and its players agreed on nothing yet. */
-export function endsWithoutItsHost(log: RoomMoveListLog, nextHostPrincipalId: string): boolean {
-    return log.isOver || (
-        nextHostPrincipalId !== log.hostPrincipalId && nextHostPrincipalId !== log.successorPrincipalId &&
-        log.list.seats.some((seat) => seat.principalId === log.hostPrincipalId) &&
-        computeRoomMoveListResult(log.list)?.status !== 'agreed'
-    );
-}
-
 function openRoomMoveListLog(opening: RoomMoveListLog.Entry): RoomMoveListLog {
     if (opening.change.kind !== 'opening') {
         throw new TypeError('A room move list log starts with its opening');
@@ -96,10 +75,7 @@ function openRoomMoveListLog(opening: RoomMoveListLog.Entry): RoomMoveListLog {
     return {
         entries: [opening],
         digests: [computeRoomMoveListEntryDigest('', opening)],
-        list: opening.change.list,
-        hostPrincipalId: opening.change.hostPrincipalId,
-        successorPrincipalId: null,
-        isOver: false
+        list: opening.change.list
     };
 }
 
@@ -108,26 +84,22 @@ function addEntry(log: RoomMoveListLog, entry: RoomMoveListLog.Entry): RoomMoveL
         throw new TypeError('Room move list entries are not consecutive');
     }
     return {
-        ...applyChange(log, entry.change),
+        list: toChangedList(log.list, entry.change),
         entries: [...log.entries, entry],
         digests: [...log.digests, computeRoomMoveListEntryDigest(log.digests.at(-1)!, entry)]
     };
 }
 
-function applyChange(log: RoomMoveListLog, change: RoomMoveListLog.Change): RoomMoveListLog {
+function toChangedList(list: RoomMoveListRecord, change: RoomMoveListLog.Change): RoomMoveListRecord {
     switch (change.kind) {
         case 'opening':
             throw new TypeError('A room move list opens once');
         case 'move':
-            if (change.move.number !== log.list.lastNumber + 1) {
+            if (change.move.number !== list.lastNumber + 1) {
                 throw new TypeError('Room moves are not consecutive');
             }
-            return { ...log, list: addRoomMove(log.list, change.move) };
+            return addRoomMove(list, change.move);
         case 'report':
-            return { ...log, list: addRoomReport(log.list, change.report) };
-        case 'successor':
-            return { ...log, successorPrincipalId: change.principalId };
-        case 'host':
-            return { ...log, hostPrincipalId: change.principalId, successorPrincipalId: null, isOver: change.isOver };
+            return addRoomReport(list, change.report);
     }
 }

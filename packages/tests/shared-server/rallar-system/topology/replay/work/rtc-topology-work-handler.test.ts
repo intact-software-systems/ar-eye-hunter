@@ -70,6 +70,7 @@ import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { createTestGroup } from '../../../../../create-test-group.ts';
+import { decodeSentALMessage } from '../../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { assembleStateSnapshotMessages } from '../../../../../shared/state-snapshot-test-fixture.ts';
 import { attachTestWebSocket } from '../../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../../shared/websocket/test-web-socket.ts';
@@ -240,7 +241,7 @@ describe('RTC topology APP_OUTBOX work', () => {
         });
         await hydrator.hydrateOpenConnections(new AbortController().signal);
         const assembled = assembleStateSnapshotMessages(
-            native.sent.map(decodePersistedALMessage),
+            native.sent.map(decodeSentALMessage),
             SCOPE,
             nowEpochMs
         );
