@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createRoomEvent, changeRoomEvent } from '@shared/api/room-events/room-event.ts';
 import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 
@@ -82,6 +82,13 @@ it('delivers encrypted Web Push to the allowed provider, collapses retries and h
     await expect(provider.send(device, alert, 3010)).resolves.toBe('gone');
     await expect(provider.send({ ...device, endpoint: 'https://localhost/internal' }, alert, 3010)).rejects.toThrow();
     expect(requests).toHaveLength(3);
+    const warnings: string[] = [];
+    vi.spyOn(console, 'warn').mockImplementation((line) => warnings.push(line));
+    status = 403;
+    await expect(provider.send(device, alert, 3010)).resolves.toBe('refused');
+    await expect(provider.sendScheduledSeat(device, { room: lobby, tag: 'seat', type: 'rallar-standby-open' }, 3010)).resolves.toBe('refused');
+    expect(warnings).toEqual(Array(2).fill('Web Push provider refused an alert with HTTP 403'));
+    vi.mocked(console.warn).mockRestore();
 });
 
 it('drops a queued court alert after transfer, including when the receiving device later opts in', async () => {

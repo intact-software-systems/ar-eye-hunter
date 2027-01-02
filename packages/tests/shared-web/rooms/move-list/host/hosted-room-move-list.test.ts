@@ -28,6 +28,15 @@ describe('a list that a browser hosts', () => {
         expect(await room.answer(room.browser('cy').append(1, 'watching'))).toEqual({ status: 'refused', code: 'not-present-player' });
     });
 
+    it('refuses a move that asks for alerts, which only the server can send', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        const append = { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'x' } as const;
+        expect(await room.answer(room.browser('ada').change({ ...append, alertSeats: [2] }, 'an-alerting-request-1')))
+            .toEqual({ status: 'refused', code: 'alerts-need-server' });
+        expect(valuesOf(room, 'ada')).toEqual([]);
+        expect(await room.answer(room.browser('ada').append(1, 'x'))).toMatchObject({ status: 'appended', move: { value: 'x' } });
+    });
+
     it('hides no values', async () => {
         const room = await openRoom(['ada', 'ben']);
         const deal = { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], pass: null } as const;

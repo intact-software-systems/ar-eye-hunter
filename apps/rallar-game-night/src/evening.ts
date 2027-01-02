@@ -1,6 +1,7 @@
 import { readTemporaryGameLink, type TemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import { guestRoomProofKey } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
 import { TemporaryRoomCreation } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
 import { redeemGuestAdmission, startGuestAdmission } from '@shared-web/browser/rooms/events/guest-admission.ts';
@@ -21,6 +22,7 @@ export interface Evening {
     readonly displayName: string;
     readonly invitationSecret: string;
     readonly event: RallarRoomEvent;
+    readonly connection: GuestLobbyConnection;
 }
 
 export type Entry =
@@ -29,7 +31,7 @@ export type Entry =
     | { readonly kind: 'return'; readonly lobby: GroupRef; }
     | { readonly kind: 'invalid'; };
 
-interface Admission extends Omit<Evening, 'event'> {
+interface Admission extends Omit<Evening, 'event' | 'connection'> {
     readonly access: TemporaryRoomCreation.Created['access'];
 }
 
@@ -189,6 +191,6 @@ async function openLobby(
     const name = await joinGuestLobby({ lobby, displayName }, access, signal);
     signal.throwIfAborted();
     history.replaceState({ groupId: lobby.groupId }, '', location.pathname);
-    const event = await startGuestEvent(lobby, signal);
-    return { event, lobby, displayName: name, invitationSecret };
+    const started = await startGuestEvent(lobby, signal);
+    return { ...started, lobby, displayName: name, invitationSecret };
 }

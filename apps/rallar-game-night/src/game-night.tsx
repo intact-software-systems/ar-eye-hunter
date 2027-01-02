@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { StillTryingStatus } from '@shared-react/disconnection/still-trying-status.tsx';
 import { CatalogueBrand } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { DestinationCourt } from '@shared-react/room-event/destination-court.tsx';
+import { LobbyConnectionStatus } from '@shared-react/room-event/lobby-connection-status.tsx';
 import { HostingOffer, OrganizerControls } from '@shared-react/room-event/organizer-controls.tsx';
+import { PendingActionStatus } from '@shared-react/room-event/pending-action-status.tsx';
 import { SeatControls } from '@shared-react/room-event/seat-controls.tsx';
 import { useEventActions } from '@shared-react/room-event/use-event-actions.ts';
 import { GameInvitation } from '@shared-react/temporary-game/game-invitations.tsx';
+import { isAccessEnded, isApiUnreachable } from '@shared-web/browser/api/read-api-view.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
@@ -75,29 +80,24 @@ function Home() {
 }
 
 function Lobby(visit: Evening) {
-    const { event } = visit;
-    const { state, actions, failure, takeSeat } = useEventActions(event);
-    const { view, error, retryPending, busy } = state;
+    const { event, connection } = visit;
+    const { actions, takeSeat, ...lobby } = useEventActions(event, connection);
+    const { link, state: { view, retryPending, busy } } = lobby;
     if (!view || view.closed) {
         return (
             <>
-                {view?.closed
-                    ? <p role="status">Game Night is closed.</p>
-                    : error
-                    ? <p role="alert">Could not load the lobby. Check your connection and reconnect.</p>
-                    : <p role="status">Waiting for the lobby…</p>}
-                {!view && <button onClick={() => event.refresh()}>Reconnect</button>}
+                {view?.closed ? <p role="status">Game Night is closed.</p> : <MissingLobby {...visit} link={link} />}
                 <Home />
             </>
         );
     }
     return (
         <>
+            <LobbyConnectionStatus connection={connection} link={link} />
             <LobbyHeader visit={visit} view={view} />
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
             <EveningProgress view={view} />
-            {(error || failure) && <p role="alert">{failure || 'Check your connection and refresh the lobby.'}</p>}
-            {retryPending && <button disabled={busy} onClick={() => location.reload()}>Reopen lobby</button>}
+            <PendingActionStatus {...lobby} view={view} busy={busy} retryPending={retryPending} />
             <SeatControls
                 {...actions}
                 view={{
@@ -127,6 +127,31 @@ function Lobby(visit: Evening) {
                     <p>Your player code · {toParticipantCode(view.principalId)}</p>
                 </OrganizerControls>
             )}
+        </>
+    );
+}
+
+interface MissingLobbyProps extends Pick<Evening, 'event' | 'connection'> {
+    readonly link: GuestLobbyConnection.State;
+}
+
+function MissingLobby({ event, connection, link }: MissingLobbyProps) {
+    const failure = event.getReadFailure();
+    if (!rallar.session() || failure && isAccessEnded(failure)) {
+        return <p role="alert">Game Night is closed or your access has ended.</p>;
+    }
+    if (link.connection.kind !== 'steady') {
+        return <LobbyConnectionStatus connection={connection} link={link} />;
+    }
+    if (link.isReturning || failure && isApiUnreachable(failure)) {
+        return <StillTryingStatus />;
+    }
+    return (
+        <>
+            {failure
+                ? <p role="alert">Could not load Game Night. This page asks again by itself.</p>
+                : <p role="status">Waiting for the lobby…</p>}
+            <button onClick={() => event.refresh()}>Reconnect</button>
         </>
     );
 }

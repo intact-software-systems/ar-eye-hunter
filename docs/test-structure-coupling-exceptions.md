@@ -6928,6 +6928,21 @@ moved or changed test.
       }
     },
     {
+      "id": "game-night-retry-keeps-the-page",
+      "domain": "Game Night lobby opened during a cut",
+      "owner": "Rallar Table maintainers",
+      "summary": "A press on Retry while the lobby cannot be read asks the server again inside the page and does not load the page anew.",
+      "semanticCoverage": "apps/rallar-table/tests/game-night/lobby-connection.test.tsx#keeps a lobby first opened in a cut, also when its player presses Retry meanwhile",
+      "coverageRelation": "The test opens the real lobby page without a network, presses Retry, brings the network back and observes the browser's reload port beside the lobby that appears.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Browser location.reload port of the Game Night lobby page",
+        "observableEffect": "A reload during a cut replaces the page with the browser's own error, from which the player does not come back by itself.",
+        "requiredConstraint": "Retry must not request a reload while the lobby cannot be read.",
+        "failureRationale": "The lobby also appears by itself once the network is back, so a reload that Retry wrongly requested would show nowhere else in the test."
+      }
+    },
+    {
       "id": "ar-eye-play-again-director-keeps-room",
       "domain": "AR Eye Hunter page reload at Play again",
       "owner": "AR Eye Hunter maintainers",
@@ -14843,6 +14858,17 @@ moved or changed test.
       "owner": "AR Eye Hunter maintainers",
       "rationale": "One reload after the hand-over released completes the order.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again"
+    },
+    {
+      "id": "test-structure-coupling-d4d7e8691028a4cb",
+      "path": "apps/rallar-table/tests/game-night/lobby-connection.test.tsx",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "game-night-retry-keeps-the-page",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar Table maintainers",
+      "rationale": "The absent reload proves that Retry keeps the page during a cut.",
+      "semanticCoverage": "apps/rallar-table/tests/game-night/lobby-connection.test.tsx#keeps a lobby first opened in a cut, also when its player presses Retry meanwhile"
     },
     {
       "id": "test-structure-coupling-9963a84ea88bd1eb",

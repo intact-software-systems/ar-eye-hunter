@@ -1,7 +1,8 @@
 import { useState } from 'react';
 
+import { LobbyConnectionStatus } from '@shared-react/room-event/lobby-connection-status.tsx';
 import { HostingOffer } from '@shared-react/room-event/organizer-controls.tsx';
-import { changesHosting, type PendingAction } from '@shared-react/room-event/use-event-actions.ts';
+import { PendingActionStatus } from '@shared-react/room-event/pending-action-status.tsx';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
@@ -68,31 +69,47 @@ function LobbyCourts({ game, rotation, view, event, courts }: LobbyCourtsProps) 
                     game={isCourtGame(court.activity) ? court.activity : game}
                     rotation={rotation}
                     index={index}
+                    link={courts.link}
                     selection={selection}
                     select={courts.select}
+                    reopen={courts.reopenTables}
                 />
             ))}
         </>
     );
 }
 
-export function ActiveLobby(
-    { event, visit, game, rotation, turnSeconds }: Extract<GameNightEntry, { kind: 'active'; }>
+type ActiveLobbyProps = Extract<GameNightEntry, { kind: 'active'; }>;
+
+export function ActiveLobby(props: ActiveLobbyProps) {
+    const { event, connection } = props;
+    const courts = useCourts(props);
+    const { link, state: { view }, requestedClose } = courts;
+    return (
+        <>
+            <LobbyConnectionStatus connection={connection} link={link} />
+            {view && !view.closed
+                ? <OpenLobby {...props} courts={courts} view={view} />
+                : (
+                    <UnavailableLobby
+                        visit={props.visit}
+                        event={event}
+                        link={link}
+                        closed={!!view?.closed}
+                        requestedClose={requestedClose}
+                    />
+                )}
+        </>
+    );
+}
+
+function OpenLobby(
+    { event, visit, game, rotation, turnSeconds, courts, view }: ActiveLobbyProps & Pick<LobbyProps, 'courts' | 'view'>
 ) {
-    const courts = useCourts(event);
     const [tv, setTv] = useState(false);
     const [scores, setScores] = useState(false);
     const [tournament, setTournament] = useState(false);
-    const { state: { view }, actions } = courts;
-    if (!view || view.closed) {
-        return (
-            <UnavailableLobby
-                visit={visit}
-                closed={!!view?.closed}
-                requestedClose={courts.pending?.action === 'close'}
-            />
-        );
-    }
+    const { actions } = courts;
     const canWatch = !view.queue && !view.offer;
     const canEnterTournament = canWatch && !view.courts[0]?.activity && isCupGame(game);
     if (tournament && canEnterTournament) {
@@ -111,7 +128,7 @@ export function ActiveLobby(
     if (tv && canWatch) {
         return (
             <NightDiagnostics value={courts.night}>
-                <TvView view={view} game={game} event={event} exit={() => setTv(false)} />
+                <TvView view={view} game={game} event={event} link={courts.link} exit={() => setTv(false)} />
             </NightDiagnostics>
         );
     }
@@ -157,8 +174,7 @@ interface LobbyActionsProps extends LobbyProps {
 }
 
 function LobbyActions({ view, event, courts, visit }: LobbyActionsProps) {
-    const { state, actions, pending, failure } = courts;
-    const { busy, error, retryPending } = state;
+    const { state: { busy, retryPending }, actions } = courts;
     const waitingParty = view.queue?.id ?? (view.offer?.deadline === null ? undefined : view.offer?.partyId);
     return (
         <>
@@ -171,10 +187,7 @@ function LobbyActions({ view, event, courts, visit }: LobbyActionsProps) {
             {!view.isOrganizer && waitingParty && (
                 <SendPlace key={waitingParty} lobby={view.lobby} disabled={actions.disabled} />
             )}
-            {error && !failure && <p role="alert">Could not complete the action. Check your connection.</p>}
-            {failure && <p role="alert">{failure}</p>}
-            {busy && pending && <p role="status">Pending {pending.description}…</p>}
-            {retryPending && pending && <RetryAction event={event} pending={pending} busy={busy} view={view} />}
+            <PendingActionStatus {...courts} busy={busy} retryPending={retryPending} view={view} />
             {view.isOrganizer && <TableOrganizerControls event={event} visit={visit} {...actions} view={view} />}
             <p>
                 Your place stays reserved while you’re away. Return from the library
@@ -183,22 +196,4 @@ function LobbyActions({ view, event, courts, visit }: LobbyActionsProps) {
             <button onClick={() => gameNightNavigation.returnToLibrary(true)}>Back to library</button>
         </>
     );
-}
-
-interface RetryActionProps {
-    readonly event: RallarRoomEvent;
-    readonly pending: PendingAction;
-    readonly busy: boolean;
-    readonly view: RoomEvent.View;
-}
-
-function RetryAction({ event, pending, busy, view }: RetryActionProps) {
-    const { action } = pending;
-    if (
-        action === 'remove' || changesHosting(action) ||
-        (!view.isOrganizer && (action === 'close' || action === 'release'))
-    ) {
-        return <button disabled={busy} onClick={() => location.reload()}>Reopen lobby to check current access</button>;
-    }
-    return <button disabled={busy} onClick={() => event.retry()}>Retry {pending.description}</button>;
 }

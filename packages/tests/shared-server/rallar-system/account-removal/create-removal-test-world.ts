@@ -24,6 +24,10 @@ import { FriendsAccountDirectory } from '@shared-server/rallar-system/friends/fr
 import { FRIENDS_PROFILE_NAMESPACE, friendsProfileKey } from '@shared-server/rallar-system/friends/friends-profile.ts';
 import { FriendsRepository } from '@shared-server/rallar-system/friends/friends-repository.ts';
 import { FriendsService } from '@shared-server/rallar-system/friends/friends-service.ts';
+import {
+    ROOM_TURN_ALERTS_NAMESPACE,
+    roomTurnAlertsStorageKey
+} from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { FriendsRequest } from '@shared/api/friends/friends-request.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
@@ -32,6 +36,7 @@ import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { createResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
+import { toDevice } from '../room-move-lists/turn-alerts/room-turn-alert-fixture.ts';
 
 export const REMOVAL_TEST_NOW = Date.now();
 /** More friends than one page holds. */
@@ -62,6 +67,8 @@ export async function createRemovalTestWorld() {
         putDevices: async (count: number) => await putDevices(runtime, count),
         putScopedRow: async (namespace: string, value: object) =>
             await putPlayerRow(runtime, { namespace, key: PLAYER_SCOPE_KEY, value: { ...PLAYER_SCOPE, ...value } }),
+        /** What is left of a player's alerts in a room that no removal leaves, such as an archived one. */
+        putTurnAlerts: async (principalId: string) => await putTurnAlerts(runtime, principalId),
         putPasswordReset: async (clientId: string) => await putPasswordReset(runtime, clientId),
         befriendEveryone: async () => await befriendEveryone(runtime),
         /** What a connection of the player stores when it closes: the list as it is now, also when none is stored. */
@@ -351,6 +358,15 @@ async function putSession(sessions: AuthSessionRepository, clientId: string, use
     };
     await sessions.putSession(session);
     return session;
+}
+
+async function putTurnAlerts(runtime: PSqlRuntimeStateRepository, principalId: string): Promise<void> {
+    const roomRef = { applicationId: 'app', workspaceId: 'main', groupId: 'archived-room' };
+    await putPlayerRow(runtime, {
+        namespace: ROOM_TURN_ALERTS_NAMESPACE,
+        key: roomTurnAlertsStorageKey(roomRef, principalId),
+        value: { roomRef, principalId, devices: [{ principalId, revision: 1, subscription: toDevice(principalId) }] }
+    });
 }
 
 async function putPasswordReset(runtime: PSqlRuntimeStateRepository, clientId: string): Promise<void> {

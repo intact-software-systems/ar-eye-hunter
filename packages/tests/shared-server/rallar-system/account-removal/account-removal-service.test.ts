@@ -48,6 +48,23 @@ describe('the removal of an account', { timeout: 60_000 }, () => {
         }
     });
 
+    it('forgets the devices that the account\'s turn alerts went to, and nobody else\'s', async () => {
+        const world = await createRemovalTestWorld();
+        try {
+            await world.putTurnAlerts('client-player');
+            await world.putTurnAlerts('friend-7');
+            expect(await world.readRowsNaming('web.push.apple.com/client-player')).toHaveLength(1);
+
+            expect((await world.remove()).right?.clientId).toBe('client-player');
+
+            expect(await world.readRowsNaming('web.push.apple.com/client-player')).toEqual([]);
+            expect(await world.readRowsNaming('web.push.apple.com/friend-7')).toHaveLength(1);
+        }
+        finally {
+            await world.close();
+        }
+    });
+
     it('leaves a blocked account when it is interrupted, and the same request finishes it', async () => {
         const world = await createRemovalTestWorld();
         try {

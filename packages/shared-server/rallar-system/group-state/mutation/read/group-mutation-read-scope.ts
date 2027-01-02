@@ -1,3 +1,8 @@
+import {
+    toPlayerTurnAlertsSelector,
+    toRoomTurnAlertsSelector,
+    type RoomTurnAlertsSelector
+} from '../../../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import type { GroupMutationCommand } from '../group-mutation-contracts.ts';
 import {
     isGroupAdmissionDecisionOperation,
@@ -94,7 +99,31 @@ export function readsTargetPublicationGrant(command: GroupMutationCommand): bool
     return command.operation === 'subscribeGroupTopic' ||
         command.operation === 'grantGroupPublication' ||
         command.operation === 'revokeGroupPublication' ||
-        command.operation === 'removeGroupMember' ||
+        isMemberDeparture(command);
+}
+
+/**
+ * The turn alert rows are deleted in the batch that ends them: the target's with its departure, and every player's with
+ * the room, because nothing visits the rows of a room without retention again. Null for every other command.
+ */
+export function resolveEndedTurnAlertsSelector(
+    command: GroupMutationCommand
+): RoomTurnAlertsSelector | null {
+    if (isMemberDeparture(command)) {
+        return toPlayerTurnAlertsSelector(command.aggregateRef, command.targetPrincipalId);
+    }
+    const endsGroup = command.operation === 'updateGroup' && command.input.status !== null &&
+        command.input.status !== 'active';
+    return endsGroup ? toRoomTurnAlertsSelector(command.aggregateRef) : null;
+}
+
+type MemberDepartureCommand = Extract<
+    GroupMutationCommand,
+    { operation: 'removeGroupMember' | 'banGroupMember' | 'upsertMember'; }
+>;
+
+function isMemberDeparture(command: GroupMutationCommand): command is MemberDepartureCommand {
+    return command.operation === 'removeGroupMember' ||
         command.operation === 'banGroupMember' ||
         (command.operation === 'upsertMember' && command.input.status !== 'active');
 }
