@@ -54,12 +54,14 @@ export function useDatedRoomVisits(enabled: boolean, kind: RoomVisitKind): reado
         return () => lifetime.abort();
     }, [enabled, kind]);
     const paused = gameNightNavigation.getPausedVisit(kind);
-    if (!enabled) {
-        return [];
-    }
-    return paused && !visits.some(({ groupId }) => groupId === paused)
-        ? [{ groupId: paused, atEpochMs: undefined }, ...visits]
-        : visits;
+    return useMemo(() => {
+        if (!enabled) {
+            return [];
+        }
+        return paused && !visits.some(({ groupId }) => groupId === paused)
+            ? [{ groupId: paused, atEpochMs: undefined }, ...visits]
+            : visits;
+    }, [enabled, paused, visits]);
 }
 
 function toRecentVisits(store: RallarDataStore<number>): readonly RoomVisit[] {
