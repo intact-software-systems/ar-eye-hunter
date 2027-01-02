@@ -28,7 +28,10 @@ export interface RoomMatchView {
     readonly error: string | null;
     /** False while the room lacks a player. This player's own moves still count. */
     readonly isFull: boolean;
-    /** The room's present players, in the order in which a start seats them; empty until the page knows its room. */
+    /**
+     * The room's present players, in the order in which a start seats them; empty until the page knows its room. Through an
+     * outage they stay as the page last knew them.
+     */
     readonly presentPlayerIds: readonly PrincipalId[];
     /** Whether this page's own member only watches the room; null until the page knows its room. */
     readonly isWatching: boolean | null;

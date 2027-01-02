@@ -203,12 +203,14 @@ export class RallarRoomMatch {
         const observed = this.dependencies.readSnapshot();
         const nowEpochMs = this.dependencies.nowEpochMs();
         if (observed === undefined || nowEpochMs === undefined) {
+            // The browser forgets a room that it has not heard of for a minute, and the page keeps what it showed.
+            const { isWatching, presentPlayerIds, capacity } = this.state;
             return {
                 principalId,
                 isPresentPlayer: false,
-                isWatching: null,
-                presentPlayerIds: [],
-                capacity: 0,
+                isWatching,
+                presentPlayerIds,
+                capacity,
                 isFull: false,
                 hasEnoughPlayers: false
             };

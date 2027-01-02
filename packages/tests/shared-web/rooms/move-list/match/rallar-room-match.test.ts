@@ -154,9 +154,23 @@ describe('what the page knows of its player', () => {
         expect(court.view('eve')).toMatchObject({ presentPlayerIds: ['ada', 'ben'], isWatching: true });
         ada.setInRoom(false);
         expect(court.view('eve')).toMatchObject({ presentPlayerIds: ['ben'], isWatching: true });
-        vi.spyOn(court, 'snapshot', 'get').mockReturnValue(undefined!);
+    });
+
+    it('keeps who was there and who watches through an outage in which the browser forgets the room', async () => {
+        court = new SimulatedCourt(createWatchedRoom(['ada', 'ben', 'cleo'], 6));
+        const known = vi.spyOn(court, 'snapshot', 'get').mockReturnValue(undefined!);
+        ['ada', 'ben', 'eve'].forEach((name) => court.open(name, { matchId: null, minimumPlayers: 2 }));
+        await court.advance(1_000);
+        expect(court.view('ada')).toMatchObject({ presentPlayerIds: [], isWatching: null, canStart: false });
+        known.mockRestore();
         court.tellRoomChange();
-        expect(court.view('eve')).toMatchObject({ presentPlayerIds: [], isWatching: null });
+        const forgotten = vi.spyOn(court, 'snapshot', 'get').mockReturnValue(undefined!);
+        court.tellRoomChange();
+        expect(court.view('ada')).toMatchObject({ presentPlayerIds: ['ada', 'ben'], isWatching: false, canStart: false });
+        expect(court.view('eve')).toMatchObject({ presentPlayerIds: ['ada', 'ben'], isWatching: true });
+        forgotten.mockRestore();
+        court.open('cleo', { matchId: null, minimumPlayers: 2 });
+        expect(court.view('ada')).toMatchObject({ presentPlayerIds: ['ada', 'ben', 'cleo'], canStart: true });
     });
 });
 
