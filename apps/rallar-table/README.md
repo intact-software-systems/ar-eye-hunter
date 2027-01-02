@@ -201,6 +201,14 @@ through **Play with friends** has no link, so there the table ends when the frie
 A friend who is away reads so when they continue. You can have several games at once. A rematch is a move in the
 same list: it can wait for an away friend, the seats stay and the colours swap.
 
+**Tell me when it’s my turn** sends this device a notification when your friend has played while you are away. Tap it and the
+game opens, also from a locked phone, and after the sign-in when yours has ended. If another game is open in
+Rallar Table, a move that is on its way is sent first, and a game that would end asks you. The choice is for one table on one device.
+**Stop telling me**, **End game**, **Close table** and **Sign out** turn it off. On iPhone and iPad this works only in the app
+on the Home Screen: save it first, then sign in there. A guest's private table stays in the browser where it was opened.
+The button is missing when the server has no [Web Push key](#table-ready-alerts), and until all Table windows were
+closed once after an update.
+
 - Both players must be there together once, for the start.
 - An account table stays until somebody ends it. A private table ends 4 hours after it was opened, and not earlier
   when both players are away.
@@ -565,6 +573,8 @@ their own deadlines. Releasing an unfinished table awards no points.
   [TableAlertsOpened](src/game-night/alerts/table-alerts-opened.tsx). Seating
   refreshes the private offer before presenting a claim. [SendPlace](src/game-night/transfer/send-place.tsx)
   and [ReceiveTransfer](src/game-night/transfer/receive-transfer.tsx) move a visit.
+- [useTurnAlerts](src/kept-table/turn-alerts/use-turn-alerts.ts) manages the consent of a friend table. The worker forwards a tap to
+  [useTappedTable](src/kept-table/turn-alerts/tapped-table.tsx), which leaves the screen and opens the table.
 - [useRound](src/game-night/use-round.ts) connects a player or watcher and closes
   that socket on exit. [EventCourts](server/event-courts.ts) checks
   [access](server/verify-round.ts) and retires old rounds on rotation.

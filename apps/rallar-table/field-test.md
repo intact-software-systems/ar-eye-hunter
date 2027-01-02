@@ -83,6 +83,23 @@ when a real system notification arrived. If the host confirms a live offer but t
 notification never arrives, record the miss and use the lobby. An opened URL or
 simulated worker event cannot prove delivery.
 
+## Receive a turn of friend Checkers with the phone locked
+
+Nobody has run this yet. Use two phones, a trusted HTTPS origin with Web Push enabled and internet access. Run it once
+with an iPhone and once with an Android phone as the test phone.
+
+1. On an iPhone open the site in Safari, sign in and open a table. Check that the page explains the Home Screen and asks for
+   nothing. Save the app, open it there and sign in.
+2. Open a table of Checkers with the friend. Choose **Tell me when it’s my turn**, allow notifications and wait for the
+   confirmation. Play a turn and lock the phone.
+3. Wait half a minute, then play on the other phone. Record how long the notification takes. Check that the lock screen shows
+   no name and no move. Tap it: the same game must open with the friend's turn.
+4. Repeat with the app closed, with another game of Checkers open in it, and after a resignation and an offer of a rematch.
+   Two turns without a look must leave one notification.
+5. Play while the game is in view on both phones. No notification may stay. Repeat this five times, and check that a later
+   notification still arrives on the iPhone.
+6. End the game. Check that no notification comes or stays.
+
 ## Inspect a missed seat in a field build
 
 1. Before joining, open **Diagnostics** in the header. Check the display mode,
