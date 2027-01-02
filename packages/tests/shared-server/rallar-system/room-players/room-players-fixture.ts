@@ -13,6 +13,7 @@ import { GroupRetentionService } from '@shared-server/rallar-system/group-state/
 import type { RoomPlayerCommand, RoomPlayerRequest } from '@shared-server/rallar-system/room-players/room-player-command.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { createDefaultGroupLifecyclePolicy } from '@shared/api/group-lifecycle/group-lifecycle-policy-presets.ts';
@@ -151,9 +152,13 @@ export class RoomPlayersFixture {
     }
 
     async readNotices(): Promise<readonly ViewInvalidation[]> {
+        return (await this.readOutboxMessages()).map(decodeViewInvalidationMessage);
+    }
+
+    async readOutboxMessages(): Promise<readonly ALMessage[]> {
         const rows = await this.storage.sql<{ resource: string; }[]>`
             select ri_resource as resource from resource_inbox where ri_type_id = ${EnqueuedType.WS_OUTBOX}`;
-        return rows.map(({ resource }) => decodeViewInvalidationMessage(decodePersistedALMessage(resource)));
+        return rows.map(({ resource }) => decodePersistedALMessage(resource));
     }
 
     command<const Change>(principalId: string, change: Change, requestId = `room-player-request-${++this.requests}`): RoomPlayerCommand<Change> {

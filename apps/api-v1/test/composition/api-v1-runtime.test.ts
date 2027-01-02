@@ -78,6 +78,8 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.readReplicaLinks, additions.readReplicaLinks);
     assert.equal(complete.readRtcSignalCounts, additions.readRtcSignalCounts);
     assert.equal(complete.fastMessages, additions.fastMessages);
+    assert.equal(complete.roomViewAudience, additions.roomViewAudience);
+    assert.equal(complete.roomViewRelay, additions.roomViewRelay);
     assert.equal(complete.groupCurrentSnapshotCache, additions.groupCurrentSnapshotCache);
     assert.equal(complete.groupMembershipCache, additions.groupMembershipCache);
     assert.equal(complete.backgroundTasks, additions.backgroundTasks);
@@ -161,6 +163,8 @@ interface RuntimeAdditions {
     readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
     readonly fastMessages: ApiV1Runtime['fastMessages'];
+    readonly roomViewAudience: ApiV1Runtime['roomViewAudience'];
+    readonly roomViewRelay: ApiV1Runtime['roomViewRelay'];
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -217,6 +221,8 @@ function createRuntimeAdditions(): RuntimeAdditions {
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         readRtcSignalCounts: () => NO_RTC_SIGNAL_COUNTS,
         fastMessages: {} as ApiV1Runtime['fastMessages'],
+        roomViewAudience: {} as ApiV1Runtime['roomViewAudience'],
+        roomViewRelay: {} as ApiV1Runtime['roomViewRelay'],
         readReplicaLinks: () => ({
             mode: 'disabled' as const,
             links: [],

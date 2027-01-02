@@ -23,6 +23,7 @@ import {
 } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { ROOM_MOVE_LIST_HOST_TOPIC } from '@shared/api/room-move-lists/room-move-list-host-topic.ts';
+import { ROOM_VIEW_MAX_BYTES, ROOM_VIEW_TOPIC } from '@shared/api/room-viewing/room-view.ts';
 import type { RallarCrdtAdminReadRepository, RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import type { EnqueueResourceEntryController } from '@shared/queuebox/queue-box-types.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
@@ -94,6 +95,14 @@ function installApiV1SystemTopics(
         fanout: 'live-only',
         allowsFast: true
     });
+    ws.defineTopic({
+        topicId: ROOM_VIEW_TOPIC,
+        scope: 'room',
+        participation: 'members',
+        fanout: 'live-only',
+        maxPayloadBytes: ROOM_VIEW_MAX_BYTES
+    });
+    ws.on<object>({ topicId: ROOM_VIEW_TOPIC }, ({ raw, payload }) => runtime.roomViewRelay.acceptSent(raw, payload));
     for (const topic of input.grantedWsTopics) {
         ws.defineTopic({ ...topic, scope: 'room', participation: 'granted' });
     }

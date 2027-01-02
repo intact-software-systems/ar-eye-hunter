@@ -64,6 +64,10 @@ import { createRallarPSqlReleaseTiming } from '@shared-server/rallar-system/obse
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import { DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS } from '@shared-server/rallar-system/presence/session-expiry.ts';
 import type { AppInboxCompletionNoticeChannel } from '@shared-server/rallar-system/queue-pubsub/app-inbox-completion-notice.ts';
+import { RoomViewAudience } from '@shared-server/rallar-system/room-viewing/room-view-audience.ts';
+import { RoomViewRelay } from '@shared-server/rallar-system/room-viewing/room-view-relay.ts';
+import { RoomViewingReader } from '@shared-server/rallar-system/room-viewing/room-viewing-reader.ts';
+import { RoomViewingRepository } from '@shared-server/rallar-system/room-viewing/room-viewing-repository.ts';
 import { RtcRttInboxService } from '@shared-server/rallar-system/rtc-rtt/inbox/rtc-rtt-inbox-service.ts';
 import {
     initRtcRttReceiptFamilyCleanup
@@ -387,6 +391,7 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
         readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
         readReplicaLinks: () => services.replicaLinks.read(),
         ...direct,
+        ...installRoomViewRelay(services),
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
         groupMembershipCache: mutation.groupMembershipCache,
         topologyServices: services.topology,
@@ -434,6 +439,34 @@ function installApiDirectMessageDeliveries(
     return {
         readRtcSignalCounts: () => ({ ...rtcSignals.getCounts(), lateRoomReads: roomCheck.getLateReadCount() }),
         fastMessages: installFastMessageDelivery(shared)
+    };
+}
+
+/** The views that players send for people outside their room. Nothing of it is stored. */
+function installRoomViewRelay(
+    { input, mutation, runtime, replicaLinks }: StartApiV1RuntimeServicesInput
+): Pick<ApiV1Runtime, 'roomViewAudience' | 'roomViewRelay'> {
+    const timers = { ...createDefaultBackgroundTimers(), nowMs: () => performance.now() };
+    const reader = new RoomViewingReader({
+        groups: mutation.groupsRepository,
+        viewings: new RoomViewingRepository(mutation.runtimeStateRepository),
+        nowEpochMs: input.nowEpochMs,
+        timers
+    });
+    const roomViewAudience = new RoomViewAudience({
+        reader,
+        observers: runtime.wsQBoxServerService.sessionViewObservers,
+        timers
+    });
+    input.backgroundTasks.register(() => roomViewAudience.stop());
+    return {
+        roomViewAudience,
+        roomViewRelay: new RoomViewRelay({
+            reader,
+            audience: roomViewAudience,
+            links: replicaLinks,
+            nowEpochMs: input.nowEpochMs
+        })
     };
 }
 

@@ -23,6 +23,10 @@ import {
     type RoomViewingRouteDependencies
 } from '../room-viewing/register-room-viewing-routes.ts';
 import {
+    registerRoomViewingWatch,
+    type RoomViewingWatchDependencies
+} from '../room-viewing/register-room-viewing-watch.ts';
+import {
     registerTournamentRoutes,
     type TournamentRouteDependencies
 } from '../tournaments/register-tournament-routes.ts';
@@ -104,6 +108,8 @@ export interface ApiV1RouteAuthRequest {
 }
 
 export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRuntime {
+    /** The viewers outside the rooms that this process serves. */
+    readonly roomViewAudience: RoomViewingWatchDependencies['audience'];
     readonly viewWatches: { readonly mutate: ViewWatchRouteDependencies['mutation']; };
     readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket' | 'sessionViewObservers'>;
     readonly rtcTopologyDelivery: Pick<ApiV1Runtime['rtcTopologyDelivery'], 'publisherStreamId'>;
@@ -411,6 +417,10 @@ function createApiV1WsRouteInstaller<
             applications: input.guestBookingByApplication,
             directory: input.runtime.groupStateService.sessionDirectory,
             observers: input.runtime.wsQBoxServerService.sessionViewObservers,
+            upgrade: operations.upgradeWebSocket
+        });
+        registerRoomViewingWatch(app, {
+            audience: input.runtime.roomViewAudience,
             upgrade: operations.upgradeWebSocket
         });
         wsRoutes.registerWsRoutes(app, {

@@ -34,12 +34,15 @@ export function createReplicaLinkSessionRouteNoticeTransport(
     };
 }
 
-/** A notice within the bound a NOTIFY has, on the expected channel, that its sender may publish. */
+/**
+ * A notice on the expected channel, within the bound a NOTIFY has, that its sender may publish. The links carry other
+ * notices too, larger ones, so what this is not is passed over before it is measured.
+ */
 function readLinkedNotice(
     { peerStreamId, notice }: ReplicaLinkReceivedNotice,
     channel: string
 ): SessionRouteWireNotice | undefined {
-    if (computeUtf8ByteLength(JSON.stringify(notice)) >= MAX_LIVE_WS_NOTICE_BYTES) {
+    if (notice.channel !== channel || computeUtf8ByteLength(JSON.stringify(notice)) >= MAX_LIVE_WS_NOTICE_BYTES) {
         return undefined;
     }
     const decoded = decodeSessionRouteNotice(notice, channel);

@@ -70,7 +70,7 @@ export type ReplicaLinkRefusalCause =
 /** What became of one direct message: on how many links it was sent, and on how many it was dropped, by reason. */
 export type ReplicaLinkSendOutcomes = Readonly<Record<ReplicaLinkSendOutcome | 'too-large', number>>;
 
-/** What became of the notices, one for each link. None is too large: a link's frame holds far more than a NOTIFY does. */
+/** What became of the notices, one for each link. None is too large: a link's frame holds far more than any of them. */
 export type ReplicaLinkNoticeOutcomes = Readonly<Record<ReplicaLinkSendOutcome, number>>;
 
 /** Up to how many unanswered bytes a link still takes a message of each kind. */
@@ -149,8 +149,8 @@ interface UnadmittedConnection {
 
 /**
  * This process's links to the other API processes, one per peer. It listens for the peers that dial it, dials the
- * others, says which links are up, and carries direct messages (RTC signals and fast messages) and the notices of the session
- * route (D1420): each goes over every link (D1258), or is dropped where the link cannot take it now (D1259).
+ * others, says which links are up, and carries direct messages (RTC signals and fast messages) and notices, those of the session route
+ * (D1420) and the public views of rooms (RM20): each goes over every link (D1258), or is dropped where the link cannot take it now (D1259).
  */
 export class ReplicaLinkService {
     private readonly config: ReplicaLinkService.Config;
@@ -246,10 +246,22 @@ export class ReplicaLinkService {
 
     /** Offers the notice to every link at once and waits for none. */
     sendNotice(notice: object): void {
-        const outcomes = this.sendOnEveryLink(
-            encodeReplicaLinkNotice(notice),
-            { senderId: NOTICE_SENDER_ID, maxUnansweredBytes: MAX_UNANSWERED_BYTES.notice }
-        );
+        this.offerNotice(notice, { senderId: NOTICE_SENDER_ID, maxUnansweredBytes: MAX_UNANSWERED_BYTES.notice });
+    }
+
+    /**
+     * As `sendNotice`, for a notice that the next one of its source makes up for. It gives way on a link that fills up, as
+     * a fast message does, and one source cannot take all the room of the others.
+     */
+    sendReplaceableNotice(notice: object, sourceId: string): void {
+        this.offerNotice(notice, { senderId: sourceId, maxUnansweredBytes: MAX_UNANSWERED_BYTES.fast });
+    }
+
+    private offerNotice(
+        notice: object,
+        share: Pick<ReplicaLinkEncodedMessage, 'senderId' | 'maxUnansweredBytes'>
+    ): void {
+        const outcomes = this.sendOnEveryLink(encodeReplicaLinkNotice(notice), share);
         this.noticeOutcomes.sent += outcomes.sent;
         this.noticeOutcomes['link-down'] += outcomes['link-down'];
         this.noticeOutcomes['link-full'] += outcomes['link-full'];

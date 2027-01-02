@@ -14,16 +14,20 @@ export interface ConnectedTestSession {
     readonly forget: () => void;
 }
 
-/** A socket of the runtime's process that its upgrade route would have registered for `sessionId`. */
-export async function connectTestSession(runtime: ApiV1Runtime, sessionId: string): Promise<ConnectedTestSession> {
+/** A socket of the runtime's process that its upgrade route would have registered for `sessionId`, of the principal. */
+export async function connectTestSession(
+    runtime: ApiV1Runtime,
+    sessionId: string,
+    principalId = sessionId
+): Promise<ConnectedTestSession> {
     const native = new SimulatedWebSocket(`ws://${sessionId}`);
     const now = Date.now();
     const generationId = `generation-${sessionId}`;
     rememberAuthorisedWsConnection(sessionId, generationId, {
         connection: {
             authSession: {
-                clientId: sessionId,
-                username: sessionId,
+                clientId: principalId,
+                username: principalId,
                 sessionId,
                 issuedAtEpochMs: now,
                 expiresAtEpochMs: now + 60_000
@@ -31,9 +35,9 @@ export async function connectTestSession(runtime: ApiV1Runtime, sessionId: strin
             generationId,
             generationStartedAtEpochMs: now,
             scope: { applicationId: 'app', workspaceId: 'workspace' },
-            principalId: sessionId,
+            principalId,
             clientInstanceId: 'browser',
-            displayName: sessionId,
+            displayName: principalId,
             userAgent: null,
             platform: 'web',
             capabilities: [],

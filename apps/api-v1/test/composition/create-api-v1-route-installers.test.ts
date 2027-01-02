@@ -444,6 +444,7 @@ function createRuntime(): ApiV1RouteInstallerRuntime {
     const socketServer = new JsonWebSocketServer();
     return {
         sessionRoutes: createTestSessionRouteHandover(socketServer, undefined).sessionRoutes,
+        roomViewAudience: { take: () => null },
         wsQBoxServerService: { socket: socketServer, sessionViewObservers: new SessionViewObservers() },
         rtcTopologyDelivery: { publisherStreamId: TEST_WS_CONNECTION_HOLDER_ID },
         readiness: Promise.resolve(),

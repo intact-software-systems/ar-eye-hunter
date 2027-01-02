@@ -67,8 +67,11 @@ interface DatabaseFailure {
     readonly from: 'the first statement' | 'the statement after the session read';
 }
 
-/** Its upgrade needs a listening server, which this test does not start. */
-const GUEST_BOOKING_WATCH = `GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/session/guest/watch`;
+/** Their upgrade needs a listening server, which this test does not start. */
+const SOCKET_ROUTES = [
+    'GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/session/guest/watch',
+    'GET /api/room-viewings/:viewingId/watch'
+];
 
 /** Fails the statements of the one request that runs inside `failing`; the server's own work goes on. */
 class RequestFailingDatabase {
@@ -262,7 +265,7 @@ describe('a route whose database fails', () => {
     });
 
     test('answers without the database only on the routes that are listed for it', async () => {
-        const routes = listRoutes().filter(({ name }) => ROUTES_WITHOUT_DATABASE.has(name) && name !== GUEST_BOOKING_WATCH);
+        const routes = listRoutes().filter(({ name }) => ROUTES_WITHOUT_DATABASE.has(name) && !SOCKET_ROUTES.includes(name));
         for (const { name, method, path } of routes) {
             const answer = await database.run(
                 { error: UNREACHABLE, from: 'the first statement' },

@@ -444,10 +444,10 @@ describe('scheduled-session SQL concurrency and rollback', () => {
         try {
             await commitBooking({ action: 'reserve' });
             expect(await fixture.mutations.sessionDirectory.read(ref, viewer, 'guest-booking')).toMatchObject({ canReserve: false });
-            observers.subscribe(ref, () => {
+            observers.subscribe(ref, ['guest-booking'], () => {
                 changes++;
             });
-            observers.subscribe({ ...ref, groupId: 'another-room' }, () => {
+            observers.subscribe({ ...ref, groupId: 'another-room' }, ['guest-booking'], () => {
                 unrelated++;
             });
             await commitBooking({ action: 'issue-transfer', transferDigest: 'c'.repeat(64), windowMs: 60_000 });

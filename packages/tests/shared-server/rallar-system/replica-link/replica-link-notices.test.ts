@@ -78,6 +78,21 @@ describe('a notice over the replica links', () => {
         expect(a.service.getNoticeOutcomes()).toEqual({ ...NOTHING_SENT, sent: 1, 'link-full': 1 });
     });
 
+    it('gives way, when the next one makes up for it, before a notice that nothing makes up for', async () => {
+        const { cluster, a, b } = await startPair();
+        freeze(cluster, b);
+        const padding = 'x'.repeat(60_000);
+        for (let bytes = 0; bytes < REPLICA_LINK_MAX_UNANSWERED_BYTES; bytes += padding.length) {
+            a.service.sendReplaceableNotice({ padding }, `source ${bytes % 7}`);
+        }
+        const { sent, 'link-full': dropped } = a.service.getNoticeOutcomes();
+        expect(dropped).toBeGreaterThan(0);
+
+        a.service.sendNotice({ padding });
+
+        expect(a.service.getNoticeOutcomes()).toMatchObject({ sent: sent + 1, 'link-full': dropped });
+    });
+
     it('is a sign of life of its sender', async () => {
         const { cluster, process: b } = await startAlone(B, A);
         const raw = cluster.sockets.dialRaw(addressOf(B));
