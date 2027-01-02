@@ -1,6 +1,6 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
-import { ALWaitingMessages } from '../../alm/inbound/al-waiting-messages.ts';
+import { ALWaitingMessages } from '../../alm/inbound/live-value/al-waiting-messages.ts';
 import { toError } from '../../resilience/to-error.ts';
 
 export namespace WsQueueBoxClientUnheardMessages {

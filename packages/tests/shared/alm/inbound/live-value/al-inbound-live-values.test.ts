@@ -68,6 +68,27 @@ describe('the live values of a page', () => {
         expect(page.heard).toEqual(['first', 'second']);
     });
 
+    it('end on the later one of two made in the same millisecond, also when the other comes again', async () => {
+        const sent: string[] = [];
+        let listens = false;
+        const page = openPage({
+            plan: (plan) => ({ ...plan, forwarding: { ...plan.forwarding, enabled: true } }),
+            forwardMessage: async ({ msg }) => void sent.push(readName(msg)),
+            readLiveValueConsumers: () => listens ? [{ onMessage: async (value) => void page.heard.push(readName(value)) }] : []
+        });
+        const value = createValue('0');
+        const [first, last] = ['first', 'last'].map((msgId) => ({ ...value, id: { ...value.id, msgId } }));
+
+        for (const arrival of [first!, last!, first!, last!]) {
+            await page.receive('rtc', arrival);
+        }
+        listens = true;
+        page.rtc.runtime.releaseLiveValues();
+
+        await vi.waitFor(() => expect(page.heard).toEqual(['last']));
+        expect(sent).toEqual(['first', 'last']);
+    });
+
     it('are heard although two copies of one value are judged at the same time', async () => {
         const page = openPage({ verifyPublicationProof: () => new Promise((resolve) => setTimeout(() => resolve(true), 5)) });
         const value = createValue('1');
@@ -124,6 +145,79 @@ describe('the live values of a page', () => {
         expect(page.heard).toEqual(['1', '2']);
     });
 
+    it('are heard without a wait for the next page that takes them, or for storage', async () => {
+        const storage = Promise.withResolvers<void>();
+        const nextPage = Promise.withResolvers<void>();
+        const page = openPage({
+            plan: (plan) => ({ ...plan, forwarding: { ...plan.forwarding, enabled: true } }),
+            forwardMessage: () => nextPage.promise,
+            openStorage: () => storage.promise
+        });
+
+        const received = ['1', '2'].map((name) => page.receive('rtc', createValue(name)));
+        await new Promise((resolve) => setImmediate(resolve));
+        const heard = [...page.heard];
+        storage.resolve();
+
+        expect((await Promise.all(received)).map((admission) => admission.kind)).toEqual(['admitted', 'admitted']);
+        nextPage.resolve();
+        expect(heard).toEqual(['1', '2']);
+    });
+
+    it('are passed on once by a page that shows them to nobody', async () => {
+        const sent: string[] = [];
+        const page = openPage({
+            plan: (plan) => ({ ...plan, localDelivery: { ...plan.localDelivery, enabled: false }, forwarding: { ...plan.forwarding, enabled: true } }),
+            forwardMessage: async ({ msg }) => void sent.push(readName(msg))
+        });
+        const value = createValue('1');
+
+        await page.receive('rtc', value);
+
+        expect(await page.receive('rtc', value)).toEqual({ kind: 'duplicate', cause: 'handed-on' });
+        expect(sent).toEqual(['1']);
+        expect(page.heard).toEqual([]);
+    });
+
+    it('are passed on again to a page that a newer layout adds, the newest of the stream alone', async () => {
+        const sentAgain: string[] = [];
+        const page = openPage({
+            plan: (plan) => plan.dropReason ? plan : { ...plan, forwarding: { ...plan.forwarding, enabled: true, nextHopPeerIds: ['added'] } },
+            readHeldRouteServedPeerIds: () => ['served'],
+            forwardRetriedCopy: async ({ msg, toPeerIds }) => void sentAgain.push(...toPeerIds.map((peerId) => `${readName(msg)} to ${peerId}`))
+        });
+        const values = ['1', '2'].map((name) => createValue(name));
+
+        for (const value of [...values, ...values]) {
+            await page.receive('rtc', value);
+        }
+
+        expect(sentAgain).toEqual(['2 to added']);
+    });
+
+    it('are not given to the relay of a page whose plan passes them on to nobody', async () => {
+        const sent: string[] = [];
+        const page = openPage({ forwardMessage: async ({ msg }) => void sent.push(readName(msg)) });
+
+        await page.receive('rtc', createValue('1'));
+
+        expect(page.heard).toEqual(['1']);
+        expect(sent).toEqual([]);
+    });
+
+    it('are heard no more once the page closed while their signature was checked', async () => {
+        const check = Promise.withResolvers<boolean>();
+        const page = openPage({ verifyPublicationProof: () => check.promise });
+        const received = page.receive('rtc', createValue('1'));
+
+        const closed = page.rtc.runtime.dispose();
+        check.resolve(true);
+
+        expect(await received).toEqual({ kind: 'disposed' });
+        await closed;
+        expect(page.heard).toEqual([]);
+    });
+
     it('wait for a listener, which hears the newest one that is not late', async () => {
         let listens = false;
         const page = openPage({ readLiveValueConsumers: () => listens ? [{ onMessage: async (value) => void page.heard.push(readName(value)) }] : [] });
@@ -136,10 +230,9 @@ describe('the live values of a page', () => {
 
         listens = true;
         page.rtc.runtime.releaseLiveValues();
-
-        expect(page.heard).toEqual(['501']);
+        await vi.waitFor(() => expect(page.heard).toEqual(['501']));
         page.ws.runtime.releaseLiveValues();
-        expect(page.heard).toEqual(['501', '502']);
+        await vi.waitFor(() => expect(page.heard).toEqual(['501', '502']));
     });
 
     it('keep one value of a stream waiting, so a busy one fills no memory', async () => {
@@ -153,6 +246,36 @@ describe('the live values of a page', () => {
         expect(new Set(outcomes)).toEqual(new Set(['admitted']));
     });
 
+    it('keep one value of a stream waiting over RTC also when newer ones come over WS in between', async () => {
+        const page = openPage({ readLiveValueConsumers: () => [] });
+
+        const outcomes = [];
+        for (let made = 0; made <= 2 * AL_VOLATILE_SESSION_LIMITS.maxAdmissions; made += 1) {
+            const stream = `${made % 300}`;
+            outcomes.push((await page.receive(Math.floor(made / 300) % 2 === 0 ? 'rtc' : 'ws', createValue(`${made}`, { stream }))).kind);
+        }
+
+        expect(new Set(outcomes)).toEqual(new Set(['admitted']));
+    });
+
+    it('are forgotten once their time is past when another one is kept', async () => {
+        const asked: string[] = [];
+        const page = openPage({
+            readLiveValueConsumers: (value) => {
+                asked.push(readName(value));
+                return [];
+            }
+        });
+        await page.receive('rtc', createValue('0', { stream: 'late' }));
+        vi.setSystemTime(START_MS + LIFETIME_MS);
+        await page.receive('rtc', createValue('500'));
+        asked.length = 0;
+
+        page.rtc.runtime.releaseLiveValues();
+
+        await vi.waitFor(() => expect(asked).toEqual(['500']));
+    });
+
     it('are refused when those of other streams that wait leave no room', async () => {
         const page = openPage({ readLiveValueConsumers: () => [] });
         for (let stream = 0; stream < AL_VOLATILE_SESSION_LIMITS.maxAdmissions; stream += 1) {
@@ -160,6 +283,21 @@ describe('the live values of a page', () => {
         }
 
         expect(await page.receive('rtc', createValue('1', { stream: 'over' }))).toMatchObject({ kind: 'not-admitted', reason: 'overloaded' });
+    });
+
+    it('are heard over the other carrier after one refused them for lack of room', async () => {
+        let listens = false;
+        const page = openPage({ readLiveValueConsumers: () => listens ? [{ onMessage: async (value) => void page.heard.push(readName(value)) }] : [] });
+        for (let stream = 0; stream < AL_VOLATILE_SESSION_LIMITS.maxAdmissions; stream += 1) {
+            await page.receive('rtc', createValue('1', { stream: `${stream}` }));
+        }
+        const value = createValue('2', { stream: 'over' });
+        await page.receive('rtc', value);
+
+        listens = true;
+
+        expect(await page.receive('ws', value)).toEqual({ kind: 'admitted' });
+        expect(page.heard).toEqual(['2']);
     });
 
     it('wait for no listener once the page closed', async () => {
@@ -170,6 +308,7 @@ describe('the live values of a page', () => {
 
         listens = true;
         page.rtc.runtime.releaseLiveValues();
+        await new Promise((resolve) => setImmediate(resolve));
 
         expect(page.heard).toEqual([]);
     });
@@ -217,24 +356,36 @@ interface Page {
     receive(carrier: Carrier, value: ALMessage): Promise<ALInboundMessageRuntime.Admission>;
 }
 
+type PagePorts = Pick<
+    ALInboundMessageRuntime.Dependencies,
+    'forwardMessage' | 'forwardRetriedCopy' | 'readHeldRouteServedPeerIds' | 'readLiveValueConsumers' | 'verifyPublicationProof'
+>;
+
 /** Both carriers of one page, which share their volatile stores and the record of what the page was handed. */
-function openPage(input: Pick<ALInboundMessageRuntime.Dependencies, 'forwardMessage' | 'readLiveValueConsumers' | 'verifyPublicationProof'> & {
+function openPage(input: PagePorts & {
     readonly plan?: Parameters<typeof createInboundTestRuntime>[0]['plan'];
+    /** Absent, storage is open from the start. */
+    readonly openStorage?: () => Promise<void>;
 } = {}): Page {
     const heard: string[] = [];
     const budget = new ALVolatileSessionBudget(AL_VOLATILE_SESSION_LIMITS);
     const volatileStores = createVolatileALInboundRuntimeStores({ namespace: 'page', nowMs: Date.now, workNowMs: Date.now }, budget);
     const appHandOvers = new InboundTestAppHandOvers();
-    const open = (carrier: Carrier) =>
-        createInboundTestRuntime({
+    const open = (carrier: Carrier) => {
+        const stores = createInboundTestStores({ namespace: carrier, storage: 'memory', observer: createPassThroughIndexedDbOperationObserver() });
+        if (input.openStorage !== undefined) {
+            vi.spyOn(stores.admissionStore, 'ready').mockImplementation(input.openStorage);
+        }
+        return createInboundTestRuntime({
             carrier,
             effectWorkerId: carrier,
-            stores: createInboundTestStores({ namespace: carrier, storage: 'memory', observer: createPassThroughIndexedDbOperationObserver() }),
+            stores,
             volatileStores,
             appHandOvers,
             readLiveValueConsumers: () => [{ onMessage: async (value) => void heard.push(readName(value)) }],
             ...input
         });
+    };
     const page = { rtc: open('rtc'), ws: open('ws'), heard, budget };
     return {
         ...page,

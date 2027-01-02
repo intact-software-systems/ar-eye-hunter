@@ -54,16 +54,28 @@ describe('a live value that arrives over RTC', () => {
         await vi.waitFor(() => expect(page.delivered.map(readText)).toEqual(['1', '2', '3']));
     });
 
-    it('waits for the listener of its type', async () => {
+    it('waits for the listeners registered in one turn, also for one that stops at its first value', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
         const heard: string[] = [];
         const page = openRelayingPage(async () => {});
         page.service.removeInboxMessageCallback('*');
+        const subscribe = (id: string, listen: (text: string) => void): () => boolean => {
+            page.service.onInboxMessageDo(id, { onMessage: async (message) => listen(readText(message)) });
+            return () => page.service.removeInboxMessageCallback(id);
+        };
         await page.arrive(await sign(createValue(1)), 'a');
         await vi.waitFor(() => expect(page.getSent('b').map(readText)).toEqual(['1']));
 
-        page.service.onInboxMessageDo('room.granted-feed.v1', { onMessage: async (message) => void heard.push(readText(message)) });
+        const unsubscribe = subscribe('room.granted-feed.v1', (text) => {
+            heard.push(`first ${text}`);
+            unsubscribe();
+        });
+        subscribe('*', (text) => void heard.push(`second ${text}`));
+        await vi.waitFor(() => expect(heard).not.toEqual([]));
+        await page.arrive(await sign(createValue(2)), 'a');
 
-        expect(heard).toEqual(['1']);
+        await vi.waitFor(() => expect(heard).toEqual(['first 1', 'second 1', 'second 2']));
+        expect(logged.mock.calls).toEqual([]);
     });
 
     it('is heard although a newer one came before it that its sender did not sign', async () => {
@@ -77,7 +89,7 @@ describe('a live value that arrives over RTC', () => {
         expect(page.diagnostics.flatMap((event) => event.kind === 'admission-outcome' ? [event.outcome] : [])).toEqual(['unauthorized', 'committed']);
     });
 
-    it.each([
+    it.each<{ grants: PublicationRoomInput['grants']; heard: readonly string[]; passedOn: readonly string[]; }>([
         { grants: { a: PUBLISH_ONLY, self: SUBSCRIBE_ONLY }, heard: ['1'], passedOn: ['1'] },
         { grants: { a: PUBLISH_ONLY }, heard: [], passedOn: ['1'] },
         { grants: { self: SUBSCRIBE_ONLY }, heard: [], passedOn: [] }

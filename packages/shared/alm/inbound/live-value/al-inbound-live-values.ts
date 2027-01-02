@@ -4,10 +4,13 @@ import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve
 import { notifyConcurrentListeners } from '../../../cache/async-notifications.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import type { OnInboxMessageCallback } from '../../../services/queue-message-callbacks.ts';
+import type { ALInboundPlanningObservations } from '../al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 import { toALInboundSourcePeerId } from '../al-inbound-source-validation.ts';
-import { ALWaitingMessages } from '../al-waiting-messages.ts';
-import { toALInboundAdmissionAcceptance } from '../to-al-inbound-admission-acceptance.ts';
+import { resolveALInboundRetriedCopyNextHopPeerIds } from '../retried-copy/compute-al-inbound-copy-changes.ts';
+import { toLiveStreamKey } from './al-newest-live-values.ts';
+import { ALWaitingMessages } from './al-waiting-messages.ts';
+import { toALInboundAdmissionAcceptance } from './to-al-inbound-admission-acceptance.ts';
 
 export namespace ALInboundLiveValues {
     export interface Dependencies extends
@@ -17,8 +20,10 @@ export namespace ALInboundLiveValues {
             | 'clock'
             | 'effectPreparation'
             | 'forwardMessage'
+            | 'forwardRetriedCopy'
             | 'newestLiveValues'
             | 'planIncomingMessage'
+            | 'readHeldRouteServedPeerIds'
             | 'verifyPublicationProof'
         > {
         /** The consumers registered now that take the message; none while it must wait for one. */
@@ -34,6 +39,7 @@ export namespace ALInboundLiveValues {
  */
 export class ALInboundLiveValues {
     private readonly dependencies: ALInboundLiveValues.Dependencies;
+    /** The newest value of each stream that has no consumer yet. */
     private readonly waiting: ALWaitingMessages;
     /** Where each waiting value came from: its room is judged again when a consumer comes. */
     private readonly sources = new WeakMap<ALMessage, ALInboundMessageRuntime.Source>();
@@ -41,7 +47,7 @@ export class ALInboundLiveValues {
 
     constructor(dependencies: ALInboundLiveValues.Dependencies) {
         this.dependencies = dependencies;
-        this.waiting = new ALWaitingMessages(dependencies.clock);
+        this.waiting = new ALWaitingMessages(dependencies.clock, toLiveStreamKey);
     }
 
     async admit(
@@ -55,34 +61,43 @@ export class ALInboundLiveValues {
         }
         // Nothing is awaited from here on, so no other value, over either carrier, comes between judging and taking.
         const nowMs = clock.nowMs();
-        const newestMsgId = newestLiveValues.getNewestMsgId(msg);
+        const supersedenceObservation = newestLiveValues.observe(msg, nowMs);
         const plan = planIncomingMessage(msg, source, {
             nowMs,
             copy: 'arriving',
-            dedupSeen: appHandOvers.isHanded(msg.id) || newestMsgId === msg.id.msgId,
-            supersedenceObservation: newestLiveValues.observe(msg, nowMs)
+            dedupSeen: newestLiveValues.getNewestMsgId(msg) === msg.id.msgId || appHandOvers.isHanded(msg.id),
+            supersedenceObservation
         });
         if ((resolveALMessageExpireAtMs(msg, plan.effective) ?? Infinity) <= nowMs) {
             return { kind: 'not-admitted', reason: 'expired' };
         }
         const acceptance = toALInboundAdmissionAcceptance(plan, 'handed-on');
+        if (acceptance.kind === 'duplicate') {
+            void logFailure(
+                this.forwardToAddedPeers(msg, source, { nowMs, copy: 'arriving', supersedenceObservation })
+            );
+        }
         if (acceptance.kind !== 'admitted') {
             return acceptance;
         }
+        if (!this.take(msg, source, plan)) {
+            return { kind: 'not-admitted', reason: 'overloaded', dropReasonCode: 'overloaded' };
+        }
         newestLiveValues.accept(msg, nowMs);
-        if (newestMsgId !== undefined) {
-            this.waiting.remove({ senderId: msg.id.senderId, msgId: newestMsgId });
-        }
-        if (plan.forwarding.enabled) {
-            void this.forward(msg, source, plan);
-        }
-        return !plan.localDelivery.enabled || this.handOn(msg) || this.keepWaiting(msg, source)
-            ? acceptance
-            : { kind: 'not-admitted', reason: 'overloaded', dropReasonCode: 'overloaded' };
+        return acceptance;
+    }
+
+    /** A consumer was registered: once the turn that registered it ends, so those registered with it hear the values too. */
+    release(): void {
+        queueMicrotask(() => this.handOnWaiting());
+    }
+
+    dispose(): void {
+        this.disposed = true;
     }
 
     /** Hands on what a consumer registered now takes, unless it expired, the other carrier brought a newer one or its room refuses it now. */
-    release(): void {
+    private handOnWaiting(): void {
         for (let msg = this.takeWaiting(); msg !== undefined; msg = this.takeWaiting()) {
             const nowMs = this.dependencies.clock.nowMs();
             const plan = this.dependencies.planIncomingMessage(msg, this.sources.get(msg)!, {
@@ -96,8 +111,13 @@ export class ALInboundLiveValues {
         }
     }
 
-    dispose(): void {
-        this.disposed = true;
+    /** Shows the value here and passes it on, as its plan says; `false` when it must wait here and there is no room. */
+    private take(msg: ALMessage, source: ALInboundMessageRuntime.Source, plan: ALMessageHandlingPlan): boolean {
+        const isTaken = !plan.localDelivery.enabled || this.handOn(msg) || this.keepWaiting(msg, source);
+        if (plan.forwarding.enabled) {
+            void logFailure(this.forward(msg, source, plan));
+        }
+        return isTaken;
     }
 
     /** Starts every consumer's call and waits for none; `false` when no consumer takes the value. */
@@ -118,6 +138,8 @@ export class ALInboundLiveValues {
 
     private keepWaiting(msg: ALMessage, source: ALInboundMessageRuntime.Source): boolean {
         this.sources.set(msg, source);
+        this.waiting.removeExpired();
+        this.waiting.remove(msg);
         return this.waiting.add(msg);
     }
 
@@ -132,16 +154,46 @@ export class ALInboundLiveValues {
         source: ALInboundMessageRuntime.Source,
         plan: ALMessageHandlingPlan
     ): Promise<void> {
-        try {
-            await this.dependencies.forwardMessage?.({
+        await this.dependencies.forwardMessage?.({
+            msg,
+            fromPeerId: toALInboundSourcePeerId(source, msg),
+            plan,
+            source
+        });
+    }
+
+    /**
+     * A repeat of a value goes on to the pages a newer layout added since it was passed on (D1439), unless `observations`
+     * know a newer value of its stream.
+     */
+    private async forwardToAddedPeers(
+        msg: ALMessage,
+        source: ALInboundMessageRuntime.Source,
+        observations: ALInboundPlanningObservations
+    ): Promise<void> {
+        const servedPeerIds = this.dependencies.readHeldRouteServedPeerIds?.(msg);
+        if (servedPeerIds === undefined) {
+            return;
+        }
+        const plan = this.dependencies.planIncomingMessage(msg, source, observations);
+        const toPeerIds = resolveALInboundRetriedCopyNextHopPeerIds(plan, servedPeerIds);
+        if (toPeerIds.length > 0) {
+            await this.dependencies.forwardRetriedCopy?.({
                 msg,
                 fromPeerId: toALInboundSourcePeerId(source, msg),
-                plan,
-                source
+                toPeerIds,
+                attemptIdentity: msg.id.msgId
             });
         }
-        catch (caught) {
-            console.error('A live value could not be passed on', toError(caught));
-        }
+    }
+}
+
+/** Nobody waits for a value to be passed on, so a failure of it is only logged. */
+async function logFailure(passingOn: Promise<void>): Promise<void> {
+    try {
+        await passingOn;
+    }
+    catch (caught) {
+        console.error('A live value could not be passed on', toError(caught));
     }
 }

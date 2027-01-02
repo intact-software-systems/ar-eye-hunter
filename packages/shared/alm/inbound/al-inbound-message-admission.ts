@@ -22,12 +22,12 @@ import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-in
 import { computeALInboundWorkEntry, decodeALInboundWorkEntry, toALInboundWorkKey } from './al-inbound-work-entry.ts';
 import { toALInboundGapRenewalsDueAt } from './gap-renewal/compute-al-inbound-gap-renewal.ts';
 import { toALInboundFirstAdmission } from './lane/al-inbound-live-id-marker.ts';
+import { toALInboundAdmissionAcceptance } from './live-value/to-al-inbound-admission-acceptance.ts';
 import { readALInboundEffectFacts, type ALInboundEffectFacts } from './prepare-al-inbound-commit-bundle.ts';
 import { readALInboundMessageAuthorization, toALInboundReceiver } from './read-al-inbound-message-authorization.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
 import { resolveALInboundRetriedCopyNextHopPeerIds } from './retried-copy/compute-al-inbound-copy-changes.ts';
-import { toALInboundAdmissionAcceptance } from './to-al-inbound-admission-acceptance.ts';
 
 /** A replay past its deadline wrote nothing, so it has no work to announce. */
 const REPLAY_EXPIRED: ALInboundMessageAdmission.ReplayResult = {

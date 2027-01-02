@@ -272,6 +272,10 @@ export interface CreateInboundTestRuntimeInput {
     readonly receiptProofs?: ALInboundReceiptProofs;
     /** Absent leaves the runtime unable to forward, so no admission here relays its message. */
     readonly forwardMessage?: ALInboundMessageRuntime.Dependencies['forwardMessage'];
+    /** Absent never forwards a copy again. */
+    readonly forwardRetriedCopy?: ALInboundMessageRuntime.Dependencies['forwardRetriedCopy'];
+    /** Absent, no message went over a layout that was replaced since. */
+    readonly readHeldRouteServedPeerIds?: ALInboundMessageRuntime.Dependencies['readHeldRouteServedPeerIds'];
     /** Absent composes the fixture's receiver, planned against the fixture's sender. */
     readonly selfPeerId?: string;
     /** Absent observes only the copies addressed to this session, as a browser session does. */
@@ -325,6 +329,8 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         canDispatchMessage: input.canDispatchMessage,
         verifyPublicationProof: input.verifyPublicationProof,
         forwardMessage: input.forwardMessage,
+        forwardRetriedCopy: input.forwardRetriedCopy,
+        readHeldRouteServedPeerIds: input.readHeldRouteServedPeerIds,
         readLiveValueConsumers: input.readLiveValueConsumers,
         readUpstreamPeerId: input.readUpstreamPeerId ?? (() => undefined),
         readGapNackRelayHops: input.readGapNackRelayHops ?? (() => AL_GAP_NACK_RELAY_HOP_LIMIT),

@@ -1,10 +1,8 @@
-import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import { toALMessageEnvelopeBytes } from '../../al-contracts/al-message-resource-limits.ts';
-import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
-import { AL_VOLATILE_SESSION_LIMITS } from '../volatile-budget/al-volatile-session-budget.ts';
-import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
-
-type WaitingMessageId = Pick<ALMessage['id'], 'msgId' | 'senderId'>;
+import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { toALMessageEnvelopeBytes } from '../../../al-contracts/al-message-resource-limits.ts';
+import { resolveALMessageEffectiveExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+import { AL_VOLATILE_SESSION_LIMITS } from '../../volatile-budget/al-volatile-session-budget.ts';
+import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 
 interface WaitingMessage {
     readonly message: ALMessage;
@@ -15,17 +13,19 @@ interface WaitingMessage {
 /** Messages that wait in memory for a consumer, in the order of their first copies, within the bound of a session. */
 export class ALWaitingMessages {
     private readonly expiryClock: ALInboundMessageRuntime.Clock;
-    /** By sender and message id. */
+    private readonly toKey: (message: ALMessage) => string;
     private readonly waiting = new Map<string, WaitingMessage>();
     private waitingBytes = 0;
 
-    constructor(expiryClock: ALInboundMessageRuntime.Clock) {
+    /** One message waits per key: by default each message, as its copies share the sender and the id. */
+    constructor(expiryClock: ALInboundMessageRuntime.Clock, toKey: (message: ALMessage) => string = toMessageKey) {
         this.expiryClock = expiryClock;
+        this.toKey = toKey;
     }
 
     /** False when there is no room for the message, also without those that expired. */
     add(message: ALMessage): boolean {
-        const key = toWaitingKey(message.id);
+        const key = this.toKey(message);
         if (this.waiting.has(key)) {
             return true;
         }
@@ -62,8 +62,9 @@ export class ALWaitingMessages {
         }
     }
 
-    remove(id: WaitingMessageId): void {
-        this.removeByKey(toWaitingKey(id));
+    /** Removes the message that waits under the key of `message`. */
+    remove(message: ALMessage): void {
+        this.removeByKey(this.toKey(message));
     }
 
     private removeByKey(key: string): void {
@@ -77,6 +78,6 @@ export class ALWaitingMessages {
     }
 }
 
-function toWaitingKey({ senderId, msgId }: WaitingMessageId): string {
-    return JSON.stringify([senderId, msgId]);
+function toMessageKey({ id }: ALMessage): string {
+    return JSON.stringify([id.senderId, id.msgId]);
 }

@@ -26,6 +26,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
     TestWebSocket.instances.length = 0;
@@ -35,6 +36,8 @@ interface ReceivingPage {
     readonly socket: TestWebSocket;
     /** Attaches the application's listeners, as the end of a connect does. */
     attachListeners(): void;
+    /** Adds another listener of the application. */
+    subscribe(listen: (name: string) => void): () => void;
     /** The frames a real server writes for the values, which it stores nowhere. */
     passOn(...values: readonly ALMessage[]): Promise<readonly string[]>;
 }
@@ -65,7 +68,9 @@ async function openConnectingPage(listen: (name: string) => void | Promise<void>
             return { ...context, middleware: { ...context.middleware, webSocketQueueBox: service } };
         }
     });
-    page.subscriptions.subscribe<{ name: string; }>('ws', { topicId: LIVE_TOPIC, typeId: 'input.v1' }, (message) => listen(message.payload.name));
+    const subscribe = (listener: (name: string) => void | Promise<void>) =>
+        page.subscriptions.subscribe<{ name: string; }>('ws', { topicId: LIVE_TOPIC, typeId: 'input.v1' }, (message) => listener(message.payload.name));
+    subscribe(listen);
     const connecting = service.socket.connect();
     await Promise.resolve();
     const socket = TestWebSocket.instances.at(-1)!;
@@ -76,6 +81,7 @@ async function openConnectingPage(listen: (name: string) => void | Promise<void>
     const serverSide = await server.connect(sessionId);
     return {
         socket,
+        subscribe,
         attachListeners: () => void inbox.subscribe({ id: 'messages', order: 20, onMessage: page.deliver }),
         passOn: async (...values) => {
             const before = serverSide.sent.length;
@@ -164,5 +170,26 @@ describe('a live value the server passed on directly, at the page that receives 
         await vi.waitFor(() => expect(shown).toContain('4'));
         await settle();
         expect(shown).toEqual(['1', '3', '4']);
+    });
+
+    it('is shown to each listener registered in the turn of the first, also to one that stops at its first value', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const shown: string[] = [];
+        const page = await openConnectingPage((name) => void shown.push(`first ${name}`));
+        (await page.passOn(createValue(1))).forEach((frame) => page.socket.receive(frame));
+        await settle();
+
+        page.attachListeners();
+        const unsubscribe = page.subscribe((name) => {
+            shown.push(`second ${name}`);
+            unsubscribe();
+        });
+        await vi.waitFor(() => expect(shown).toEqual(['first 1', 'second 1']));
+        (await page.passOn(createValue(2))).forEach((frame) => page.socket.receive(frame));
+
+        await vi.waitFor(() => expect(shown).toContain('first 2'));
+        await settle();
+        expect(shown).toEqual(['first 1', 'second 1', 'first 2']);
+        expect(logged.mock.calls).toEqual([]);
     });
 });

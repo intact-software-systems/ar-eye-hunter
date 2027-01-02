@@ -5,7 +5,7 @@ import {
     recordALInboundAdmissionOutcome,
     type ALInboundRuntimeDiagnosticsSink
 } from '../../alm/inbound/al-inbound-runtime-diagnostics.ts';
-import { ALWaitingMessages } from '../../alm/inbound/al-waiting-messages.ts';
+import { ALWaitingMessages } from '../../alm/inbound/live-value/al-waiting-messages.ts';
 import { isALDirectLiveValue } from '../../alm/inbound/live-value/is-al-direct-live-value.ts';
 import { Either } from '../../resilience/Either.ts';
 import { toError } from '../../resilience/to-error.ts';
