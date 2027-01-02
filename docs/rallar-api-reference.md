@@ -1018,6 +1018,9 @@ Rallar Game's `match.sendIntent(intent, { resourceId, ttlMs })` passes the claim
 the relay and returns the same `held-by-other` status; when the local session
 is the director, the match routes the intent locally and it claims nothing.
 A director heartbeat uses the room WebSocket to reach connected members.
+It is a live value: the server passes it on, stores nothing, and a newer one
+replaces an older one of the same room, topic and type that has not left yet
+([D1531](decisions/alm/d1531.md#d1531)). A lost one is not sent again; the next one repairs it.
 If that carrier fails before local admission, the sender can try RTC. A server
 refusal ends the send. While the connection's WebSocket is down, the heartbeat
 goes over RTC alone, since a frame queued on a closed socket reaches no member.
@@ -4154,7 +4157,7 @@ if that one then expires.
 gets a short-lived payload to the named room sessions (`recipientPeerIds`). It
 sends the payload once on a room realtime channel (`channels.realtime`); that
 channel cannot target peers, so the RTC copy goes to every ready room peer,
-named or not. It then sends one best-effort, unreceipted WS copy, scoped to the
+named or not. It then sends one unreceipted WS copy, scoped to the
 room, on a room message channel (`channels.messages`) to the named recipients
 whose RTC lane did not accept it. A named session whose lane accepted gets no
 WS copy, and a session not named never gets one. A message channel's `rtc-with-ws-fallback` hands a whole message to WS or
@@ -4164,7 +4167,11 @@ admission (because no neighbour's link is open, or as `circuit-open`,
 resumed it; otherwise a recipient RTC misses gets nothing, except that a neighbour whose link opens
 before the send expires gets it then. The RTC copy waits for no readiness and no
 lane (`waitForReady: false`, `openTimeoutMs: 0`) under the caller's `rtcKey` and
-`rtcMaxAgeMs`; the WS copy lives `wsTtlMs`, from 1. Each recipient is listed once, no
+`rtcMaxAgeMs`; the WS copy lives `wsTtlMs`, from 1. `wsReliability` says how the
+server takes the WS copy: `fast` is passed on at once and stored nowhere, on a
+topic that allows it, such as one named `room.fast.`; `best-effort` is stored
+first, but for a `live` channel's values, which take no `fast` ([D1531](decisions/alm/d1531.md#d1531)).
+A `fast` copy is lost when a socket is away, so the application repeats what must arrive. Each recipient is listed once, no
 recipient means no send, a failed RTC send leaves every recipient to WS, a
 `signal` that aborts starts no further copy, and a WS send that throws rejects
 the call. The result names `rtcPeerIds`, the recipients whose lane accepted the

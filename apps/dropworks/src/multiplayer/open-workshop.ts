@@ -11,6 +11,7 @@ import type { WorkshopAdmission } from './enter-workshop.ts';
 import { WorkshopConnection } from './workshop-connection.ts';
 import { WorkshopDrafts } from './workshop-drafts.ts';
 import { WorkshopPlay } from './workshop-play.ts';
+import { WORKSHOP_CHANNEL } from './workshop-protocol.ts';
 import { WorkshopTransport } from './workshop-transport.ts';
 import { WorkshopView } from './workshop-view.ts';
 
@@ -55,7 +56,7 @@ async function startWorkshop(input: StartWorkshopInput): Promise<void> {
     const transport = new WorkshopTransport({
         roomRef: session.roomRef,
         own,
-        messages: session.message<WorkshopTransport.Payload>('dropworks'),
+        messages: session.message<WorkshopTransport.Payload>(WORKSHOP_CHANNEL),
         realtime: session.realtime<WorkshopTransport.Payload>({
             laneId: 'realtime',
             waitForReady: false,

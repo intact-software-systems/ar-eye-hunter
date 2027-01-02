@@ -1,5 +1,5 @@
 import type { RallarDirectorStatus } from '@shared-web/browser/director/rallar-director-facade.ts';
-import type { RallarMessage, RallarTypedPayloadListener } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarMessage, RallarMessageHandle, RallarTypedPayloadListener } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarRealtimeListener } from '@shared-web/browser/rallar-realtime.ts';
 import type { RallarWsLifecycleListener } from '@shared-web/browser/rallar.ts';
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
@@ -15,7 +15,7 @@ import {
     type RoomDirectorSuccession
 } from '@shared/api/room-directors/room-director-succession-record.ts';
 
-import { decodeTownMatchFrame, type TownMatchAction } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
+import { decodeTownMatchFrame, TOWN_MATCH_CHANNEL, type TownMatchAction } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import { TownMatchSession } from '../../../apps/grumpy-town/src/match/town-match-session.ts';
 import { townGroupPresence } from '../../../apps/grumpy-town/src/online/town-server.ts';
 import type { PracticeInput } from '../../../apps/grumpy-town/src/practice-rules.ts';
@@ -65,15 +65,18 @@ export class SimulatedTown {
     private room: GroupSnapshot;
     private matches = 0;
     private readonly sent: string[] = [];
+    private readonly sentOverLinks: string[] = [];
     private nextLost: TownMatchAction['kind'] | undefined;
     private deliveries = 0;
     private isLost: () => boolean = () => false;
     private deliveryDelaysMs: readonly number[] = [30];
+    private repeatDelayMs: number | undefined;
     private readonly extraDelaysMs = new Map<string, number>();
     private readonly roomNewsDelaysMs = new Map<string, number>();
     private readonly lastArrivals = new Map<string, number>();
     private links: 'none' | 'open' | 'dead' = 'none';
     private readonly linkDelaysMs = new Map<string, number>();
+    private readonly withoutSocket = new Set<string>();
     private isLinkLost: () => boolean = () => false;
 
     constructor(owner: string) {
@@ -157,6 +160,15 @@ export class SimulatedTown {
         this.renewPresence(player);
     }
 
+    /** The player's socket is closed and opens again by itself: the page stays connected and hears nothing of it. */
+    loseSocket(player: string): void {
+        this.withoutSocket.add(player);
+    }
+
+    restoreSocket(player: string): void {
+        this.withoutSocket.delete(player);
+    }
+
     /**
      * Each delivery takes the next of these, in turn, so one player's messages overtake another's. Those of one sender to
      * one player keep their order, as a socket's do.
@@ -185,6 +197,11 @@ export class SimulatedTown {
         this.roomNewsDelaysMs.set(player, delayMs);
     }
 
+    /** What goes through the server arrives once more this much later, after newer messages. */
+    repeatDeliveries(delayMs: number): void {
+        this.repeatDelayMs = delayMs;
+    }
+
     /** This share of what goes through the server never arrives; which messages looks random and repeats for a `seed`. */
     loseDeliveries(share: number, seed: number): void {
         this.isLost = createSeededLoss(share, seed);
@@ -203,6 +220,11 @@ export class SimulatedTown {
     /** How many match messages of this kind the pages have sent. */
     countSent(kind: TownMatchAction['kind']): number {
         return this.sent.filter((payload) => decodeTownMatchFrame(payload).right?.action.kind === kind).length;
+    }
+
+    /** How many times the direct links took a match message of this kind, once for each recipient. */
+    countLinkSent(kind: TownMatchAction['kind']): number {
+        return this.sentOverLinks.filter((payload) => decodeTownMatchFrame(payload).right?.action.kind === kind).length;
     }
 
     /** Whether the server's room still counts the player as present. */
@@ -348,6 +370,7 @@ export class SimulatedTown {
     /** Gives the message to the direct link of every other player, and answers whose link took it. */
     private deliverDirectly(sender: string, payload: string): readonly string[] {
         const reachable = this.links === 'none' ? [] : [...this.pages.keys()].filter((player) => player !== sender);
+        this.sentOverLinks.push(...reachable.map(() => payload));
         for (const recipient of this.links === 'open' ? reachable.filter(() => !this.isLinkLost()) : []) {
             this.timers.schedule(async () => {
                 const page = this.pageOf(recipient);
@@ -375,8 +398,8 @@ export class SimulatedTown {
         const raw = newALUnicastMessage({
             senderId: sender,
             createdAtEpochMs: this.timers.nowMs(),
-            route: { topicId: 'app.grumpy-town.match', contextId: ROOM.groupId, resourceId: ROOM.groupId },
-            typeId: 'grumpy-town.match.frame',
+            route: { topicId: TOWN_MATCH_CHANNEL.topicId, contextId: ROOM.groupId, resourceId: ROOM.groupId },
+            typeId: TOWN_MATCH_CHANNEL.typeId,
             resource: payload,
             toPeerId: sender,
             options: { groupRef: ROOM }
@@ -401,13 +424,31 @@ export class SimulatedTown {
                 (this.extraDelaysMs.get(sender) ?? 0);
             const arrivesAtMs = Math.max(this.timers.nowMs() + delayMs, this.lastArrivals.get(path) ?? 0);
             this.lastArrivals.set(path, arrivesAtMs);
-            this.timers.schedule(async () => {
-                const page = this.pages.get(recipient);
-                if (page && !page.outage) {
-                    await Promise.all([...page.messageListeners].map((listener) => listener(payload, message)));
-                }
-            }, arrivesAtMs - this.timers.nowMs());
+            const waitMs = arrivesAtMs - this.timers.nowMs();
+            for (const arrivalMs of this.repeatDelayMs === undefined ? [waitMs] : [waitMs, waitMs + this.repeatDelayMs]) {
+                this.timers.schedule(async () => {
+                    const page = this.pages.get(recipient);
+                    if (page && !page.outage && !this.withoutSocket.has(recipient)) {
+                        await Promise.all([...page.messageListeners].map((listener) => listener(payload, message)));
+                    }
+                }, arrivalMs);
+            }
         }
+    }
+
+    /** How a fast message ends whose socket is closed. */
+    private failWithoutRoute(): RallarMessageHandle {
+        const noRoute = { reason: 'no-route', detail: 'WS socket is not open.' } as const;
+        const { handle, registry } = createMessageDelivery('ws', { kind: 'unroutable', ...noRoute });
+        registry.record({
+            kind: 'attempts-exhausted',
+            msgId: handle.msgId,
+            carrier: 'ws',
+            atMs: this.timers.nowMs(),
+            ...noRoute,
+            traceId: 'trace-test-message-delivery'
+        });
+        return handle;
     }
 
     private createBrowser(
@@ -449,6 +490,9 @@ export class SimulatedTown {
                     sendWs: async (payload: string, options: { readonly recipientPeerIds: readonly string[]; }) => {
                         if (this.pageOf(player).outage === 'closed') {
                             throw new Error('The socket is closed.');
+                        }
+                        if (this.withoutSocket.has(player)) {
+                            return this.failWithoutRoute();
                         }
                         if (!this.pageOf(player).outage) {
                             this.deliver(player, payload, options.recipientPeerIds);

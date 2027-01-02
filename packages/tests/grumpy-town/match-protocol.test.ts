@@ -35,7 +35,7 @@ const members = [
 ];
 const frame = {
     protocol: 'grumpy-town.match.v1',
-    build: 'grumpy-town-v7',
+    build: 'grumpy-town-v8',
     roomRef,
     epoch: 3,
     matchId: 'round',

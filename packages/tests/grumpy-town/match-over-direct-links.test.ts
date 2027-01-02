@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, onTestFinished } from 'vitest';
 
+import { TOWN_MATCH_RATE } from '../../../apps/grumpy-town/src/match/town-match.ts';
 import { SimulatedTown } from './simulated-town.ts';
 
 async function playRound(town: SimulatedTown, players: readonly string[]): Promise<void> {
@@ -64,6 +65,18 @@ it.each(
     expect(withLinks).toBeGreaterThanOrEqual(throughServer * 0.95);
 });
 
+// The server neither repeats nor removes a copy of what the match sends, so the match has to (D1531).
+it('plays through the server alone when it loses one message in ten and delivers each again after newer ones', async () => {
+    const players = ['zoe', 'bob', 'carol'];
+    const town = openTown(players, 'none');
+    town.loseDeliveries(0.1, 7);
+    town.repeatDeliveries(400);
+    await playRound(town, players);
+    const before = town.view('bob').match!.tick;
+    await countConfirmedStates(town, 'bob');
+    expect(town.view('bob').match!.tick - before).toBeGreaterThan(TOWN_MATCH_RATE * 9);
+});
+
 it('waits for no repeat when, beside a slow server, a player hears another one before it hears the host', async () => {
     const players = ['zoe', 'bob', 'carol'];
     const town = openTown(players);
@@ -71,4 +84,40 @@ it('waits for no repeat when, beside a slow server, a player hears another one b
     town.delayLink('zoe', 'bob', 200);
     await playRound(town, players);
     expect(await countConfirmedStates(town, 'bob')).toBeGreaterThan(15);
+});
+
+it.each(['zoe', 'bob'])('plays on over the direct links without a warning while the socket of %s is away', async (player) => {
+    const players = ['zoe', 'bob', 'carol'];
+    const town = openTown(players);
+    await playRound(town, players);
+    await countConfirmedStates(town, 'bob');
+    const proposalsBefore = town.countLinkSent('proposal');
+    await countConfirmedStates(town, 'bob');
+    const proposals = town.countLinkSent('proposal') - proposalsBefore;
+
+    town.loseSocket(player);
+    const warnings = new Set<string>();
+    const proposalsAtLoss = town.countLinkSent('proposal');
+    for (let passedMs = 0; passedMs < 10_000; passedMs += 50) {
+        await town.pass(50);
+        warnings.add(town.view(player).error);
+        expect(town.view('bob').recovering).toBe(false);
+    }
+
+    expect([...warnings]).toEqual(['']);
+    expect(town.countLinkSent('proposal') - proposalsAtLoss).toBeLessThanOrEqual(proposals * 1.1);
+});
+
+it('shows no warning in a lobby whose player lost the socket for a moment', async () => {
+    const players = ['zoe', 'bob', 'carol'];
+    const town = openTown(players);
+    await town.host('zoe');
+    await town.until('one lobby', () => players.every((player) => town.view(player).match?.members.length === 3), 10_000);
+
+    town.loseSocket('zoe');
+    await town.pass(1_500);
+    town.restoreSocket('zoe');
+    await town.pass(5_000);
+
+    expect(town.view('zoe').error).toBe('');
 });

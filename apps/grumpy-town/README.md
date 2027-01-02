@@ -132,7 +132,7 @@ The shared town uses the same movement, dash/drop and zoom controls. The three-m
 round targets 100 individual points and permits several qualifiers. Online players
 are real human sessions; BOT PAL remains only in solo.
 Ready submits your username for the round's player labels. The host associates it
-with your authenticated seat and retains it through results. The current match build is `grumpy-town-v7`. If players have different versions,
+with your authenticated seat and retains it through results. The current match build is `grumpy-town-v8`. If players have different versions,
 refresh Grumpy Town on every device before starting a round.
 Leaving hands ownership to another active member, or closes the town when its
 last member leaves. Lost action replies expose a retry button. Returning to solo
@@ -148,7 +148,7 @@ only. Poses do not wait for checkpoint acknowledgements. The host still decides 
 interactions, results and recovery remain on acknowledged checkpoints. Their messages, and a player's readiness,
 go over RTC and WebSocket at once, and a receiver takes the first copy. RTC neither repeats what it loses nor tells that a
 link is dead, and a slow server can outlast a message, so neither way is enough alone. The server carries about as many of these
-messages as without RTC.
+messages as without RTC. It passes each on at once, stores none and repeats none (D1531): the match repeats what is not answered.
 Receiver checks bind every frame to the full room, current host epoch, match and
 session. Pose sequences/ticks cannot rewind; stale poses expire after 250 ms.
 Local prediction now uses live host movement/dash state as its base, with a 300 ms

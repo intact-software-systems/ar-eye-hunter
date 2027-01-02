@@ -5,6 +5,7 @@ import type {
 import { validateMessageLifetimeNotZero } from '@shared-web/browser/messages/send-validation/validate-deliverable-settings.ts';
 import type { RallarRoomRealtimeJsonChannel } from '@shared-web/browser/rallar-realtime-facade.ts';
 import { isAcceptedRealtimeSendResult } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
+import type { ALReliability } from '@shared/al-contracts/al-contract.ts';
 import { throwRallarValidation } from '@shared/api/rallar-validation.ts';
 
 /** Two handles of one room: its realtime channel and a message channel on the same room. */
@@ -21,6 +22,8 @@ export interface RallarRoomRealtimeTopUpInput<T> {
     readonly rtcKey: string;
     readonly rtcMaxAgeMs: number;
     readonly wsTtlMs: number;
+    /** `fast` is stored nowhere and goes once; the message channel's topic must allow it, and a live channel takes none. */
+    readonly wsReliability: Extract<ALReliability, 'best-effort' | 'fast'>;
     /** Once aborted, no further copy starts. */
     readonly signal: AbortSignal;
 }
@@ -36,7 +39,7 @@ export interface RallarRoomRealtimeTopUpResult {
 
 /**
  * Sends a short-lived payload once over the room's realtime channel, which cannot target peers and so offers it to
- * every ready room peer, then one best-effort WS copy, scoped to the room, to the named recipients whose lane did
+ * every ready room peer, then one unreceipted WS copy, scoped to the room, to the named recipients whose lane did
  * not accept it. A channel's `rtc-with-ws-fallback` hands a whole message to WS or none of it, and an unreceipted
  * send never falls back, so without this top-up a recipient RTC misses gets nothing. A WS lifetime of 0 is refused
  * before either copy goes out.
@@ -62,7 +65,7 @@ export async function sendRoomRealtimeWithWsTopUp<T>(
 
 /**
  * Sends a short-lived payload over both carriers at once: over the room's realtime channel, as the top-up does, and as
- * one best-effort WS copy to every named recipient. A lane can accept what never arrives, so a payload that must reach
+ * one unreceipted WS copy to every named recipient. A lane can accept what never arrives, so a payload that must reach
  * its recipients through a dead link or a slow server waits for neither carrier. Answers the WS copy's handle, or
  * undefined without a recipient or once aborted; a failed RTC send is no failure. Receivers deduplicate.
  */
@@ -95,7 +98,7 @@ async function writeWsCopy<T>(
         scope: 'room',
         recipientPeerIds,
         ttlMs: input.wsTtlMs,
-        reliability: 'best-effort',
+        reliability: input.wsReliability,
         ack: 'none'
     });
 }

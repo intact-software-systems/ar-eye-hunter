@@ -46,8 +46,8 @@ Authority/recovery changes clear it. Confirmed freezes and terminal phases overr
 live rendering; scores, world effects, results and recovery retain checkpoint truth.
 The host publishes at most 20 compact pose frames/second independently of checkpoint
 acknowledgements. Controls retain their existing host-receipt expiry and dash counter.
-Wire build `grumpy-town-v7` identifies the wider checkpoint lead. Refresh open
-tabs on all devices when a room reports different game versions.
+`TOWN_MATCH_BUILD` names the wire build. Refresh open tabs on all devices when a
+room reports different game versions.
 
 The first RTC phone trial found remote movement acceptable but local movement
 jittery/jumpy and Dash often unresponsive. Local presentation was still bounded
@@ -401,7 +401,7 @@ clock and expiring input. `TownMatchGame` renders committed town snapshots and h
 peers through the existing Babylon scene, including visible peer ice and a terminal
 screen with an exit for every player. Solo remains independent.
 
-The WS channel uses the `app.grumpy-town.match` topic with complete room scope and authenticated
+The WS channel uses the `room.fast.grumpy-town.match` topic with complete room scope and authenticated
 session identity. An authority relay provides heartbeats. Proposal hashing is fenced
 after asynchronous work; repeated known proposals avoid redundant hashing. Pending
 and committed checkpoints are retained for retransmission. Ready/start/rematch intents

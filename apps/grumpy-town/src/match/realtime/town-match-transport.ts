@@ -5,7 +5,11 @@ import {
     type RallarRoomRealtimeJsonChannel
 } from '@shared-web/browser/rallar-realtime.ts';
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
-import { isALDeliveryAdmitted, isALDeliveryTerminal } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import {
+    isALDeliveryAdmitted,
+    isALDeliveryTerminal,
+    type ALDeliveryLifecycle
+} from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
@@ -47,6 +51,7 @@ export namespace TownMatchTransport {
 /**
  * Game transport policy: live frames prefer RTC, since the next one makes up for a lost one. Agreement goes over RTC and
  * WS at once: RTC neither repeats what it loses nor tells that a link is dead, and a slow server can outlast a message.
+ * The server stores none of it, since the match repeats an unanswered agreement itself (D1531).
  */
 export class TownMatchTransport {
     private readonly dependencies: TownMatchTransport.Dependencies;
@@ -105,6 +110,7 @@ export class TownMatchTransport {
             rtcKey: JSON.stringify([frame.roomRef, frame.epoch, frame.matchId, frame.action.kind]),
             rtcMaxAgeMs: 100,
             wsTtlMs: LIVE_WS_TTL_MS,
+            wsReliability: 'fast',
             signal: this.lifetime.signal
         });
         if (this.lifetime.signal.aborted) {
@@ -112,8 +118,7 @@ export class TownMatchTransport {
         }
         this.liveSend = sent.wsPeerIds.length === 0 ? 'rtc' : sent.rtcPeerIds.length > 0 ? 'mixed' : 'ws';
         this.lastLiveWsAtMs = this.liveSend === 'rtc' ? undefined : now;
-        const delivery = sent.ws?.lifecycle();
-        if (delivery?.state === 'failed' || delivery?.state === 'rejected') {
+        if (sent.ws && isRefused(sent.ws.lifecycle())) {
             throw new Error('Match traffic could not reach Rallar. Waiting to reconnect.');
         }
     }
@@ -172,6 +177,7 @@ export class TownMatchTransport {
                 rtcKey: JSON.stringify([frame.roomRef, frame.matchId, frame.epoch, frame.action.kind, ...decision]),
                 rtcMaxAgeMs: TOWN_AGREEMENT_TTL_MS,
                 wsTtlMs: TOWN_AGREEMENT_TTL_MS,
+                wsReliability: 'fast',
                 signal: this.lifetime.signal
             });
             if (handle) {
@@ -187,11 +193,11 @@ export class TownMatchTransport {
     /** Admission can arrive after the send returns. The host keeps ticking while it settles. */
     private async awaitAgreementAdmission(handle: RallarMessageHandle, release: () => void): Promise<void> {
         const delivery = handle.lifecycle();
-        if (isALDeliveryAdmitted(delivery)) {
-            return;
-        }
-        if (isALDeliveryTerminal(delivery)) {
+        if (isRefused(delivery)) {
             throw new Error('Match traffic could not reach Rallar. Waiting to reconnect.');
+        }
+        if (isALDeliveryTerminal(delivery) || isALDeliveryAdmitted(delivery)) {
+            return;
         }
         void handle.wait({
             until: ['accepted', 'queued', 'transport-accepted', 'acknowledged'],
@@ -203,6 +209,12 @@ export class TownMatchTransport {
             }
         }, release);
     }
+}
+
+/** A closed socket is no refusal: it opens again by itself, and until then the copy is lost like any other (D1531). */
+function isRefused(delivery: ALDeliveryLifecycle): boolean {
+    return isALDeliveryTerminal(delivery) && !isALDeliveryAdmitted(delivery) &&
+        delivery.evidence.failure?.kind !== 'unroutable';
 }
 
 /** ACK, commit and recovery envelopes carry new send sequences even when they name the same checkpoint. */

@@ -12,7 +12,14 @@ import type { DrawingInk } from '../drawing/ink.ts';
 import type { WorkshopRound } from './workshop-round.ts';
 
 /** Peers must understand the same board keys, drawing rules and packet shapes to share a round. */
-export const WORKSHOP_PROTOCOL = 8;
+export const WORKSHOP_PROTOCOL = 9;
+
+export const WORKSHOP_CHANNEL = {
+    topicId: 'room.fast.dropworks',
+    typeId: 'room.dropworks.v1',
+    purpose: 'notification',
+    access: 'members'
+} as const;
 
 /**
  * Whom a packet is for, and which of its sender's packets it is. RTC offers a packet to every peer of the page's rooms,

@@ -13,6 +13,7 @@ import type {
     RallarTypedMessageChannel
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
+import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import { AL_CHANNEL_SEND_DEFAULTS } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
 import type { ALDeliveryFailure } from '@shared/alm/delivery/al-delivery-failure.ts';
 import {
@@ -30,6 +31,11 @@ const DIRECTOR_COMMAND_UNCONFIRMED_REASON = 'The director did not confirm the co
 
 /** How long a send that asks for no receipt lives: an unreceipted output, a snapshot or a heartbeat. */
 const DIRECTOR_BEST_EFFORT_TTL_MS = 5_000;
+
+const LIVE_VALUE_QOS: ALQosPolicyRequest = {
+    durability: { algo: 'volatile' },
+    supersedence: { algo: 'latest-wins' }
+};
 
 export namespace BrowserDirectorRelayTransport {
     export interface Input {
@@ -123,8 +129,9 @@ export class BrowserDirectorRelayTransport {
     }
 
     /**
-     * A heartbeat goes over WS, and over RTC when WS does not admit it. While the socket is down it goes over RTC alone:
-     * a frame queued for the socket would reach no member now.
+     * A heartbeat is a live value: the newest one is all a member needs, so the server passes it on and stores nothing
+     * (D1531). It goes over WS, and over RTC when WS does not admit it. While the socket is down it goes over RTC alone: a
+     * frame queued for the socket would reach no member now.
      */
     public async sendHeartbeat<T>(
         input: BrowserDirectorRelayTransport.EnvelopeInput<T>
@@ -137,8 +144,11 @@ export class BrowserDirectorRelayTransport {
             roomRef: requireRoomRef(input.current),
             topicId: input.topicId,
             typeId: input.typeId,
+            // Without it each heartbeat would be its own resource, which no later one replaces.
+            resourceId: input.typeId,
             payload: createEnvelope(input),
-            ...toRoomDelivery(undefined)
+            ...toRoomDelivery(undefined),
+            qos: LIVE_VALUE_QOS
         };
         const { messages } = this.input;
         if (this.input.isWebSocketDown()) {

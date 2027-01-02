@@ -11,7 +11,13 @@ import type { PracticeCloud } from '../practice-rules.ts';
 import type { TownMatchIdentity } from './town-match.ts';
 
 export const TOWN_MATCH_PROTOCOL = 'grumpy-town.match.v1';
-export const TOWN_MATCH_BUILD = 'grumpy-town-v7';
+export const TOWN_MATCH_BUILD = 'grumpy-town-v8';
+export const TOWN_MATCH_CHANNEL = {
+    topicId: 'room.fast.grumpy-town.match',
+    typeId: 'grumpy-town.match.frame',
+    purpose: 'notification',
+    access: 'members'
+} as const;
 export const TOWN_MATCH_BUILD_MISMATCH =
     'Players are using different game versions. Reload Grumpy Town on every device to play together.';
 export const TOWN_MATCH_OTHER_MATCH = 'The message does not belong to the current match.';

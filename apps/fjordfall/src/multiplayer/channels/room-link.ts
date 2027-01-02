@@ -111,6 +111,7 @@ export class RoomLink {
             rtcKey: resourceId,
             rtcMaxAgeMs: signalLifetimeMs,
             wsTtlMs: signalLifetimeMs,
+            wsReliability: 'best-effort' as const,
             signal: this.lifetime.signal
         };
         if (this.isBothWaysDue(data, resourceId)) {
