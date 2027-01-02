@@ -40,6 +40,7 @@ export default defineConfig({
                 resolve(import.meta.dirname, 'trivia.ts'),
                 resolve(import.meta.dirname, 'beacon-course.ts'),
                 resolve(import.meta.dirname, 'beacon-protocol.ts'),
+                resolve(import.meta.dirname, 'compute-beacon-heat.ts'),
                 resolve(import.meta.dirname, 'sketch.ts'),
                 resolve(import.meta.dirname, 'public-description.ts'),
                 resolve(import.meta.dirname, 'index.html'),

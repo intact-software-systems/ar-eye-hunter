@@ -37,6 +37,7 @@ import {
     settleQueueEngine
 } from './ws-queue-box-server-receipt-fixture.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
@@ -153,8 +154,8 @@ describe('WS server ordering report', () => {
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(admitted.entries[0]!.key))?.status)
             .toBe(EntityStatus.COMPLETED);
 
-        expect(fixture.peer.sent.map(decodeSent).map((sent) => sent.id.msgId)).toEqual([message.id.msgId]);
-        expect(fixture.origin.sent.map(decodeSent).map((sent) => sent.payload.typeId)).not.toContain('al.control.ordering-report.v1');
+        expect(fixture.peer.sent.map(decodeSentALMessage).map((sent) => sent.id.msgId)).toEqual([message.id.msgId]);
+        expect(fixture.origin.sent.map(decodeSentALMessage).map((sent) => sent.payload.typeId)).not.toContain('al.control.ordering-report.v1');
     });
 
     it('sends the origin the report of a dequeued row that asked for it, naming the dequeue\'s drop, and writes nothing for it', async () => {
@@ -176,7 +177,7 @@ describe('WS server ordering report', () => {
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(admitted.entries[0]!.key))?.status)
             .toBe(EntityStatus.COMPLETED);
 
-        const reports = fixture.origin.sent.map(decodeSent).filter((sent) => sent.payload.typeId === 'al.control.ordering-report.v1');
+        const reports = fixture.origin.sent.map(decodeSentALMessage).filter((sent) => sent.payload.typeId === 'al.control.ordering-report.v1');
         expect(reports.map(readReport)).toEqual([expect.objectContaining({
             msgId: message.id.msgId,
             seq: 3,
@@ -198,7 +199,7 @@ describe('WS server ordering report', () => {
         await fixture.engine.runOnce();
         await expect.poll(() => fixture.peer.sent.length).toBe(1);
 
-        expect(fixture.origin.sent.map(decodeSent).map((sent) => sent.payload.typeId)).not.toContain('al.control.ordering-report.v1');
+        expect(fixture.origin.sent.map(decodeSentALMessage).map((sent) => sent.payload.typeId)).not.toContain('al.control.ordering-report.v1');
     });
 });
 
@@ -277,7 +278,7 @@ describe('the WS server answers a stale WS-leg copy through its real ingress (ru
         const stale = await cluster.instance.service.acceptIncomingMessage(createWsLegCopy('ordered-late-1', 1, nowMs), 'origin');
 
         expect(stale.right?.kind).toBe('not-admitted');
-        const answers = cluster.origin.sent.slice(before).map(decodeSent)
+        const answers = cluster.origin.sent.slice(before).map(decodeSentALMessage)
             .filter((control) => parseALControlMessage(control) !== undefined)
             .filter((control) => readServerControlMsgId(control) === 'ordered-late-1');
         expect(answers.map((control) => control.payload.typeId)).toEqual([
@@ -314,7 +315,7 @@ describe('the WS server answers a stale WS-leg copy through its real ingress (ru
         const blipped = await cluster.instance.service.acceptIncomingMessage(createWsLegCopy('ordered-1', 1, nowMs), 'origin');
 
         expect(blipped.right).toEqual({ kind: 'not-admitted', reason: 'storage-unavailable' });
-        expect(cluster.origin.sent.slice(before).map(decodeSent).filter((control) => readServerControlMsgId(control) === 'ordered-1'))
+        expect(cluster.origin.sent.slice(before).map(decodeSentALMessage).filter((control) => readServerControlMsgId(control) === 'ordered-1'))
             .toEqual([]);
     });
 
@@ -331,7 +332,7 @@ describe('the WS server answers a stale WS-leg copy through its real ingress (ru
         const stale = await cluster.instance.service.acceptIncomingMessage(createWsLegCopy('ordered-late-1', 1, nowMs), 'origin');
 
         expect(stale.right?.kind).toBe('not-admitted');
-        expect(cluster.origin.sent.slice(before).map(decodeSent).filter((control) => readServerControlMsgId(control) === 'ordered-late-1'))
+        expect(cluster.origin.sent.slice(before).map(decodeSentALMessage).filter((control) => readServerControlMsgId(control) === 'ordered-late-1'))
             .toEqual([]);
     });
 });
@@ -410,10 +411,6 @@ function createOrderedRoomSend(input: OrderedRoomSendInput): ALMessage {
             ...(input.reportAudience === undefined ? {} : { reportAudience: input.reportAudience })
         }
     };
-}
-
-function decodeSent(text: string): ALMessage {
-    return JSON.parse(text) as ALMessage;
 }
 
 function readReport(control: ALMessage): ALOrderingReportPayload {

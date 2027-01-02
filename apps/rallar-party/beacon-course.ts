@@ -1,6 +1,5 @@
-export const beaconCourses = ['en', 'nb', 'ja-romaji', 'ja-kana'] as const;
-export type BeaconCourse = typeof beaconCourses[number];
-export const beaconPackVersion = 'coast-1';
+import type { BeaconCourse } from './public-description.ts';
+
 export const beaconHeatCount = 5;
 export const beaconHeatMs = 20000;
 export const beaconCountdownMs = 3000;
@@ -19,10 +18,6 @@ export const beaconWarmup: Readonly<Record<BeaconCourse, BeaconWord>> = {
     'ja-romaji': { display: '島', reading: 'しま', target: 'shima', accepted: ['shima', 'sima'], points: 5 },
     'ja-kana': { display: '島', reading: 'しま', target: 'しま', accepted: ['しま'], points: 2 }
 };
-
-export function isBeaconCourse(value: string): value is BeaconCourse {
-    return beaconCourses.some((course) => course === value);
-}
 
 export function normalizeBeaconInput(course: BeaconCourse, text: string): string {
     if (course !== 'ja-kana') {
@@ -47,10 +42,3 @@ export function computeBeaconPoints(words: readonly BeaconWord[], count: number)
     }
     return points;
 }
-
-export const courseNames = {
-    en: 'English',
-    nb: 'Norsk bokmål',
-    'ja-romaji': '日本語 · Rōmaji',
-    'ja-kana': '日本語 · かな'
-};

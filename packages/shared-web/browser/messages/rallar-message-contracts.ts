@@ -273,8 +273,8 @@ export interface RallarTypedMessageChannelDefinition {
      * broadcast or a room unicast, frozen to the sessions whose principal may subscribe and delivered to
      * `subscribe(listener)`; `onRtc` is refused `unsupported`. A granted send whose principal holds no `publish` in
      * the room's cached snapshot settles `rejected` as `no-publish-grant` before any carrier; with none cached, the
-     * server decides. The server's declaration decides whether a topic is granted: `granted` on a topic it does not
-     * declare granted settles `rejected` as `unsupported` before any carrier.
+     * server decides. The topic's `room.granted.` prefix or the server's declaration decides whether a topic is granted:
+     * `granted` on any other topic settles `rejected` as `unsupported` before any carrier.
      */
     readonly access: 'members' | 'granted';
     /**

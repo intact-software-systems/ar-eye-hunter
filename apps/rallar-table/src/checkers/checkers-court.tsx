@@ -1,20 +1,34 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
+import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
+import { readSavedRoom, SeatedGame, useTemporaryGameNavigation } from '@shared-react/temporary-game/temporary-game.tsx';
+import { useRoomMatch, type RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import {
-    GameSession,
-    readSavedRoom,
-    useTemporaryGameNavigation,
-    type TemporaryGamePlay
-} from '@shared-react/temporary-game/temporary-game.tsx';
-import { readTemporaryGameCourt, type TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
-import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+    readTemporaryGameCourt,
+    type TemporaryGameEntry,
+    type TemporaryGameSeat
+} from '@shared-web/game/temporary-game-seat.ts';
 
-import { toResultLabel } from '../table-match.ts';
+import { checkersRulesId } from '../../public-description.ts';
+import { toResultLabel, type Match, type Seat } from '../table-match.ts';
 import { scope } from '../table-participants.ts';
 import { CheckersBoard } from './checkers-board.tsx';
 import { CheckersHelp } from './checkers-game.tsx';
-import { colours, type CourtView } from './checkers.ts';
-import { isPosition } from './is-position.ts';
+import { colours, type Position } from './checkers.ts';
+import { computeCheckersRanks, replayCheckersCourt, type CheckersCourtMove } from './replay-checkers-court.ts';
+
+const courtOptions = { rulesId: checkersRulesId, computeRanks: computeCheckersRanks };
+
+const words: RoomMatchWords = {
+    away: 'Your opponent is away. The game waits for them, and your own move still counts.',
+    endings: {
+        reporting: 'Saving the result…',
+        'report-missing': 'Waiting for your opponent’s page to confirm the result.',
+        agreed: 'Both players confirmed the result.',
+        disputed: 'You and your opponent have different results, so this game gives no points.'
+    }
+};
 
 export function CheckersCourt() {
     const { entry } = useTemporaryGameNavigation(readEntry);
@@ -28,25 +42,27 @@ export function CheckersCourt() {
     }
     return (
         <main className="page">
-            <GameSession entry={entry} scope={scope} capacity={2} hostLabel="Checkers" decodeView={decodeView}>
-                {(play) => <CourtBoard {...play} />}
-            </GameSession>
+            <SeatedGame entry={entry} scope={scope}>
+                {(seat) => <CourtTable seat={seat} />}
+            </SeatedGame>
         </main>
     );
 }
 
-function CourtBoard({ view, pending, send }: TemporaryGamePlay<CourtView>) {
+function CourtTable({ seat }: { readonly seat: TemporaryGameSeat; }) {
+    const court = useRoomMatch(seat, courtOptions);
+    return court ? <CourtBoard {...court} /> : <p role="status">Checking your seat…</p>;
+}
+
+/** The board with what this player may do and what the page waits for. */
+export function CourtBoard(
+    { view, play, reconnect, seatEnd }: Pick<RoomMatch, 'view' | 'play' | 'reconnect' | 'seatEnd'>
+) {
     const [confirm, setConfirm] = useState(false);
-    const { seat, position, ready } = view;
-    const { result } = position;
-    const disabled = !ready || pending || !!result || seat === null;
-    const status = result
-        ? toResultLabel(result, seat)
-        : !ready
-        ? 'Waiting for opponent'
-        : seat === position.side
-        ? 'Your turn'
-        : 'Opponent’s turn';
+    const match = useMemo(() => replayCheckersCourt(view.moves), [view.moves]);
+    const { position, result } = match;
+    const seat = view.seat === null ? null : view.seat - 1 as Seat;
+    const canPlay = view.status === 'playing' && view.isConnected && view.ownMove === null && seat !== null;
     return (
         <div className="table">
             <div className="play">
@@ -54,50 +70,78 @@ function CourtBoard({ view, pending, send }: TemporaryGamePlay<CourtView>) {
                     position={position}
                     seat={seat ?? 0}
                     orientation={seat ?? 0}
-                    disabled={disabled || confirm || seat !== position.side}
+                    disabled={!canPlay || confirm || seat !== position.side}
                     ended={!!result}
-                    onTurn={(path) => send({ path })}
+                    onTurn={(path) => play({ path } satisfies CheckersCourtMove)}
                 />
             </div>
             <aside>
                 <div className="table-head">
                     <h1>Checkers</h1>
                 </div>
-                <p role="status">{status}</p>
-                {ready && seat !== null && <p>You play {colours[seat]}</p>}
+                {(result || !seatEnd) && <p role="status">{toTurnLabel(view, match, seat)}</p>}
+                <RoomMatchNotices view={view} reconnect={reconnect} seatEnd={seatEnd} words={words} />
+                {seat !== null && <p>You play {colours[seat]}</p>}
                 <CheckersHelp />
-                {result ? <p>{result.reason}</p> : confirm
-                    ? (
-                        <>
-                            <button
-                                disabled={disabled}
-                                onClick={() => {
-                                    setConfirm(false);
-                                    send({ resign: true });
-                                }}
-                            >
-                                Confirm resignation
-                            </button>
-                            <button onClick={() => setConfirm(false)}>Cancel</button>
-                        </>
-                    )
-                    : <button disabled={disabled} onClick={() => setConfirm(true)}>Resign</button>}
+                {result
+                    ? <p>{result.reason}</p>
+                    : (
+                        <Resignation
+                            disabled={!canPlay}
+                            confirm={confirm}
+                            setConfirm={setConfirm}
+                            resign={() => play({ resign: true } satisfies CheckersCourtMove)}
+                        />
+                    )}
             </aside>
         </div>
     );
 }
 
+interface ResignationProps {
+    readonly disabled: boolean;
+    readonly confirm: boolean;
+    setConfirm(confirm: boolean): void;
+    resign(): void;
+}
+
+function Resignation({ disabled, confirm, setConfirm, resign }: ResignationProps) {
+    if (!confirm) {
+        return <button disabled={disabled} onClick={() => setConfirm(true)}>Resign</button>;
+    }
+    return (
+        <>
+            <button
+                disabled={disabled}
+                onClick={() => {
+                    setConfirm(false);
+                    resign();
+                }}
+            >
+                Confirm resignation
+            </button>
+            <button onClick={() => setConfirm(false)}>Cancel</button>
+        </>
+    );
+}
+
+function toTurnLabel({ status }: RoomMatchView, { position, result }: Match<Position>, seat: Seat | null): string {
+    if (result) {
+        return toResultLabel(result, seat);
+    }
+    switch (status) {
+        case 'waiting-for-players':
+            return 'Waiting for opponent';
+        case 'opening':
+            return 'Setting up the board…';
+        case 'rules-differ':
+            return 'This game started with another version of Checkers. Reload the page.';
+        default:
+            return seat === position.side ? 'Your turn' : 'Opponent’s turn';
+    }
+}
+
 function readEntry(): TemporaryGameEntry | undefined {
     const launch = readTemporaryGameCourt();
     return launch === null ? undefined : launch ?? readSavedRoom(scope);
-}
-
-function decodeView(value: ApiJsonValue): CourtView {
-    if (
-        !isApiJsonObject(value) || typeof value.ready !== 'boolean' || !isPosition(value.position) ||
-        !(value.seat === null || value.seat === 0 || value.seat === 1)
-    ) {
-        throw new TypeError('Invalid Checkers court.');
-    }
-    return { ready: value.ready, seat: value.seat, position: value.position };
 }

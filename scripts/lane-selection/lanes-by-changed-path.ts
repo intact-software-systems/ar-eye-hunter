@@ -109,7 +109,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     {
         paths: [
             /^packages\/tests\/(?:dropworks|fjordfall|game-assets|grumpy-town|helpers|hetzner|playwright|shared-graph|shared-react)\//u,
-            /^packages\/tests\/(?:rallar-black-box|rallar-black-box-headless)\//u,
+            /^packages\/tests\/(?:rallar-black-box|rallar-black-box-headless|rallar-stage)\//u,
             /^packages\/tests\/(?:shared|shared-web)\/.*\.test\.tsx?$/u,
             /^packages\/shared-rtc-bench\/tests\//u,
             /^apps\/(?:rallar-table|relic-hunters-v1)\/tests\//u,
@@ -183,19 +183,16 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     },
 
     // Game apps
-    // API-v1 hosts Checkers with the same rules and match contracts as Table.
+    // API-v1 reads Checkers' public description for the settings of Game Night.
     {
-        paths: [
-            /^apps\/rallar-table\/public-description\.ts$/u,
-            /^apps\/rallar-table\/server\/checkers-court\.ts$/u,
-            /^apps\/rallar-table\/src\/checkers\/(?:checkers|is-position|movement)\.ts$/u,
-            /^apps\/rallar-table\/src\/(?:games|party\/games|table-match|table-participants)\.ts$/u
-        ],
+        paths: [/^apps\/rallar-table\/(?:public-description|src\/games)\.ts$/u],
         lanes: toLanesWithout('bun-games', ...AR_EYE_ROOMS, ...RELIC_ROOMS)
     },
     { paths: [/^apps\/dropworks\//u], lanes: ['unit', 'dropworks'] },
     { paths: [/^apps\/fjordfall\//u], lanes: ['unit', ...FJORDFALL_LANES] },
     { paths: [/^apps\/grumpy-town\//u], lanes: ['unit', 'grumpy-town'] },
+    // Its browser tests are a manual suite.
+    { paths: [/^apps\/rallar-stage\//u], lanes: ['unit'] },
     { paths: [/^apps\/ar-eye-hunter-v1\//u], lanes: ['unit', 'postgres-proofs', 'checks-games', ...AR_EYE_ROOMS] },
     {
         paths: [/^apps\/ar-eye-hunter-server-v1\//u],
@@ -242,6 +239,8 @@ const DECIDED_ROWS: readonly LaneRow[] = [
         paths: [/^packages\/(?:ar-eye-hunter|relic-hunters)\//u, /^packages\/tests\/[^/]+\//u],
         lanes: toLanesWithout('alm-full', ...FJORDFALL_LANES)
     },
+    // The only part of the package that Fjordfall uses.
+    { paths: [/^packages\/shared-react\/app-install\//u], lanes: toLanesWithout() },
     {
         paths: [/^packages\/shared-(?:react|rtc-bench|test)\//u, /^(?:examples|performance-observations|\.agents)\//u],
         lanes: toLanesWithout(...FJORDFALL_LANES)

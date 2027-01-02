@@ -3,32 +3,31 @@ import { useState } from 'react';
 import { InvitationPreview } from '@shared-react/temporary-game/game-invitations.tsx';
 import { GameMessagesContext } from '@shared-react/temporary-game/game-messages.ts';
 import { gameTranslations } from '@shared-react/temporary-game/game-translations.ts';
-import { PublicGameViewer } from '@shared-react/temporary-game/public-game-viewer.tsx';
-import { hasPublicGameLink, readTemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
+import { readTemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 import {
-    GameSession,
     readSavedRoom,
+    SeatedGame,
     useTemporaryGameNavigation
 } from '@shared-react/temporary-game/temporary-game.tsx';
 import { useInvitationProblem } from '@shared-react/temporary-game/use-invitation-problem.ts';
 import { readTemporaryGameCourt } from '@shared-web/game/temporary-game-seat.ts';
 
-import { beaconCourses, courseNames, isBeaconCourse, type BeaconCourse } from '../beacon-course.ts';
+import { beaconRoomName } from '../beacon-protocol.ts';
 import {
-    beaconCapacity,
-    beaconRoomName,
+    beaconCourses,
+    beaconDescription,
     beaconScope,
-    decodeBeaconView,
-    receivedBeaconAction
-} from '../beacon-protocol.ts';
+    courseNames,
+    isBeaconCourse,
+    type BeaconCourse
+} from '../public-description.ts';
 import { languages, type BeaconLanguage } from './beacon-catalogue.ts';
 import { BeaconWarmup } from './beacon-input.tsx';
 import { beaconText, useBeaconLanguage } from './beacon-language.ts';
-import { BeaconGame, BeaconPublic } from './beacon-race.tsx';
+import { BeaconSeat } from './beacon-seat.tsx';
 import './beacon.css';
 
-const publicLink = hasPublicGameLink(location.search);
-const court = publicLink || location.search ? undefined : readTemporaryGameCourt();
+const court = location.search ? undefined : readTemporaryGameCourt();
 
 export default function BeaconEntry() {
     const { language, choose, loading, failed } = useBeaconLanguage();
@@ -43,20 +42,13 @@ export default function BeaconEntry() {
                     </select>
                 </label>
                 {failed && <p role="status">{text.storage}</p>}
-                {publicLink
-                    ? (
-                        <PublicGameViewer
-                            scope={beaconScope}
-                            renderPublic={(view) => <BeaconPublic view={view} language={language} />}
-                        />
-                    )
-                    : <PrivateRace language={language} />}
+                <GuestRace language={language} />
             </div>
         </GameMessagesContext.Provider>
     );
 }
 
-function PrivateRace({ language }: { readonly language: BeaconLanguage; }) {
+function GuestRace({ language }: { readonly language: BeaconLanguage; }) {
     const { entry, setEntry, link, setLink } = useTemporaryGameNavigation(() => {
         if (court === null || location.hash) {
             return;
@@ -64,24 +56,14 @@ function PrivateRace({ language }: { readonly language: BeaconLanguage; }) {
         return court ?? (new URLSearchParams(location.search).size === 1 ? readSavedRoom(beaconScope) : undefined);
     });
     const [problem, setProblem] = useInvitationProblem(entry, beaconScope, setLink);
-    const text = beaconText[language];
     if (court === null || !entry && location.search) {
-        return <p role="alert">{text.invalid}</p>;
+        return <p role="alert">{beaconText[language].invalid}</p>;
     }
     if (entry) {
         return (
-            <GameSession
-                entry={entry}
-                scope={beaconScope}
-                capacity={beaconCapacity}
-                hostLabel={text.host}
-                gameTitle="Beacon Dash"
-                decodeView={decodeBeaconView}
-                received={receivedBeaconAction}
-                renderPublic={(view) => <BeaconPublic view={view} language={language} />}
-            >
-                {(play) => <BeaconGame {...play} language={language} />}
-            </GameSession>
+            <SeatedGame entry={entry} scope={beaconScope}>
+                {(seat) => <BeaconSeat seat={seat} language={language} />}
+            </SeatedGame>
         );
     }
 
@@ -95,7 +77,8 @@ function PrivateRace({ language }: { readonly language: BeaconLanguage; }) {
                 setProblem(undefined);
             }}
             join={(invitation) => invitation ? setEntry(invitation) : setProblem('join')}
-            host={(course) => setEntry({ kind: 'host', capacity: beaconCapacity, displayName: beaconRoomName(course) })}
+            host={(course) =>
+                setEntry({ kind: 'host', capacity: beaconDescription.capacity, displayName: beaconRoomName(course) })}
         />
     );
 }
@@ -145,9 +128,7 @@ function RaceInvitation({ language, link, problem, update, join, host }: RaceInv
                         }}
                     />
                 </label>
-                {invitation && (
-                    <InvitationPreview key={link} invitation={invitation} formatName={formatBeaconName} publication />
-                )}
+                {invitation && <InvitationPreview key={link} invitation={invitation} formatName={formatBeaconName} />}
                 <button onClick={() => join(invitation)}>
                     {invitation?.kind === 'watch' ? text.watch : text.join}
                 </button>

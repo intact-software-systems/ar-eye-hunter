@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createSpaceDrawing } from '../../../../apps/fjordfall/src/drawing/sculpt/space/space-guide.ts';
-import { drawSpatialStroke, spatialFootprint } from '../../../../apps/fjordfall/src/drawing/sculpt/space/spatial-stroke.ts';
+import { computeSpatialBlocks, drawSpatialStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/space/spatial-stroke.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -16,6 +16,8 @@ const item = {
 };
 const { protectedBlock } = createSpaceDrawing(item, undefined);
 const pencil = { item, ink: 3, tool: 'Pencil' } as const;
+const brush = { item, ink: 3, tool: 'Brush' } as const;
+const volume = computeVolume(item.sketch);
 
 it('draws a face-connected diagonal in all three axes without growing the original column', () => {
     const end = front + 4 - 3 * 64 + 2 * 4096;
@@ -42,15 +44,15 @@ it('draws a face-connected diagonal in all three axes without growing the origin
         }
     }
     expect(reached.size).toBe(10);
-    expect(reached).toEqual(spatialFootprint(points, 'Pencil'));
-    expect(spatialFootprint([end, front], 'Pencil')).toEqual(reached);
+    expect(reached).toEqual(computeSpatialBlocks({ ...pencil, points }, volume));
+    expect(computeSpatialBlocks({ ...pencil, points: [end, front] }, volume)).toEqual(reached);
 });
 
 it('supports a free pencil dot and a round brush with one block of thickness in each direction', () => {
     const dot = front + 10;
     const points = [dot];
     const fine = drawSpatialStroke({ ...pencil, points }, protectedBlock);
-    const broad = drawSpatialStroke({ ...pencil, tool: 'Brush', points }, protectedBlock);
+    const broad = drawSpatialStroke({ ...brush, points }, protectedBlock);
     if (typeof fine === 'string' || typeof broad === 'string') {
         throw Error('Expected both tools to draw in free space');
     }
@@ -59,17 +61,17 @@ it('supports a free pencil dot and a round brush with one block of thickness in 
     expect(thin.cells[dot]).toBe(3);
     const thick = computeVolume(broad.sketch);
     const expected = [dot, dot - 1, dot + 1, dot - 64, dot + 64, dot - 4096, dot + 4096];
-    expect(spatialFootprint(points, 'Brush')).toEqual(new Set(expected));
+    expect(computeSpatialBlocks({ ...brush, points }, volume)).toEqual(new Set(expected));
     expect(expected.map((block) => thick.cells[block])).toEqual([3, 3, 3, 3, 3, 3, 3]);
     expect(thick.count).toBe(13);
     expect(broad.sketch.depth).toBe(7);
 });
 
 it('clips the brush at all six walls and never wraps into the next row or plane', () => {
-    expect(spatialFootprint([0], 'Brush')).toEqual(new Set([0, 1, 64, 4096]));
-    expect(spatialFootprint([65535], 'Brush')).toEqual(new Set([65535, 65534, 65471, 61439]));
+    expect(computeSpatialBlocks({ ...brush, points: [0] }, volume)).toEqual(new Set([0, 1, 64, 4096]));
+    expect(computeSpatialBlocks({ ...brush, points: [65535] }, volume)).toEqual(new Set([65535, 65534, 65471, 61439]));
     const points = [0, 4096 * 15];
-    const result = drawSpatialStroke({ ...pencil, tool: 'Brush', points }, protectedBlock);
+    const result = drawSpatialStroke({ ...brush, points }, protectedBlock);
     if (typeof result === 'string') {
         throw Error(result);
     }
@@ -82,9 +84,12 @@ it('clips the brush at all six walls and never wraps into the next row or plane'
 
 it('retraces a corner-to-corner diagonal through the same faces in both directions', () => {
     const corner = 1 + 64 + 4096;
-    const outward = spatialFootprint([0, corner], 'Pencil');
+    const outward = computeSpatialBlocks({ ...pencil, points: [0, corner] }, volume);
+    if (typeof outward === 'string') {
+        throw Error(outward);
+    }
     expect(outward.size).toBe(4);
-    expect(spatialFootprint([corner, 0, corner], 'Pencil')).toEqual(outward);
+    expect(computeSpatialBlocks({ ...pencil, points: [corner, 0, corner] }, volume)).toEqual(outward);
 });
 
 it('crosses an occupied block without overwriting existing colour', () => {
@@ -104,7 +109,7 @@ it('rejects the whole stroke if even the brush edge touches a locked layer or hi
     const source = composeDrawing([layer]);
     const points = [front + 5, front + 2];
     const layerGuard = createSpaceDrawing(item, source).protectedBlock;
-    expect(drawSpatialStroke({ ...pencil, tool: 'Brush', points }, layerGuard)).toMatch(/layer/i);
+    expect(drawSpatialStroke({ ...brush, points }, layerGuard)).toMatch(/layer/i);
     const part = createPart({ id: 'pin', blocks: [front], name: 'Pin', light: item.light });
     const hidden = { ...item, parts: [{ ...part, hidden: true }] };
     const hiddenGuard = createSpaceDrawing(hidden, undefined).protectedBlock;
@@ -151,14 +156,14 @@ it('keeps hidden depth edits and exposed face paint intact', () => {
 it('rejects empty and invalid samples or colours before interpolating or changing the drawing', () => {
     for (const points of [[], [1, -1], [1, 65536], [1, .5], [Infinity], [1, NaN]]) {
         expect(typeof drawSpatialStroke({ ...pencil, points }, protectedBlock)).toBe('string');
-        expect(spatialFootprint(points, 'Brush').size).toBe(0);
+        expect(computeSpatialBlocks({ ...brush, points }, volume)).toMatch(/area/i);
     }
     for (const ink of [0, 1.2, item.sketch.palette.length + 1, NaN]) {
         expect(drawSpatialStroke({ ...pencil, points: [1], ink }, protectedBlock)).toMatch(/colour/i);
     }
     const points = Array<number>(65537).fill(0);
     expect(drawSpatialStroke({ ...pencil, points }, protectedBlock)).toMatch(/shorter/i);
-    expect(spatialFootprint(points, 'Brush').size).toBe(0);
+    expect(computeSpatialBlocks({ ...brush, points }, volume)).toMatch(/shorter/i);
 });
 
 it('uses only the needed back space and moves the original front paint and pivot with the model', () => {

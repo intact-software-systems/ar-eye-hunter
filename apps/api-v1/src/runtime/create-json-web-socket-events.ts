@@ -1,3 +1,4 @@
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import {
@@ -40,9 +41,11 @@ export function createJsonWebSocketEvents(
     const guest = clock.guestSocket;
     const oversizedMessages = new OversizedSocketMessages();
     let connection: ConnectionContext | undefined;
+    const sendToGuest = (message: ALMessage): boolean =>
+        connection !== undefined && socketServer.trySendEncodedToContext(connection, socketServer.encode(message));
     const toConnection = (ws: WSContext<ConnectionContext.Socket>): ConnectionContext => {
         const socket = toCompressingServerSocket(toServerSocket(ws));
-        return new ConnectionContext({ ...identity, socket: guest?.wrap(socket) ?? socket });
+        return new ConnectionContext({ ...identity, socket: guest?.wrap(socket, sendToGuest) ?? socket });
     };
     return {
         onOpen: (_event, ws) => {

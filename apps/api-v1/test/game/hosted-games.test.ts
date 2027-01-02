@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
 import { publicOrigins } from '../../../../scripts/public-apps/public-root.ts';
-import { beaconScope } from '../../../rallar-party/beacon-protocol.ts';
+import { beaconDescription, beaconScope } from '../../../rallar-party/public-description.ts';
 import { readHostedApi } from '../../src/game/read-hosted-api.ts';
 import { createApiProcessConfigurationInput } from '../../src/runtime/create-api-process-configuration-input.ts';
 import { REPLICA_LINK_ENVIRONMENT } from '../configuration/api-v1-configuration-test-fixture.ts';
@@ -34,16 +34,15 @@ describe('private games on the controller API', () => {
         expect(group.temporaryRoomPoliciesByApplication.dropworks).toBeDefined();
         expect(group.temporaryRoomPoliciesByApplication['grumpy-town']).toBeDefined();
         expect(group.guestEventPoliciesByApplication['pickup-event']).toBeDefined();
-        const stores = ['beacon-dash', 'checkers', 'crazy-eights', 'hearts', 'sketch', 'trivia'];
+        const stores = ['sketch', 'trivia'];
         expect(games.map((game) => game.binding.storeName).sort()).toEqual(stores);
         expect(group.roomOwnedAppDataBindings.map((binding) => binding.storeName).sort()).toEqual(stores);
         for (
             const [application, capacity] of [
                 ['rallar-cards', 4],
-                ['rallar-cards-eights', 4],
                 ['rallar-party', 6],
                 ['rallar-party-sketch', 2],
-                [beaconScope.applicationId, 6]
+                [beaconScope.applicationId, beaconDescription.capacity]
             ] as const
         ) {
             expect(group.temporaryRoomPoliciesByApplication[application]).toMatchObject({
@@ -53,6 +52,7 @@ describe('private games on the controller API', () => {
                 spectatorCapacity: 1
             });
         }
+        expect(group.temporaryRoomPoliciesByApplication['rallar-cards-eights']).toBeUndefined();
         const event = group.guestEventPoliciesByApplication['rallar-game-night'];
         const returnUrl = 'https://gamenight.rallar.app/';
         expect(event.courtDestinations).toMatchObject([
@@ -60,20 +60,25 @@ describe('private games on the controller API', () => {
                 activity: 'checkers',
                 launchUrl: 'https://table.rallar.app/checkers-court',
                 returnUrl,
-                capacity: 2
+                capacity: 2,
+                protocol: 'checkers.v1',
+                result: { from: 'player-agreement' }
             },
             {
                 activity: 'hearts',
                 launchUrl: 'https://cards.rallar.app/',
                 returnUrl,
-                capacity: 4
+                capacity: 4,
+                protocol: 'hearts.v2',
+                result: { from: 'player-agreement' }
             },
             {
                 activity: 'trivia',
                 launchUrl: 'https://party.rallar.app/',
                 returnUrl,
                 capacity: 6,
-                minimumPlayers: 2
+                minimumPlayers: 2,
+                result: { from: 'room-save', authority: 'trivia', storeName: 'trivia' }
             },
             ...['en', 'nb', 'ja-romaji', 'ja-kana'].map((course) => ({
                 activity: 'beacon-dash-' + course,
@@ -81,8 +86,9 @@ describe('private games on the controller API', () => {
                 returnUrl,
                 capacity: 6,
                 minimumPlayers: 2,
-                storeName: 'beacon-dash',
-                destination: beaconScope
+                destination: beaconScope,
+                protocol: `beacon-dash.v2.${course}.coast-1`,
+                result: { from: 'player-agreement' }
             }))
         ]);
         expect(event.courtDestinations?.map((court) => court.minimumPlayers)).toEqual([undefined, undefined, 2, 2, 2, 2, 2]);
@@ -102,11 +108,14 @@ describe('private games on the controller API', () => {
         }
         await expect(read({ RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]' })).rejects.toThrow('room-owned binding');
         await expect(read({ RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: '{}' })).rejects.toThrow('room policy');
+        const { temporaryRoomPoliciesByApplication: { 'rallar-cards': cards, ...others } } = (await read()).configuration.group;
+        expect(cards).toBeDefined();
+        await expect(read({ RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify(others) })).rejects.toThrow('rallar-cards');
         await expect(read({ RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: '{}' })).rejects.toThrow('event policy');
     });
 });
 
-it('installs account-only publication endpoints for Hearts, Trivia and Beacon Dash and keeps every game guest-only', async () => {
+it('installs account-only publication endpoints for Trivia only and keeps every game guest-only', async () => {
     const { games, configuration } = await read();
     const server = await preparePGliteTracedRallarServer({
         group: { roomOwnedAppDataBindings: configuration.group.roomOwnedAppDataBindings.map((binding) => ({ ...binding })) },
@@ -121,8 +130,7 @@ it('installs account-only publication endpoints for Hearts, Trivia and Beacon Da
             const path = '/api/games/' + binding.applicationId + '/default';
             expect((await server.app.request(path + '/private-room')).status).toBe(401);
             const response = await server.app.request(path + '/publications/unlisted/watch');
-            const supportsPublication = ['hearts', 'trivia', 'beacon-dash'].includes(binding.storeName);
-            expect(response.status).toBe(supportsPublication ? 401 : 404);
+            expect(response.status).toBe(binding.storeName === 'trivia' ? 401 : 404);
         }
     }
     finally {

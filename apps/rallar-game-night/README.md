@@ -18,6 +18,13 @@ invitation with up to five guests in separate browser profiles. Two people
 can play Checkers in Table while four play Hearts in Cards. Return to
 Game Night to collect the results and release the courts.
 
+Checkers and Hearts have no host and no game server: their moves are in the room's move list on Rallar Server, and the
+players' pages apply the same rules to it. In Hearts the server also deals, and tells each player only their own cards.
+Every player may lock the phone, reload or close the page, also all at once, and finds the whole game on return. The limit is the evening's own: when nobody has any page of the evening connected for 15 minutes, the
+evening closes, and its games with it. When the game is over, each page confirms the result by itself. A result counts
+once the pages of all its players confirmed it. Trivia is judged by its game server. Game Night says for each result who
+vouches for it.
+
 Hosting and joining use temporary accounts scoped to this evening. No registration is required. Use the same browser profile to reconnect.
 Choose **Show on TV** on the shared screen, then **Pair TV** on the
 host’s device and enter the code. The read-only display shows court
@@ -42,22 +49,26 @@ Playwright starts the shared API, Table and Game Night.
 
 Run `npm run test:mixed -w rallar-game-night` for the complete six-player
 exercise with all four apps, and a Trivia round that two people play.
-It uses the same ports as the manual setup.
-Only this test uses a fixed Hearts deal near the scoring threshold so a
-single deal can finish a match.
+It uses the same ports as the manual setup. The first Hearts match plays to its end. The pages deal, pass and play a
+first trick, and the test plays the other cards for the seats, with the functions of the pages.
 
 ## Choose a Beacon Dash race
 
 Before hosting, choose one course for the evening.
-The fourth table seats two to six people. Start with everyone who has opened Party and confirmed their keyboard.
+The fourth table seats two to six people. Anyone who has opened Party can start, once two have.
 The evening still admits six friends. An existing evening keeps its original
 tables. Start a new evening to change the course.
 
 Choose **Play Beacon Dash** and **Take seat** on each device. After your
-claim, open the race in Party. Confirm each keyboard and start the race.
-Return to the lobby after five heats, collect the result and release the
-table. Evening points follow ranks, including ties. An abandoned race earns
-no points. Reopening an active race keeps the same server deadline.
+claim, open the race in Party. Wait for everyone who wants to race, because
+whoever opens Party after the start only watches. Return to the lobby after
+five heats, once the page says that every racer's page confirmed the result.
+Then collect it and release the table. Evening points follow ranks, including
+ties. An abandoned race earns no points. Reopening Party during a race keeps
+the seat and the schedule of the heats.
+
+The players' pages count the words and agree on the result. The API checks
+neither.
 
 ## Play Trivia with two to six people
 

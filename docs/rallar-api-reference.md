@@ -767,10 +767,11 @@ mutation request id only as the trailing `/requests/{requestId}` path segment
 - `POST /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{sessionId}/subscribe/requests/{requestId}`
 - `POST /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{sessionId}/unsubscribe/requests/{requestId}`
 
-Publication grants decide who publishes on, and who receives, a room topic
-declared `participation: 'granted'` (see `ws.defineTopic` under Server
-Application). A grant is exact: one group, one principal, one `app.*` or
-`room.*` topic, never a wildcard, an implicit topic or a role. The grant and
+Publication grants decide who publishes on, and who receives, a granted room
+topic: one whose id starts with `room.granted.`, which needs no server
+configuration, or one declared `participation: 'granted'` (see
+`ws.defineTopic` under Server Application). A grant is exact: one group, one
+principal, one `app.*` or `room.*` topic, never a wildcard or a role. The grant and
 revoke bodies are `{ topicId, publish, subscribe, reason? }`: `topicId` is one
 exact user topic (`app.` or `room.` followed by letters, digits, `.`, `_`, `:`
 or `-`, at most 128 characters, never `rallar.*`), at least one permission is
@@ -1589,19 +1590,22 @@ resynchronization (see Ordering, Repair And Resynchronization below).
 `access` is required too: `members` lets every active member of the room publish
 and reaches the room's audience; `granted` restricts the channel's topic to the
 room's publication grants (see Group Policy And State Routes above), and the
-server's topic must be declared `participation: 'granted'`. API-v1 defines no
-app topics: it installs its granted topics, with `scope: 'room'`, from the
-`grantedWsTopics` configuration or `RALLAR_GRANTED_WS_TOPICS_JSON`, each entry
+topic must be granted on the server. A topic is granted when its id starts with
+`room.granted.`, so an app can create one at run time with no server
+configuration ([D1515](decisions/alm/d1515.md#d1515)), or when the server
+declares it `participation: 'granted'`. API-v1 defines no app topics: it
+installs its granted topics, with `scope: 'room'`, from the `grantedWsTopics`
+configuration or `RALLAR_GRANTED_WS_TOPICS_JSON`, each entry
 exactly `{ topicId, typeId?, fanout, serverProducerIds }`, and its room-scoped
 `members` topics from `roomScopedWsTopics` or `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`,
 each entry exactly `{ topicId, typeId?, fanout, allowsFast? }` (see
-`docs/environment-variables.md`). The server's declaration alone decides
-whether a topic is granted, on every carrier: the page reads it at each connect
-(see Topic Policy below), so a send on a declared granted topic needs `publish`
-whether it leaves a granted channel, a `members` channel or a raw lane, and a
-grant on a topic the server does not declare granted restricts nothing. A send
-on a channel declared `granted` whose topic the server does not declare granted
-ends `rejected` at the origin, `refused` `unsupported`, with no attempt. A
+`docs/environment-variables.md`). The topic's id and the server's declaration
+alone decide whether a topic is granted, on every carrier: the page reads the
+declarations at each connect (see Topic Policy below), so a send on a granted
+topic needs `publish` whether it leaves a granted channel, a `members` channel
+or a raw lane, and a grant on a topic that is not granted restricts nothing. A
+send on a channel declared `granted` whose topic is not granted ends `rejected`
+at the origin, `refused` `unsupported`, with no attempt. A
 `room.message<T>('name')` binding fills `members`. Any other value is refused
 `$.access` `invalid-access`, and a granted channel without a `topicId`
 `$.topicId` `missing-topic-id`. A granted channel's room multicast, listed or
@@ -2012,6 +2016,15 @@ displaced ending `superseded`; a staged value heavier than the new
 earlier of the scheduled one and one new cadence after the last, never a
 second admission at once. No staged value's deadline is renewed.
 
+Over `ws`, and on the WS leg of `rtc-with-ws-fallback`, the server passes a live
+value on at once and stores it nowhere, on every topic and with no entry in the
+topic policy (D1521). A value is stored first, as other messages are, only where
+the server has something to do before it may go on: the topic has a `validate` or
+an `authorize`, a proxy rule, publication grants or no fanout, the value is
+addressed to the server or names no room, or the send asks for more than the
+newest value, such as a fanout limit or a retry. Who is in the room is up to 1 second old,
+as for a fast message, and a value the room refuses is dropped without an answer.
+
 A volatile, best-effort, latest-wins publication, which every live send is, is
 refused on a topic whose effective fanout is `outbox` (the topic's own, or a
 matching proxy rule's). The page refuses it at the origin, on `ws`, `rtc` and
@@ -2385,12 +2398,13 @@ handed to the other carrier:
   `allowsFast`, one that names no room or addresses the server, one that asks for
   a receipt, an order, a claim, storage, a retry, a repair or a replacement, and
   one whose strategy is `rtc`: `unsupported`, and the reason names the setting;
-- a send on a topic the policy declares `granted` without `publish` in the
+- a send on a granted topic (its id starts with `room.granted.`, or the policy
+  declares it `granted`) without `publish` in the
   page's cached room: `no-publish-grant`, on every carrier, whatever the channel
   or lane declared; one that names no room: `unsupported`;
-- a send on a channel declared `granted` whose topic the policy does not
-  declare `granted`: `unsupported`, on every carrier;
-- a send on a topic the policy declares `scope: 'room'` and not `granted`,
+- a send on a channel declared `granted` whose topic is not granted:
+  `unsupported`, on every carrier;
+- a send on a topic the policy declares `scope: 'room'` that is not granted,
   whose targets carry no room `GroupRef`: `unauthorized`, on every carrier. A
   world send names no room, nor does a unicast that states no `GroupRef`; a
   bare room id is not a room identity. The router refuses the same send
@@ -2439,12 +2453,12 @@ receiver's snapshot, whether its origin marked it granted or the receiver reads
 its topic as granted. It is delivered only from a sender that holds `publish`
 there to a subscribed session, and is otherwise dropped or only forwarded, with
 no answer (`no-publish-grant`). A page that only receives on
-a channel declared `granted` whose topic the server does not declare granted
-gets no signal: it receives the topic as a `members` topic, on both carriers. A
-page from this build cannot connect to a server that predates `wsTopicPolicy`
-or its `maxPayloadBytes`: it refuses the `/api/config` response, so deploy the
-API before or with the web app. A page from an older build ignores the
-policy's `maxPayloadBytes` and a topic's `scope`. Over WS the server answers
+a channel declared `granted` whose topic is not granted gets no signal: it
+receives the topic as a `members` topic, on both carriers. A page
+from this build cannot connect to a server that predates `wsTopicPolicy` or its
+`maxPayloadBytes`: it refuses the `/api/config` response, so deploy the API
+before or with the web app. A page from an older build ignores the policy's
+`maxPayloadBytes` and a topic's `scope`. Over WS the server answers
 its send over the router's limit (`oversized`, NACK `overloaded`) and its
 room-scoped send that names no room (`unauthorized`) after the send; over RTC
 nothing checks either.
@@ -3839,8 +3853,8 @@ requires `id.traceId`; an envelope of any other version is refused `unsupported`
 
 #### The Text Of A Message On The Wire
 
-On both carriers a message is one text frame, the envelope as JSON. A receiver also reads a slim form of it, which no
-Rallar sender writes yet (RW30):
+On both carriers a message is one text frame. Every page and server writes it in this slim form, which leaves out what the receiver
+can restore (RW30, RW31). A receiver also reads the envelope as JSON.
 
 ```text
 al5{"id":{"random":"<uuid>","ts":1700000000000,"senderId":"session-a"},"route":{"topicId":"room.notes"},"targets":{"mode":"multicast","groupRef":{"applicationId":"app","workspaceId":"main","groupId":"room-1"}},"constraints":{"expiresAtMs":1700000030000},"qos":{}}
@@ -3872,9 +3886,14 @@ A slim text names its message id and its payload once: `id.random` excludes `id.
 excludes a text after it. A payload with a lone surrogate, which no text frame carries unescaped, is written in
 `payload.resource`, and nothing follows the line's break.
 
-The receiver restores the envelope and then decodes it as it decodes the JSON form, so every size limit binds the restored
-message, and a text it cannot read is treated as text that is no JSON. The reader is
-[`parseALWireText`](../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts).
+The receiver restores the envelope and then decodes it as it decodes the JSON form, so the payload and envelope limits bind
+the restored message, and a text it cannot read is treated as text that is no JSON. What a frame itself may measure, and what
+a socket or data channel holds unsent, counts the text that was sent. The reader is
+[`parseALWireText`](../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts), the writer
+[`toALWireText`](../packages/shared/al-contracts/wire-form/to-al-wire-text.ts).
+
+Only messages have a slim form. Clock requests, heartbeats, route needs and application JSON (`rallar.realtime`) go out as
+they are. Stored rows and the links between servers hold a message as JSON.
 
 ### RTC Status And Readiness
 
@@ -4849,7 +4868,7 @@ Read routes:
   for a read of its room or behind another signal of its pair: how many `messages`, and the memory they take in `bytes`.
   `lateRoomReads` counts the room reads whose answer came a second or more after they were sent to the database, so that
   it let no message pass; fast messages share those reads.
-  `fastMessages.counts` is the same for the messages applications sent as fast (`reliability: 'fast'`): one message goes to
+  `fastMessages.counts` is the same for the messages applications sent as fast (`reliability: 'fast'`) and for live values over `ws` (D1521): one message goes to
   many recipients, so `written`, `notHere`, `lease-not-valid`, `not-written` and `recipient-not-here` count recipients, and
   `accepted`, `received`, `not-members`, `process-full`, `invalid` and `failed` count messages. `expired` counts a message that waited
   for a read of its room until its own deadline, or for a second, or a recipient here when the deadline passed on a link. `link-full` starts at half of what signals have. There is no
@@ -5068,9 +5087,10 @@ The server application exposes:
 - the real app-data owner as `appData`
 - `ws.install()`
 - `ws.defineTopic(definition)`; `participation` is required: `'members'` reaches
-  every live session of the room's active members, as every implicit topic does,
-  and `'granted'`, which requires `scope: 'room'` and `serverProducerIds`, admits
-  only principals holding effective `publish`, and the server producers it lists,
+  every live session of the room's active members, as an implicit topic does unless
+  its id starts with `room.granted.`, and `'granted'`, which requires
+  `scope: 'room'` and `serverProducerIds`, admits only principals holding
+  effective `publish`, and the server producers it lists,
   and reaches only the live sessions of principals holding `subscribe` that
   subscribed to the topic, and `'server'`, which requires a reserved topic id
   (such as `rallar.server.room-snapshot`), `scope: 'room'` and
@@ -5084,8 +5104,11 @@ The server application exposes:
   `'members'` topic with `scope: 'room'`, has a `validate` or an `authorize`, has
   another fan-out than `live-only`, or is met by a proxy rule, whichever of the two is
   declared first. A `ws.on` listener hears a fast message after that write, outside
-  AppInbox, and nobody waits for it: hand work that must last to AppInbox. Defining
-  one `topicId` with two participations, a granted topic without a room scope,
+  AppInbox, and nobody waits for it: hand work that must last to AppInbox. The same holds for a
+  `live` value on a topic without a `validate` or an `authorize` (D1521): its runs can overlap,
+  and a message that arrives again with the same id reaches the listener again. Defining
+  one `topicId` with two participations, an id that starts with `room.granted.` and
+  another participation than `'granted'`, a granted topic without a room scope,
   a server topic that is not a reserved live room topic, or a `maxPayloadBytes`
   that is not a finite number of bytes at or above 0, throws. Declare
   topics while the server is composed: `/api/config` states the declarations in

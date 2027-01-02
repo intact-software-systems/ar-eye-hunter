@@ -46,9 +46,8 @@ function accept(event: RoomEvent, nowEpochMs = 20) {
             activity: 'trivia',
             returnUrl: 'https://night.test/'
         },
+        trust: 'server-validated',
         digest: 'a'.repeat(64),
-        idempotencyKey: 'match',
-        finishedAtEpochMs: 15,
         awards: [{ principalId: 'host', points: 1 }, { principalId: 'friend', points: 0 }]
     }, nowEpochMs));
 }

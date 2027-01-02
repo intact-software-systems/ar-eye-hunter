@@ -3,8 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
-import { AccountSignIn } from '@shared-react/game-publication/account-sign-in.tsx';
-import { InvitationPreview } from '@shared-react/temporary-game/game-invitations.tsx';
+import { GameInvitation, InvitationPreview } from '@shared-react/temporary-game/game-invitations.tsx';
 import { GameMessagesContext } from '@shared-react/temporary-game/game-messages.ts';
 import { gameTranslations } from '@shared-react/temporary-game/game-translations.ts';
 
@@ -14,7 +13,7 @@ vi.mock('@shared-web/browser/rooms/entry/temporary-room-creation.ts', () => ({
     previewRoomGuestInvitation: async () => ({ displayName: 'Harbor', capacity: 4, availableSeats: 1 })
 }));
 
-it('updates a completed preview and sign-in controls without clearing typed account details', async () => {
+it('shows a completed preview and the invitation in another menu language without reloading', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const container = document.createElement('main');
     const root = createRoot(container);
@@ -22,21 +21,18 @@ it('updates a completed preview and sign-in controls without clearing typed acco
         createElement(
             GameMessagesContext.Provider,
             { value: gameTranslations[language] },
-            createElement(InvitationPreview, { invitation, publication: true }),
-            createElement(AccountSignIn, { scope, baseUrl: 'https://example.org', children: () => null })
+            createElement(InvitationPreview, { invitation }),
+            createElement(GameInvitation, invitation)
         );
     try {
         await act(async () => root.render(screen('en')));
-        const username = container.querySelector('input')!;
-        username.value = 'player';
         expect(container.textContent).toContain('Harbor · Open seats: 1');
         await act(async () => root.render(screen('nb')));
         expect(container.textContent).toContain('Harbor · 1 ledig plass');
-        expect(container.querySelector('button')?.textContent).toBe('Logg inn');
+        expect(container.querySelector('summary')?.textContent).toBe('Inviter spillere');
         await act(async () => root.render(screen('ja')));
         expect(container.textContent).toContain('Harbor · 空席1名');
-        expect(container.querySelector('button')?.textContent).toBe('ログイン');
-        expect(container.querySelector('input')?.value).toBe('player');
+        expect(container.querySelector('summary')?.textContent).toBe('プレイヤーを招待');
     }
     finally {
         await act(() => root.unmount());

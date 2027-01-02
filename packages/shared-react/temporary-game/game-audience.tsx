@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
@@ -15,7 +15,6 @@ import {
 
 import { AccountSignIn } from '../game-publication/account-sign-in.tsx';
 import { useGamePublication } from '../game-publication/use-game-publication.ts';
-import { GameMessagesContext } from './game-messages.ts';
 
 interface GameAudienceProps {
     readonly seat: TemporaryGameSeat;
@@ -38,10 +37,10 @@ interface PlayerChoicesProps {
 }
 
 export function GameAudience(props: GameAudienceProps) {
-    const { roomRef, sessionId, returnUrl } = props.seat;
+    const { roomRef, sessionId, court } = props.seat;
     const [guest] = useState(() => rallar.session());
     if (
-        returnUrl || rallar.session()?.sessionId !== sessionId || !guest?.guestRoom ||
+        court || rallar.session()?.sessionId !== sessionId || !guest?.guestRoom ||
         !isSameGroupRef(roomRef, guest.guestRoom) || sessionId !== guest.sessionId
     ) {
         return null;
@@ -51,7 +50,6 @@ export function GameAudience(props: GameAudienceProps) {
 }
 
 function AudienceSettings(props: AudienceRead) {
-    const text = useContext(GameMessagesContext);
     const response = useGamePublication({
         session: props.guest,
         baseUrl: location.origin,
@@ -67,10 +65,10 @@ function AudienceSettings(props: AudienceRead) {
     const settings = props.connected ? response?.settings ?? undefined : undefined;
     return (
         <>
-            {props.connected && !response && <p>{text.checkingArena}</p>}
+            {props.connected && !response && <p>Checking Arena availability…</p>}
             {occurrence && (
                 <details key={occurrence} hidden={!settings}>
-                    {settings && <summary>{text.audience} · {settings.published ? text.listed : text.private}</summary>}
+                    {settings && <summary>Arena audience · {settings.published ? 'Public' : 'Private'}</summary>}
                     <AudienceControls {...props} settings={settings} />
                 </details>
             )}
@@ -79,7 +77,6 @@ function AudienceSettings(props: AudienceRead) {
 }
 
 function AudienceControls({ seat, settings, gameTitle, path, guest }: AudienceControlsProps) {
-    const text = useContext(GameMessagesContext);
     const { pending, error, submit } = useAudienceSubmission(path, guest);
     return (
         <fieldset
@@ -89,12 +86,24 @@ function AudienceControls({ seat, settings, gameTitle, path, guest }: AudienceCo
         >
             {settings && (
                 <>
-                    <legend>{text.approvals(settings.consents, settings.players)}</legend>
-                    <p>{text.discoverable(gameTitle, seat.roomRef.workspaceId)}</p>
-                    <p>{text.preview(gameTitle)}</p>
-                    <p>{text.permission}</p>
+                    <legend>This match only · {settings.consents} of {settings.players} players agreed</legend>
+                    <p>
+                        Eligible signed-in viewers of {gameTitle} in workspace {seat.roomRef.workspaceId}{' '}
+                        can discover a public match.
+                    </p>
+                    <p>
+                        Preview · {gameTitle}{' '}
+                        in progress · Only chosen aliases appear in player search. No joining or replay.
+                    </p>
+                    <p>
+                        With everyone’s consent, the host can publish and separately allow read-only Watch or Arena TV.
+                        Private invitations stay separate.
+                    </p>
                     <ConfirmedChoices settings={settings} submit={submit} />
-                    <p>{text.approval}</p>
+                    <p>
+                        Sign in with Rallar to approve this match. Your guest seat stays separate. Signing out won’t
+                        withdraw consent.
+                    </p>
                 </>
             )}
             <AccountSignIn suspended={!settings} baseUrl={location.origin} scope={seat.roomRef}>
@@ -108,15 +117,13 @@ function AudienceControls({ seat, settings, gameTitle, path, guest }: AudienceCo
                         />
                     )}
             </AccountSignIn>
-            {settings && error !== null && (
-                <p role="alert">{error ? text.publicationError(error) : text.noConfirmation}</p>
-            )}
+            {settings && error && <p role="alert">{error}</p>}
         </fieldset>
     );
 }
 
 function useAudienceSubmission(path: string, guest: AuthSession) {
-    const [error, setError] = useState<string | null | undefined>(null);
+    const [error, setError] = useState('');
     const [pending, setPending] = useState(false);
     const attempt = useRef<AbortController | undefined>(undefined);
     useEffect(() => () => attempt.current?.abort(), []);
@@ -127,12 +134,14 @@ function useAudienceSubmission(path: string, guest: AuthSession) {
         const controller = new AbortController();
         attempt.current = controller;
         setPending(true);
-        setError(null);
+        setError('');
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
-        void writeGamePublication({ path, guest, intent, account, signal }).catch(() => undefined).then((message) => {
+        void writeGamePublication({ path, guest, intent, account, signal }).catch(() =>
+            'No confirmation. Check the current audience before retrying.'
+        ).then((message) => {
             if (!controller.signal.aborted) {
                 setPending(false);
-                setError(message);
+                setError(message ?? '');
             }
         });
     }
@@ -140,19 +149,19 @@ function useAudienceSubmission(path: string, guest: AuthSession) {
 }
 
 function ConfirmedChoices({ settings, submit }: PlayerChoicesProps) {
-    const text = useContext(GameMessagesContext);
     const { version, consented, alias, published, host, watch, exhibition } = settings;
     return (
         <>
             <p>
-                {text.confirmed} · {published ? text.listed : text.private} · {text.watch} {watch ? text.on : text.off}
-                {' '}
-                · Arena TV {exhibition ? text.on : text.off}
+                Confirmed · {published ? 'Public' : 'Private'} · Watch {watch ? 'on' : 'off'} · Arena TV{' '}
+                {exhibition ? 'on' : 'off'}
             </p>
-            {consented && <p>{text.agreed(alias)}</p>}
-            {alias && <button onClick={() => submit({ action: 'remove-alias', version })}>{text.removeAlias}</button>}
-            {consented && <button onClick={() => submit({ action: 'withdraw', version })}>{text.withdraw}</button>}
-            {host && published && <button onClick={() => submit({ action: 'hide', version })}>{text.hide}</button>}
+            {consented && (
+                <p>You agreed to publication {alias ? 'as ' + alias : 'anonymously'}. Withdrawing hides this match.</p>
+            )}
+            {alias && <button onClick={() => submit({ action: 'remove-alias', version })}>Remove alias</button>}
+            {consented && <button onClick={() => submit({ action: 'withdraw', version })}>Withdraw consent</button>}
+            {host && published && <button onClick={() => submit({ action: 'hide', version })}>Hide listing</button>}
         </>
     );
 }
@@ -162,7 +171,6 @@ interface AccountChoicesProps extends PlayerChoicesProps {
 }
 
 function PlayerChoices({ settings, submit, account }: AccountChoicesProps) {
-    const text = useContext(GameMessagesContext);
     const [discover, setDiscover] = useState(false);
     const [alias, setAlias] = useState<DiscoveryAlias>(discoveryAliases[0]);
     const { version, consented, host, players, consents } = settings;
@@ -177,11 +185,11 @@ function PlayerChoices({ settings, submit, account }: AccountChoicesProps) {
                             checked={discover}
                             onChange={(event) => setDiscover(event.target.checked)}
                         />{' '}
-                        {text.showMe}
+                        Show me in Discover
                     </label>
                     {discover && (
                         <label>
-                            {text.alias}
+                            Public alias
                             <select
                                 style={{ font: 'inherit', padding: '.5rem' }}
                                 value={alias}
@@ -196,7 +204,7 @@ function PlayerChoices({ settings, submit, account }: AccountChoicesProps) {
                             onClick={() =>
                                 submit({ version, action: 'consent', alias: discover ? alias : null }, account)}
                         >
-                            {consented ? text.showAlias : text.consent}
+                            {consented ? 'Show alias' : 'Allow publication'}
                         </button>
                     )}
                 </fieldset>
@@ -209,12 +217,11 @@ function PlayerChoices({ settings, submit, account }: AccountChoicesProps) {
 }
 
 function HostChoices({ settings, submit, account }: AccountChoicesProps) {
-    const text = useContext(GameMessagesContext);
     const [watch, setWatch] = useState(settings.watch);
     const [exhibition, setExhibition] = useState(settings.exhibition);
     return (
         <fieldset style={{ display: 'grid', gap: '.5rem', minWidth: 0 }}>
-            <legend>{text.hostApproval}</legend>
+            <legend>Host approval</legend>
             <label>
                 <input
                     type="checkbox"
@@ -222,7 +229,7 @@ function HostChoices({ settings, submit, account }: AccountChoicesProps) {
                     checked={watch}
                     onChange={(event) => setWatch(event.target.checked)}
                 />{' '}
-                {text.allowWatch}
+                Allow Watch
             </label>
             <label>
                 <input
@@ -231,12 +238,12 @@ function HostChoices({ settings, submit, account }: AccountChoicesProps) {
                     checked={exhibition}
                     onChange={(event) => setExhibition(event.target.checked)}
                 />{' '}
-                {text.allowTv}
+                Allow Arena TV
             </label>
             <button
                 onClick={() => submit({ action: 'publish', version: settings.version, watch, exhibition }, account)}
             >
-                {settings.published ? text.update : text.publish}
+                {settings.published ? 'Update publication' : 'Publish'}
             </button>
         </fieldset>
     );

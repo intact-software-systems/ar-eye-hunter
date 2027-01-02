@@ -18,11 +18,12 @@ names and configuration paths without reporting secret values.
   but enforces none of the hardening invariants, so this step is a manual
   responsibility, not a deploy gate.
 - Keep the profile-owned PostgreSQL, PostgreSQL pub/sub, strict read auth,
-  admin-only registration, disabled static clients, Metered ICE, HTTPS/WSS
+  admin-only registration, disabled static clients, a TURN provider, HTTPS/WSS
   public URLs, and exact HTTPS CORS settings unless the deployment has a real
   target-specific override.
 - Set visible deployment values for `AUTH_ADMIN_CLIENT_IDS`,
-  `RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS`, and `METERED_APP_NAME`; all three are
+  `RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS`, and `METERED_APP_NAME`, or
+  `RALLAR_ICE_MODE=cloudflare` with `CLOUDFLARE_TURN_KEY_ID`; all three are
   startup requirements under `prod-hardened` (the inherited admin default
   `admin` is rejected). Administrator identities must be non-demo identities:
   `prod-hardened` rejects only `admin`, while `prod` rejects every
@@ -33,7 +34,8 @@ names and configuration paths without reporting secret values.
   scripts set them.
 - Keep the `DATABASE_URL` supplied by the host's local PostgreSQL database
   available at runtime. Store
-  `RALLAR_AUTH_CREDENTIAL_SECRET`, `METERED_API_KEY`, and
+  `RALLAR_AUTH_CREDENTIAL_SECRET`, the TURN secret (`CLOUDFLARE_TURN_API_TOKEN`,
+  `METERED_API_KEY`, or both with a reserve), and
   `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` as platform secrets. The auth secret
   must contain at least 32 characters and remain stable while sessions,
   tickets, or durable AppInbox results can be replayed.

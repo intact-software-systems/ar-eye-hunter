@@ -163,6 +163,12 @@ maps server secrets. The notes below explain selected settings. See the
   Both policy tables support an optional `workspaceId` per application. When set,
   the API accepts creation requests only in that workspace. Event matching
   requires a workspace allowed by both policies.
+  Each entry of `courtDestinations` states in `result` where the court's result comes from:
+  `{"from":"room-save","authority":"...","namespace":"...","storeName":"..."}` when the game's server judges the
+  match and saves it, or `{"from":"player-agreement"}` when every player of the match reports the same result to
+  the room's move list. An event never shows the second kind as confirmed by the server.
+  Its optional `minimumPlayers` is the fewest players a match may have. Without it the court needs every seat. Change it
+  while no evening runs: a court launched before the change cannot be entered again.
   See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
   for room limits, data bindings and tournament profiles.
 - [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.
@@ -184,7 +190,8 @@ maps server secrets. The notes below explain selected settings. See the
   decoder applies `API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS` from
   `packages/shared/api/mutation/api-mutation-completion-wait-max-elapsed-ms.ts`, the ceiling black-box recipes
   derive their mutation budgets from, and a profile or the environment variable overrides it.
-- ICE: `RALLAR_ICE_MODE`, `RALLAR_ICE_RATE_LIMIT_REQUESTS`, `METERED_APP_NAME`, `METERED_REGION`.
+- ICE: `RALLAR_ICE_MODE`, `RALLAR_ICE_RATE_LIMIT_REQUESTS`, `CLOUDFLARE_TURN_KEY_ID`, `METERED_APP_NAME`,
+  `METERED_REGION`.
   The request allowance must be a positive integer and overrides `ice.rateLimit.requests`.
   All committed profiles retain 20 requests per 60000ms; cache lifetime remains 300000ms.
 - CRDT: `RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON`.
@@ -193,13 +200,15 @@ maps server secrets. The notes below explain selected settings. See the
   `live-only`, `outbox` or `none`, and the server producers that may publish on it. api-v1 installs each as a
   room-scoped `participation: 'granted'` topic (D499): only principals holding a publication grant publish, only the
   live sessions of principals granted `subscribe` that subscribed to the topic receive, and an invalid entry rejects
-  startup.
+  startup. A topic whose id starts with `room.granted.` is granted without an entry (D1515); an entry gives it its own
+  fanout and server producers.
 - Room-scoped WS topics: `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`, overriding the top-level `roomScopedWsTopics` (empty by
   default). Each entry is exactly `{ topicId, typeId?, fanout, allowsFast? }`, the first three decoded as a granted
   entry's are. api-v1 installs each with `scope: 'room'` and `participation: 'members'`: every member of the room
   publishes, and a send whose targets name no room `GroupRef` is refused `unauthorized`. `allowsFast: true` lets a page
   send with `reliability: 'fast'` on the topic, straight to the recipients and stored nowhere (D1425), and is taken only
-  beside `fanout: 'live-only'`. A topic id the granted list also names, or an invalid entry, rejects startup.
+  beside `fanout: 'live-only'`. A topic id the granted list also names or that starts with `room.granted.`, or an invalid
+  entry, rejects startup.
 - WS capacity figures: `RALLAR_WS_CAPACITY_LIMITS_JSON`, overriding the top-level `wsCapacityLimits` (`{}` by
   default). The override replaces the whole `wsCapacityLimits` value of the configuration source, and that value is
   then merged over the defaults: a figure the source named and the override leaves out goes back to its default. The value is sparse over the WS server's limits contract: `{ connection?: {...}, sender?: {...} }`, exact
@@ -228,6 +237,7 @@ These secrets are read separately and never belong in committed JSON:
 
 - `DATABASE_URL`
 - `RALLAR_AUTH_CREDENTIAL_SECRET`
+- `CLOUDFLARE_TURN_API_TOKEN`
 - `METERED_API_KEY`
 - [Nearby discovery secret](#event-invitations-and-nearby-discovery) (optional)
 - `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`

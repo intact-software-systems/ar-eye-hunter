@@ -274,14 +274,28 @@ export interface ApiV1LocalIceConfiguration extends ApiV1IceCommonConfiguration 
     readonly mode: 'local';
 }
 
-export interface ApiV1MeteredIceConfiguration extends ApiV1IceCommonConfiguration {
-    readonly mode: 'metered';
+export interface ApiV1MeteredTurnAccount {
     readonly appName: string;
     readonly apiKey: string;
     readonly region: string;
 }
 
-export type ApiV1IceConfiguration = ApiV1LocalIceConfiguration | ApiV1MeteredIceConfiguration;
+export interface ApiV1MeteredIceConfiguration extends ApiV1IceCommonConfiguration, ApiV1MeteredTurnAccount {
+    readonly mode: 'metered';
+}
+
+export interface ApiV1CloudflareIceConfiguration extends ApiV1IceCommonConfiguration {
+    readonly mode: 'cloudflare';
+    readonly keyId: string;
+    readonly apiToken: string;
+    /** Given out only while Cloudflare gives no credentials (RTC4); undefined when no Metered account is set. */
+    readonly reserve: ApiV1MeteredTurnAccount | undefined;
+}
+
+export type ApiV1IceConfiguration =
+    | ApiV1LocalIceConfiguration
+    | ApiV1MeteredIceConfiguration
+    | ApiV1CloudflareIceConfiguration;
 
 export interface ApiV1CrdtConfiguration {
     readonly documentTypePolicies: readonly RallarCrdtDocumentTypePolicy[];

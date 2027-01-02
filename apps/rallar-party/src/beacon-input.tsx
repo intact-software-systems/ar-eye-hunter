@@ -6,13 +6,8 @@ import {
     type FormEvent
 } from 'react';
 
-import {
-    beaconWarmup,
-    matchesBeaconWord,
-    normalizeBeaconInput,
-    type BeaconCourse,
-    type BeaconWord
-} from '../beacon-course.ts';
+import { beaconWarmup, matchesBeaconWord, normalizeBeaconInput, type BeaconWord } from '../beacon-course.ts';
+import type { BeaconCourse } from '../public-description.ts';
 import type { BeaconLanguage } from './beacon-catalogue.ts';
 import './beacon-input.css';
 

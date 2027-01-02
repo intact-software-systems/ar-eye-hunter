@@ -19,8 +19,8 @@ import {
     newALUnicastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type {
     ALInboundRuntimeStores,
@@ -39,6 +39,7 @@ import {
     type RecordedPGliteStatement,
     type RecordedPGliteStatements
 } from '../../../../../apps/api-v1/test/db/record-p-glite-statements.ts';
+import { decodeSentALMessage } from '../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { createPSqlAdmissionTestStorage } from '../../al-runtime/postgres/create-p-sql-admission-test-storage.ts';
@@ -120,7 +121,7 @@ describe('the WS server relay lane', () => {
 
         await server.sender.receive(JSON.stringify(signal));
 
-        expect(server.receiver.sent).toEqual([JSON.stringify(signal)]);
+        expect(server.receiver.sent).toEqual([toALWireText(signal)]);
         expect(server.statements() - before).toBe(0);
         expect(await server.durable.admissionStore.readDeliverySurface(toReference(signal), Date.now()))
             .toBeUndefined();
@@ -128,13 +129,13 @@ describe('the WS server relay lane', () => {
 
     it('writes every RTC signal of a burst past the 20 messages a second a sender has for data', async () => {
         const server = await createRelayServer('one-of-many');
-        const signals = Array.from({ length: 100 }, (_, index) => JSON.stringify(createRtcSignalingMessage(`offer-${index}`, { room: ROOM })));
+        const signals = Array.from({ length: 100 }, (_, index) => createRtcSignalingMessage(`offer-${index}`, { room: ROOM }));
 
         for (const signal of signals) {
-            await server.sender.receive(signal);
+            await server.sender.receive(toALWireText(signal));
         }
 
-        expect(server.receiver.sent).toEqual(signals);
+        expect(server.receiver.sent.map(decodeSentALMessage)).toEqual(signals);
     });
 
     it('writes no RTC signal whose deadline is past the 60 s a signal may have', async () => {
@@ -193,7 +194,7 @@ describe('the WS server relay lane', () => {
         await server.sender.receive(JSON.stringify(event));
         await vi.advanceTimersByTimeAsync(EVENT_SETTLED_MS);
 
-        expect(server.receiver.sent).toEqual([JSON.stringify(warmup), JSON.stringify(event)]);
+        expect(server.receiver.sent).toEqual([toALWireText(warmup), toALWireText(event)]);
         expect(countStatementKinds(server.recorded.statements().slice(before.statements))).toEqual(APPLICATION_EVENT_STATEMENTS_TODAY);
         expect(server.recorded.eachTransaction().slice(before.transactions).map((statements) => statements.map(toStatementKind)))
             .toEqual(APPLICATION_EVENT_TRANSACTIONS_TODAY);
@@ -241,7 +242,7 @@ describe('the WS server relay lane', () => {
         const held = applicationEvent('held');
         const waiting = applicationEvent('waiting');
         const names = new Map([[held.id.msgId, 'held'], [waiting.id.msgId, 'waiting']]);
-        const readWritten = () => server.receiver.sent.map((frame) => names.get(decodePersistedALMessage(frame).id.msgId));
+        const readWritten = () => server.receiver.sent.map((frame) => names.get(decodeSentALMessage(frame).id.msgId));
         const returned = Promise.withResolvers<void>();
         const handed: (string | undefined)[] = [];
         router.on({ topicId: APPLICATION_TOPIC_ID }, async (message) => {

@@ -8,32 +8,15 @@ import {
 
 import { AccountSignIn } from '@shared-react/game-publication/account-sign-in.tsx';
 import { useGamePublication } from '@shared-react/game-publication/use-game-publication.ts';
-import { GameMessagesContext } from '@shared-react/temporary-game/game-messages.ts';
-import { gameTranslations } from '@shared-react/temporary-game/game-translations.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { decodeGamePublications, gamePublicationPath } from '@shared/api/discovery/game-publication.ts';
-import type { GroupScope } from '@shared/api/group-types.ts';
 
 import type { PublicGame } from '../../../scripts/public-apps/read-public-games.ts';
 
-import { beaconScope } from '../../rallar-party/beacon-protocol.ts';
-import type { BeaconLanguage } from '../../rallar-party/src/beacon-catalogue.ts';
 import { FavoriteProfile } from './favorite-scope.ts';
-import { arenaLanguage } from './game.tsx';
-import { liveText } from './live-text.ts';
 
 const localGames = new Map([
-    ['rallar-cards/hearts', {
-        applicationId: 'rallar-cards',
-        workspaceId: 'default',
-        gameUrl: 'http://127.0.0.1:5381/'
-    }],
-    ['rallar-party/beacon-dash', { ...beaconScope, gameUrl: 'http://127.0.0.1:5282/beacon-dash' }],
-    ['rallar-party/trivia', {
-        applicationId: 'rallar-party',
-        workspaceId: 'default',
-        gameUrl: 'http://127.0.0.1:5282/'
-    }]
+    ['rallar-party/trivia', { applicationId: 'rallar-party', workspaceId: 'default', origin: 'http://127.0.0.1:5282' }]
 ]);
 
 const emptyListings = (
@@ -47,7 +30,6 @@ const emptyListings = (
 interface ExhibitionLink {
     readonly href: string;
     readonly title: string;
-    readonly language: BeaconLanguage;
 }
 
 interface Exhibition extends ExhibitionLink {
@@ -68,10 +50,9 @@ interface MatchListProps extends ExhibitionControls {
     readonly session: AuthSession;
     readonly onUnauthorized: (rejected: AuthSession) => void;
     readonly title: string;
-    readonly language: BeaconLanguage;
     readonly baseUrl: string;
     readonly path: string;
-    readonly gameUrl: string;
+    readonly origin: string;
 }
 
 interface ArenaTvProps {
@@ -91,52 +72,17 @@ export default function LiveGames({ games, visibleGames }: LiveGamesProps) {
         if (!game) {
             continue;
         }
+        const { origin, ...scope } = game;
         const visible = visibleGames.some((entry) => entry.gameKey === gameKey);
         hasVisibleSource ||= visible;
+        const baseUrl = '/' + scope.applicationId;
         sources.push(
-            <LiveSource
-                key={gameKey}
-                gameKey={gameKey}
-                title={title}
-                visible={visible}
-                source={game}
-                select={select}
-                setExhibitions={setExhibitions}
-            />
-        );
-    }
-
-    return (
-        <>
-            {sources}
-            {!hasVisibleSource && emptyListings}
-            {selection && <ArenaTv exhibitions={exhibitions} selection={selection} select={select} />}
-        </>
-    );
-}
-
-interface LiveSourceProps extends ExhibitionControls {
-    readonly gameKey: string;
-    readonly title: string;
-    readonly visible: boolean;
-    readonly source: GroupScope & { readonly gameUrl: string; };
-}
-
-function LiveSource({ gameKey, title, visible, source, select, setExhibitions }: LiveSourceProps) {
-    const { gameUrl, ...scope } = source;
-    const baseUrl = '/' + gameKey.split('/')[0];
-    const language = arenaLanguage(gameKey);
-    const text = liveText[language];
-    return (
-        <section
-            hidden={!visible}
-            className="tournaments"
-            lang={language}
-            aria-label={text.matches(title)}
-        >
-            <h2>{text.live(title)}</h2>
-            <p>{text.access(title)}</p>
-            <GameMessagesContext.Provider value={gameTranslations[language]}>
+            <section hidden={!visible} key={gameKey} className="tournaments" aria-label={title + ' matches'}>
+                <h2>Live {title}</h2>
+                <p>
+                    Sign in to the default {title}{' '}
+                    workspace to see matches shared by every player. The game checks your access again when you open it.
+                </p>
                 <AccountSignIn baseUrl={baseUrl} scope={scope}>
                     {(session, onUnauthorized) => (
                         <>
@@ -149,12 +95,11 @@ function LiveSource({ gameKey, title, visible, source, select, setExhibitions }:
                             />
                             {visible && (
                                 <MatchList
-                                    language={language}
                                     onUnauthorized={onUnauthorized}
                                     title={title}
                                     setExhibitions={setExhibitions}
                                     select={select}
-                                    gameUrl={gameUrl}
+                                    origin={origin}
                                     session={session}
                                     baseUrl={baseUrl}
                                     path={gamePublicationPath(scope) + '/publications'}
@@ -163,15 +108,20 @@ function LiveSource({ gameKey, title, visible, source, select, setExhibitions }:
                         </>
                     )}
                 </AccountSignIn>
-            </GameMessagesContext.Provider>
-        </section>
+            </section>
+        );
+    }
+
+    return (
+        <>
+            {sources}
+            {!hasVisibleSource && emptyListings}
+            {selection && <ArenaTv exhibitions={exhibitions} selection={selection} select={select} />}
+        </>
     );
 }
 
-function MatchList(
-    { language, session, onUnauthorized, title, baseUrl, path, gameUrl, select, setExhibitions }: MatchListProps
-) {
-    const text = liveText[language];
+function MatchList({ session, onUnauthorized, title, baseUrl, path, origin, select, setExhibitions }: MatchListProps) {
     const result = useGamePublication({ session, baseUrl, path, onUnauthorized, decode: decodeGamePublications });
     const [search, setSearch] = useState('');
     const query = search.trim().toLowerCase();
@@ -181,28 +131,26 @@ function MatchList(
     return (
         <>
             <label>
-                {text.find}
-                <input
+                Find a public alias<input
                     type="search"
                     autoComplete="off"
                     value={search}
                     onChange={(event) => setSearch(event.currentTarget.value)}
                 />
             </label>
-            {!visible && <p role="status">{text.waiting}</p>}
-            {visible?.length === 0 && <p role="status">{query ? text.noAliases : text.empty}</p>}
+            {!visible && <p role="status">Waiting for verified listings…</p>}
+            {visible?.length === 0 && <p role="status">{query ? 'No matching aliases.' : 'No public matches.'}</p>}
             {visible?.map((game) => (
                 <article key={game.id}>
                     <h3>{title}</h3>
-                    <p>{text.progress}</p>
+                    <p>In progress · No player seats</p>
                     {game.aliases.length > 0 && <p>{game.aliases.join(', ')}</p>}
                     {game.watch
-                        ? <a href={gameUrl + '?watch=' + game.id} referrerPolicy="no-referrer">{text.watch(title)}</a>
-                        : <p>{text.unavailable}</p>}
+                        ? <a href={origin + '/?watch=' + game.id} referrerPolicy="no-referrer">Watch {title}</a>
+                        : <p>Watch unavailable</p>}
                     {game.exhibition && (
                         <ExhibitionButton
-                            language={language}
-                            href={gameUrl + '?exhibition=' + game.id}
+                            href={origin + '/?exhibition=' + game.id}
                             title={title}
                             select={select}
                             setExhibitions={setExhibitions}
@@ -214,16 +162,16 @@ function MatchList(
     );
 }
 
-function ExhibitionButton({ language, href, title, select, setExhibitions }: ExhibitionLink & ExhibitionControls) {
+function ExhibitionButton({ href, title, select, setExhibitions }: ExhibitionLink & ExhibitionControls) {
     const button = useRef<HTMLButtonElement>(null);
     useLayoutEffect(() => {
         if (!button.current) {
             return;
         }
-        const exhibition = { href, title, language, button: button.current };
+        const exhibition = { href, title, button: button.current };
         setExhibitions((current) => [...current, exhibition]);
         return () => setExhibitions((current) => current.filter((item) => item !== exhibition));
-    }, [href, title, language, setExhibitions]);
+    }, [href, title, setExhibitions]);
     return <button ref={button} aria-haspopup="dialog" onClick={() => select(href)}>Arena TV</button>;
 }
 
@@ -243,8 +191,6 @@ function ArenaTv({ exhibitions, selection, select }: ArenaTvProps) {
     const opener = useRef(selection);
     const index = exhibitions.findIndex(({ href }) => href === selection);
     const current = exhibitions[index];
-    const language = current?.language ?? 'en';
-    const text = liveText[language];
     const canRotate = exhibitions.length > (current ? 1 : 0);
     const dialog = useArenaTvDialog(current, canRotate);
 
@@ -257,7 +203,6 @@ function ArenaTv({ exhibitions, selection, select }: ArenaTvProps) {
 
     return (
         <dialog
-            lang={language}
             className="tv"
             aria-label="Arena TV"
             ref={dialog}
@@ -278,18 +223,21 @@ function ArenaTv({ exhibitions, selection, select }: ArenaTvProps) {
                 {current
                     ? (
                         <>
-                            <p>{text.viewing(index + 1, exhibitions.length)}</p>
+                            <p>
+                                Exhibition {index + 1} of {exhibitions.length}{' '}
+                                · Sign in with the game to view in a new tab.
+                            </p>
                             <a href={current.href} target="_blank" rel="noopener noreferrer">
-                                {text.exhibition(current.title)}
+                                Open {current.title} exhibition ↗
                             </a>
                         </>
                     )
                     : <p>This exhibition is unavailable.</p>}
             </div>
             <form method="dialog">
-                <button type="button" disabled={!canRotate} onClick={() => rotate(-1)}>← {text.previous}</button>
-                <button type="button" disabled={!canRotate} onClick={() => rotate(1)}>{text.next} →</button>
-                <button>{text.close}</button>
+                <button type="button" disabled={!canRotate} onClick={() => rotate(-1)}>← Previous</button>
+                <button type="button" disabled={!canRotate} onClick={() => rotate(1)}>Next →</button>
+                <button>Close</button>
             </form>
         </dialog>
     );

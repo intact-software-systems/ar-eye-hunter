@@ -6,11 +6,6 @@ test('public entry ignores caller-supplied return targets and cannot redeem a co
     await checkPublicEntry(page);
 });
 
-test('a direct Crazy Eights link offers temporary hosting', async ({ page }) => {
-    await page.goto('/eights');
-    await expect(page.getByRole('button', { name: 'Host Crazy Eights' })).toBeVisible();
-});
-
 test('players can check the rules and paste an invitation without hosting', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');

@@ -1,3 +1,4 @@
+import { Globe } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { WorkshopFeedback } from '../../controls/actions/studio-notice.tsx';
@@ -51,6 +52,7 @@ export function WorkshopDestination({ studio, item }: DestinationProps) {
                     dialog.current?.showModal();
                 }}
             >
+                <Globe aria-hidden="true" />
                 <span>{world.name}</span>
                 {number && <small className="save-number">{number}</small>}
                 Change

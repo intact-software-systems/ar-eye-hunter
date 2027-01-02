@@ -12,6 +12,9 @@ import { toTemporaryGameLink, type TemporaryGameLink } from './temporary-game-li
 
 export const privateHostingNotice = 'Host with a temporary account. No sign-up needed.';
 
+const separatePublication =
+    'Private invitation · Hidden from discovery. Arena publication is a separate choice for each match.';
+
 interface InvitationPreviewProps {
     readonly invitation: TemporaryGameLink;
     readonly publication?: boolean;
@@ -50,7 +53,7 @@ export function InvitationPreview({ invitation, publication, formatName }: Invit
     return (
         <>
             <p>
-                {publication ? text.separatePublication : text.privateOnly}{' '}
+                {publication ? separatePublication : text.privateOnly}{' '}
                 {kind === 'watch' ? text.watcherAccess : text.playerAccess}
             </p>
             {kind === 'join' && <p>{message}</p>}
@@ -76,7 +79,7 @@ export function GameInvitations(
     return (
         <>
             {available
-                ? <p>{publication ? text.separatePublication : text.privateOnly}</p>
+                ? <p>{publication ? separatePublication : text.privateOnly}</p>
                 : <p>{deadline === 'at-or-after' ? text.expired : text.checkingLinks}</p>}
             {available && invitationSecret && (
                 <GameInvitation

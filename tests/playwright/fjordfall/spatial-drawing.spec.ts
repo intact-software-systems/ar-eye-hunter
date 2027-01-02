@@ -19,18 +19,18 @@ async function openDrawing(page: Page) {
     const open = button(page, 'Draw in 3D');
     await expect(open).toBeInViewport({ ratio: .99, timeout: 2500 });
     await open.click();
-    return page.getByRole('dialog', { name: 'Draw in 3D' });
+    return page.getByRole('complementary', { name: 'Draw in 3D' });
 }
 
 test('draw out from a model, turn and add a thicker stroke, then keep both offline', async ({ page, context }) => {
-    const dialog = await openDrawing(page);
+    const tools = await openDrawing(page);
     await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
     });
     await context.setOffline(true);
-    const canvas = dialog.getByLabel('3D drawing canvas');
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
     await expect(button(page, 'Pencil')).toHaveAttribute('aria-pressed', 'true');
-    const undo = dialog.getByRole('button', { name: 'Undo', exact: true });
+    const undo = button(page, 'Undo');
     await expect(undo).toBeDisabled();
     await picture(page, 'pencil');
     const box = (await canvas.boundingBox())!;
@@ -40,7 +40,7 @@ test('draw out from a model, turn and add a thicker stroke, then keep both offli
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, y - distance, { steps: 6 });
-    await expect(button(page, 'Apply')).toBeDisabled();
+    await expect(button(page, 'Undo')).toBeDisabled();
     await picture(page, 'drawing');
     await page.mouse.up();
     await expect(undo).toBeEnabled();
@@ -53,12 +53,12 @@ test('draw out from a model, turn and add a thicker stroke, then keep both offli
     await canvas.click();
     await undo.click();
     await expect(undo).toBeEnabled();
-    await dialog.getByRole('button', { name: 'Redo', exact: true }).click();
+    await button(page, 'Redo').click();
     await picture(page, 'brush');
-    await button(page, 'Apply').click();
-    await expect(dialog).toBeHidden();
+    await button(page, 'Done').click();
+    await expect(tools).toBeHidden();
     await button(page, 'Undo').click();
-    await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(button(page, 'Undo')).toBeEnabled();
     await button(page, 'Redo').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
@@ -72,10 +72,10 @@ test('draw out from a model, turn and add a thicker stroke, then keep both offli
 });
 
 test('pick a stroke colour or dismiss the palette without drawing on the model', async ({ page, hasTouch }) => {
-    const dialog = await openDrawing(page);
-    const colour = dialog.getByRole('button', { name: /Stroke colour/ });
-    const palette = page.getByRole('dialog', { name: 'Choose stroke colour' });
-    const canvas = dialog.getByLabel('3D drawing canvas');
+    const tools = await openDrawing(page);
+    const colour = tools.getByRole('button', { name: /Stroke colour/ });
+    const palette = page.getByRole('group', { name: 'Choose stroke colour' });
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
     for (const [width, height] of [[320, 568], [480, 320]]) {
         await page.setViewportSize({ width, height });
         const box = (await canvas.boundingBox())!;
@@ -98,7 +98,7 @@ test('pick a stroke colour or dismiss the palette without drawing on the model',
             await page.mouse.click(x, y);
         }
         await expect(palette).toBeHidden();
-        await expect(button(page, 'Apply')).toBeDisabled();
+        await expect(button(page, 'Undo')).toBeDisabled();
     }
     await colour.press('Enter');
     await page.keyboard.press('Escape');
@@ -114,41 +114,41 @@ test('pick a stroke colour or dismiss the palette without drawing on the model',
         await gold.press('Enter');
     }
     await expect(colour).toHaveAccessibleName(/Gold/);
-    await expect(button(page, 'Apply')).toBeDisabled();
+    await expect(button(page, 'Undo')).toBeDisabled();
 });
 
 test('keep the next action visible while changing colour and undoing strokes', async ({ page }) => {
-    const dialog = await openDrawing(page);
-    const status = dialog.getByRole('status');
+    const tools = await openDrawing(page);
+    const status = tools.getByRole('status');
     await expect(status).toContainText('thin');
     const pencil = button(page, 'Pencil');
     await pencil.hover();
     expect(await pencil.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
-    await expect(status).toContainText('Choose Turn', { timeout: 1500 });
-    await expect(status).toContainText('Grid in Shape → Edit details', { timeout: 1500 });
+    await button(page, 'Turn').click();
+    await expect(status).toContainText('zoom');
+    await pencil.click();
     for (const [width, height] of [[320, 568], [480, 320], [568, 320], [844, 390], [820, 1180], [1366, 768]]) {
         await page.setViewportSize({ width, height });
-        for (const name of ['Cancel', 'Undo', 'Redo', 'Apply', 'Fit', 'Pencil', 'Brush', 'Turn']) {
-            const control = dialog.getByRole('button', { name, exact: true });
+        for (const name of ['Magic', 'Done', 'Fit', 'Pencil', 'Brush', 'Turn']) {
+            const control = tools.getByRole('button', { name, exact: true });
             await expect(control).toBeInViewport({ ratio: .99 });
             const box = (await control.boundingBox())!;
             expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
         }
         await picture(page, 'tools-' + width);
     }
-    const canvas = dialog.getByLabel('3D drawing canvas');
-    await dialog.getByRole('button', { name: /Stroke colour/ }).click();
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    await tools.getByRole('button', { name: /Stroke colour/ }).click();
     await button(page, 'Gold').click();
     await canvas.click();
-    await expect(status).toContainText('1 stroke');
-    await expect(status).toContainText('Apply');
+    await expect(button(page, 'Undo')).toBeEnabled();
     await button(page, 'Brush').click();
     await expect(status).toContainText('thick');
     await canvas.click();
-    await expect(status).toContainText('2 strokes');
-    await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
-    await expect(status).toContainText('1 stroke');
-    await button(page, 'Apply').click();
+    await expect(button(page, 'Undo')).toBeEnabled();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Undo')).toBeEnabled();
+    await button(page, 'Done').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -159,13 +159,13 @@ test('keep the next action visible while changing colour and undoing strokes', a
 });
 
 test('turn the model over and draw on the back without losing the front stroke', async ({ page }) => {
-    const dialog = await openDrawing(page);
-    const canvas = dialog.getByLabel('3D drawing canvas');
-    const colour = dialog.getByRole('button', { name: /Stroke colour/ });
+    const tools = await openDrawing(page);
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    const colour = tools.getByRole('button', { name: /Stroke colour/ });
     await colour.click();
     await button(page, 'Red').click();
     await canvas.click();
-    await expect(dialog.getByRole('status')).toContainText('1 stroke');
+    await expect(button(page, 'Undo')).toBeEnabled();
     await button(page, 'Turn').click();
     const box = (await canvas.boundingBox())!;
     const y = box.y + box.height / 2;
@@ -177,11 +177,11 @@ test('turn the model over and draw on the back without losing the front stroke',
     await colour.click();
     await button(page, 'Gold').click();
     await canvas.click();
-    await expect(dialog.getByRole('status')).toContainText('2 strokes');
-    await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
-    await expect(dialog.getByRole('status')).toContainText('1 stroke');
-    await dialog.getByRole('button', { name: 'Redo', exact: true }).click();
-    await button(page, 'Apply').click();
+    await expect(button(page, 'Undo')).toBeEnabled();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Undo')).toBeEnabled();
+    await button(page, 'Redo').click();
+    await button(page, 'Done').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -199,7 +199,7 @@ test('fit a wide starter across a landscape phone with room to draw', async ({ p
     for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Draw in 3D']) {
         await button(page, name).click();
     }
-    const canvas = page.getByLabel('3D drawing canvas');
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
     async function fishWidth() {
         const frame = await canvas.screenshot({ scale: 'css' });
         return page.evaluate(async (image) => {
@@ -231,4 +231,29 @@ test('fit a wide starter across a landscape phone with room to draw', async ({ p
     expect(await fishWidth()).toBeLessThan(initial);
     await button(page, 'Fit').click();
     expect(await fishWidth()).toEqual(initial);
+});
+
+test('draw on the existing workshop canvas, undo each gesture and reload the autosaved draft', async ({ page }) => {
+    await drawSquare(page);
+    await button(page, 'Make 3D').click();
+    const canvas = page.getByLabel('Creation workshop');
+    const original = await canvas.elementHandle();
+    await button(page, 'Pencil').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 1000 });
+    await expect(page.locator('canvas:visible')).toHaveCount(1);
+    expect(await canvas.evaluate((node, previous) => node === previous, original)).toBe(true);
+    await canvas.click();
+    await expect(button(page, 'Undo')).toBeEnabled();
+    await canvas.click();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Undo')).toBeEnabled();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Undo')).toBeDisabled();
+    await button(page, 'Redo').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    expect((await worldFile(page)).world.objects[0].sketch.depth).toBe(7);
 });

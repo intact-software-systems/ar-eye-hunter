@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { Game } from '../../../apps/rallar-arena/src/game.tsx';
-import LiveGames from '../../../apps/rallar-arena/src/live-games.tsx';
 import { typingDestination } from '../../../apps/rallar-game-night/src/typing-court.tsx';
 import { WelcomeForm } from '../../../apps/rallar-game-night/src/welcome.tsx';
 
@@ -22,14 +21,12 @@ afterEach(() => {
 });
 
 it.each([
-    { locale: 'ja-JP', intro: '海岸を照らそう', live: 'ライブ' },
-    { locale: 'no-NO', intro: 'Lys opp kysten', live: 'Direkte' }
-])('Arena presents Beacon Dash in $locale', ({ locale, intro, live }) => {
+    { locale: 'ja-JP', intro: '海岸を照らそう' },
+    { locale: 'no-NO', intro: 'Lys opp kysten' }
+])('Arena presents Beacon Dash in $locale', ({ locale, intro }) => {
     vi.stubGlobal('navigator', { languages: ['fr-FR', locale] });
     const favorites = { saved: new Set<string>(), disabled: false, error: '', toggle: vi.fn() };
     expect(renderToStaticMarkup(createElement(Game, { ...beacon, favorites }))).toContain(intro);
-    const games = [beacon];
-    expect(renderToStaticMarkup(createElement(LiveGames, { games, visibleGames: games }))).toContain(live);
 });
 
 it.each([

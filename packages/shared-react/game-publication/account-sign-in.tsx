@@ -1,6 +1,5 @@
 import {
     useCallback,
-    useContext,
     useEffect,
     useRef,
     useState,
@@ -14,8 +13,6 @@ import {
 } from '@shared-web/browser/auth/isolated-account.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 
-import { GameMessagesContext } from '../temporary-game/game-messages.ts';
-
 interface AccountSignInProps extends IsolatedAccountDestination {
     readonly suspended?: boolean;
     readonly sharedScreen?: true;
@@ -28,7 +25,6 @@ export function AccountSignIn(props: AccountSignInProps) {
 }
 
 function AccountForm({ baseUrl, scope, children, sharedScreen, suspended }: AccountSignInProps) {
-    const text = useContext(GameMessagesContext);
     const [account, setAccount] = useState<AuthSession>();
     const onUnauthorized = useCallback((rejected: AuthSession) => {
         setAccount((current) => current === rejected ? undefined : current);
@@ -54,8 +50,8 @@ function AccountForm({ baseUrl, scope, children, sharedScreen, suspended }: Acco
     return (
         <>
             <p>
-                {!sharedScreen && text.signedIn(account.username)}
-                <button onClick={() => setAccount(undefined)}>{text.signOut}</button>
+                {!sharedScreen && <>Signed in as {account.username}</>}
+                <button onClick={() => setAccount(undefined)}>Sign out</button>
             </p>
             {children(account, onUnauthorized)}
         </>
@@ -66,13 +62,12 @@ interface AccountCredentialsProps extends IsolatedAccountDestination {
     readonly setAccount: (session: AuthSession) => void;
 }
 function AccountCredentials({ baseUrl, scope, setAccount }: AccountCredentialsProps) {
-    const text = useContext(GameMessagesContext);
-    const [status, setStatus] = useState<'signingIn' | 'signInFailed'>();
+    const [status, setStatus] = useState('');
     const pending = useRef<AbortController | undefined>(undefined);
     useEffect(() => {
         const hide = () => {
             pending.current?.abort();
-            setStatus(undefined);
+            setStatus('');
         };
         window.addEventListener('pagehide', hide);
         return () => {
@@ -81,19 +76,19 @@ function AccountCredentials({ baseUrl, scope, setAccount }: AccountCredentialsPr
         };
     }, []);
     function submit(form: HTMLFormElement) {
-        if (status === 'signingIn') {
+        if (status === 'Signing in…') {
             return;
         }
         const attempt = new AbortController();
         pending.current = attempt;
-        setStatus('signingIn');
+        setStatus('Signing in…');
         void signIn(form, { baseUrl, scope }, attempt.signal).then((session) => {
             if (!attempt.signal.aborted) {
                 setAccount(session);
             }
         }).catch(() => {
             if (!attempt.signal.aborted) {
-                setStatus('signInFailed');
+                setStatus('Could not sign in. Check your account and try again.');
             }
         });
     }
@@ -105,15 +100,13 @@ function AccountCredentials({ baseUrl, scope, setAccount }: AccountCredentialsPr
             }}
         >
             <label>
-                {text.username}
-                <input name="username" autoComplete="username" required />
+                Username<input name="username" autoComplete="username" required />
             </label>
             <label>
-                {text.password}
-                <input name="password" type="password" autoComplete="current-password" required />
+                Password<input name="password" type="password" autoComplete="current-password" required />
             </label>
-            <button disabled={status === 'signingIn'}>{text.signIn}</button>
-            <p role="status">{status && text[status]}</p>
+            <button disabled={status === 'Signing in…'}>Sign in</button>
+            <p role="status">{status}</p>
         </form>
     );
 }

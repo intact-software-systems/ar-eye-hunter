@@ -5,7 +5,11 @@ import {
 } from '@playwright/test';
 
 import { advanceFrames, hasDrawingAndWater } from './rendering-checks.ts';
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 import { textContrast } from './text-contrast.ts';
 
 async function readPlayerCoordinates(page: Page) {
@@ -68,7 +72,7 @@ test('Play from an edited swimmer frames the placed fish and keeps unapplied cha
     for (const action of ['Close', 'Edit creation', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, action).click();
     }
-    await page.getByRole('group', { name: 'Shape by hand' }).getByRole('button', { name: 'Cancel' }).click();
+    await button(page, 'Done').click();
     const name = page.getByLabel('Object name');
     await name.fill('River trout');
     await name.press('Enter');

@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import type { AuthSession } from '@shared/api/api-config.ts';
 import {
@@ -10,7 +10,6 @@ import type { GroupScope } from '@shared/api/group-types.ts';
 
 import { AccountSignIn } from '../game-publication/account-sign-in.tsx';
 import { useGamePublication } from '../game-publication/use-game-publication.ts';
-import { GameMessagesContext } from './game-messages.ts';
 
 interface PublicGameViewerProps {
     readonly scope: GroupScope;
@@ -25,26 +24,25 @@ interface PublicGameScreenProps {
 }
 
 export function PublicGameViewer({ scope, renderPublic }: PublicGameViewerProps) {
-    const text = useContext(GameMessagesContext);
     const query = new URLSearchParams(location.search);
     const action = query.has('watch') ? 'watch' : 'exhibition';
     const id = query.get(action);
     if (!renderPublic || query.size !== 1 || location.hash || !isGamePublicationId(id)) {
-        return <p role="alert">{text.viewingUnavailable}</p>;
+        return <p role="alert">This viewing link is unavailable.</p>;
     }
     const path = gamePublicationPath(scope) + '/publications/' + id + '/' + action;
-    const label = action === 'watch' ? text.watch : text.exhibition;
+    const label = action === 'watch' ? 'Watch' : 'View exhibition';
     return (
         <section className="game-entry">
             <p>
-                {text.viewerAccess(scope.workspaceId)}
+                Sign in with Rallar for read-only access in {scope.workspaceId}. You won’t join the room or take a seat.
             </p>
             <AccountSignIn sharedScreen baseUrl={location.origin} scope={scope}>
                 {(session) => (
                     <PublicGameScreen session={session} path={path} label={label} renderPublic={renderPublic} />
                 )}
             </AccountSignIn>
-            <a href={location.pathname}>{text.exitViewer}</a>
+            <a href={location.pathname}>Exit viewer</a>
         </section>
     );
 }
@@ -57,7 +55,6 @@ function PublicGameScreen(props: PublicGameScreenProps) {
 }
 
 function PublicGameDisplay({ session, path, renderPublic }: PublicGameScreenProps) {
-    const text = useContext(GameMessagesContext);
     const response = useGamePublication({ session, path, baseUrl: location.origin, decode: decodeGamePublicationView });
-    return response ? renderPublic(response.view) : <p role="status">{text.checkingAccess}</p>;
+    return response ? renderPublic(response.view) : <p role="status">No current view. Checking access…</p>;
 }

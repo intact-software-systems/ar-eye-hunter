@@ -13,7 +13,6 @@ import {
     AL_RECEIPT_DEADLINE_GRACE_MS,
     newALServerControlMessage
 } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
@@ -26,6 +25,7 @@ import { computeWsQueueBoxServerReceiptRepublishDelayMs } from '@shared/services
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 import {
@@ -213,7 +213,7 @@ async function createOriginClient(): Promise<OriginClient> {
 
 async function relayFrames(socket: SimulatedWebSocket, origin: OriginClient): Promise<void> {
     for (const frame of socket.sent) {
-        await origin.service.acceptIncomingMessage(JSON.parse(frame));
+        await origin.service.acceptIncomingMessage(decodeSentALMessage(frame));
     }
 }
 
@@ -243,5 +243,5 @@ function receiptMessage(input: ReceiptMessageInput): ALMessage {
 }
 
 function readRoomMessageCopies(socket: SimulatedWebSocket): number {
-    return socket.sent.filter((frame) => decodePersistedALMessage(frame).id.msgId === 'room-message-1').length;
+    return socket.sent.filter((frame) => decodeSentALMessage(frame).id.msgId === 'room-message-1').length;
 }

@@ -1,114 +1,139 @@
-import { useEffect, useState } from 'react';
+import type { StartedRoomMatch } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
 
-import type { TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
-
-import { beaconPackVersion } from '../beacon-course.ts';
-import type { BeaconRound, BeaconView } from '../beacon-protocol.ts';
 import type { BeaconLanguage } from './beacon-catalogue.ts';
 import { BeaconInput } from './beacon-input.tsx';
 import { beaconText } from './beacon-language.ts';
-import { enqueueBeaconWord, nextBeaconBatch, reconcileBeaconQueue, type BeaconQueue } from './beacon-queue.ts';
+import type { BeaconRoomProps } from './beacon-race.tsx';
+import { useOwnWordCount } from './own-word-count.ts';
+import type { BeaconRaceReplay } from './replay-beacon-race.ts';
+import { useBeaconProgress } from './use-beacon-progress.ts';
+import { useDueBeaconMove } from './use-due-beacon-move.ts';
 import { useRoundTimer } from './use-round-timer.ts';
+import { compareServerTime } from './use-server-time-passed.ts';
 
-interface HeatProps extends TemporaryGamePlay<BeaconView> {
-    readonly language: BeaconLanguage;
-    readonly round: BeaconRound;
+interface BeaconHeatProps {
+    readonly room: BeaconRoomProps;
+    readonly list: StartedRoomMatch;
+    readonly race: BeaconRaceReplay;
 }
 
-export function BeaconHeat(props: HeatProps) {
-    const { view, language, round } = props;
-    const { confirmed, words, closed } = round;
-    const { course, spectator, alias } = view;
+/** One heat on this page: the words for a racer, the others' progress, and after the cutoff the scores. */
+export function BeaconHeat({ room, list, race }: BeaconHeatProps) {
+    const { view: { seat }, roomRef, language } = room;
+    const { heat, players } = race;
+    const { closed, closes } = heat;
     const text = beaconText[language];
-    const timer = useRoundTimer(round, closed);
-    const running = !closed && typeof timer === 'number';
-    const available = running && words.length > 0;
-    const { count, waitingForWords, onWord } = useHeatDelivery(props, running);
-    const next = confirmed + count;
-    const header = (
-        <header>
-            <span>{spectator ? text.watching : alias && text.you + ' · ' + alias}</span>
-            {!closed && <b>{toTimerLabel(timer, language)}</b>}
-        </header>
-    );
-    if (closed) {
-        return (
-            <>
-                {header}
-                <HeatResult round={round} language={language} count={count} />
-            </>
-        );
-    }
-    if (spectator) {
-        return (
-            <>
-                {header}
-                <HeatProgress round={round} language={language} />
-            </>
-        );
-    }
+    const timer = useRoundTimer(heat, closed);
+    const isRunning = !closed && typeof timer === 'number';
+    const { count, addWord } = useOwnWordCount({ groupId: roomRef.groupId, listId: list.listId, heat: heat.heat });
+    const progress = useBeaconProgress({
+        roomRef,
+        list,
+        heat: heat.heat,
+        ownCount: isRunning && seat !== null ? count : null
+    });
+    useDueBeaconMove(room, race, count);
+    const own = players.find((player) => player.seat === seat);
+    const others = players.filter((player) => player !== own);
     return (
         <>
-            {header}
-            <BeaconInput
-                language={language}
-                course={course}
-                word={available ? words[next % words.length] : null}
-                preview={available ? words[(next + 1) % words.length] : null}
-                disabled={timer === 'Time up' || count === 8}
-                onWord={onWord}
-            />
-            {waitingForWords && <p>{text.sync}</p>}
-            <BeaconWindows confirmed={confirmed} />
-            <p data-testid="beacon-progress">
-                {text.confirmed} · {confirmed.toLocaleString(language)} · {text.pending} ·{' '}
-                {count.toLocaleString(language)}
-            </p>
-            {count === 8 && <p role="status">{text.full}</p>}
+            <header>
+                <span>{own && text.you + ' · ' + own.alias}</span>
+                {!closed && <b>{toTimerLabel(timer, language)}</b>}
+            </header>
+            {closed || timer === 'Time up'
+                ? <HeatScores race={race} language={language} />
+                : (
+                    <>
+                        {own && (
+                            <OwnWindows
+                                room={room}
+                                race={race}
+                                count={count}
+                                isRunning={isRunning}
+                                // The timer shows the end a little later than the server's clock reaches it.
+                                onWord={() => compareServerTime(closes) === 'before' && addWord()}
+                            />
+                        )}
+                        <ul aria-label={text.completed}>
+                            {others.map((player) => (
+                                <li key={player.seat}>
+                                    {player.alias} · {text.completed} ·{' '}
+                                    {(progress.get(player.seat) ?? 0).toLocaleString(language)}
+                                </li>
+                            ))}
+                        </ul>
+                    </>
+                )}
         </>
     );
 }
 
-function useHeatDelivery({ view, round, pending, send, refresh }: HeatProps, running: boolean) {
-    const { confirmed, words, position, matchId } = round;
-    const { course, spectator } = view;
-    const [local, setLocal] = useState<BeaconQueue>({ index: confirmed, words: [] });
-    const queue = reconcileBeaconQueue(local, confirmed);
-    const count = queue.words.length;
-    const waitingForWords = running && !spectator && !words.length;
-
-    useEffect(() => {
-        if (waitingForWords) {
-            void refresh();
-        }
-    }, [waitingForWords, refresh]);
-
-    useEffect(() => {
-        if (running && !pending && count) {
-            send({ kind: 'words', course, pack: beaconPackVersion, matchId, position, ...nextBeaconBatch(queue) });
-        }
-    }, [running, pending, count, course, matchId, position, queue, send]);
-
-    function onWord(word: string) {
-        setLocal((current) => enqueueBeaconWord(reconcileBeaconQueue(current, confirmed), word));
-    }
-
-    return { count, waitingForWords, onWord };
+interface OwnWindowsProps extends Pick<BeaconHeatProps, 'room' | 'race'> {
+    readonly count: number;
+    readonly isRunning: boolean;
+    onWord(): void;
 }
 
-function HeatProgress({ round, language }: Pick<HeatProps, 'round' | 'language'>) {
+function OwnWindows(
+    { room: { course, language }, race: { heat: { words } }, count, isRunning, onWord }: OwnWindowsProps
+) {
     return (
-        <ul>
-            {round.progress.map((player) => (
-                <li key={player.alias}>
-                    {player.alias} · {beaconText[language].completed} · {player.count.toLocaleString(language)}
-                </li>
-            ))}
-        </ul>
+        <>
+            <BeaconInput
+                language={language}
+                course={course}
+                word={isRunning ? words[count % words.length] : null}
+                preview={isRunning ? words[(count + 1) % words.length] : null}
+                disabled={false}
+                onWord={onWord}
+            />
+            <BeaconWindows count={count} />
+            <p data-testid="beacon-progress">{beaconText[language].completed} · {count.toLocaleString(language)}</p>
+        </>
     );
 }
 
-function toTimerLabel(timer: ReturnType<typeof useRoundTimer>, language: BeaconLanguage) {
+function BeaconWindows({ count }: { readonly count: number; }) {
+    return (
+        <div className="beacon-windows" aria-hidden="true" key={Math.floor(count / 3)} data-beam={count >= 3}>
+            {[1, 2, 3].map((id) => <i key={id} data-lit={count > 0 && id <= (count - 1) % 3 + 1} />)}
+        </div>
+    );
+}
+
+interface HeatScoresProps {
+    readonly race: BeaconRaceReplay;
+    readonly language: BeaconLanguage;
+}
+
+/** The points of the heat and the race so far. A rank waits until the heat is closed. */
+function HeatScores({ race: { heat, players, standings }, language }: HeatScoresProps) {
+    const text = beaconText[language];
+    const missing = players.filter(({ seat }) => heat.missingSeats.includes(seat));
+    return (
+        <>
+            {heat.closed && <img className="beacon-coast" src="/beacon-dash.svg" alt="" />}
+            {missing.length > 0 && <p>{text.missing} · {missing.map(({ alias }) => alias).join(' · ')}</p>}
+            <ol>
+                {standings.map((place) => (
+                    <li key={place.seat}>
+                        <b>{heat.closed && place.rank}</b>
+                        {place.alias}{' '}
+                        <span>
+                            {heat.missingSeats.includes(place.seat)
+                                ? text.noScore
+                                : '+' + heat.standings.find(({ seat }) => seat === place.seat)!.points}
+                        </span>
+                        <strong>{text.points} · {place.points.toLocaleString(language)}</strong>
+                    </li>
+                ))}
+            </ol>
+        </>
+    );
+}
+
+function toTimerLabel(timer: ReturnType<typeof useRoundTimer>, language: BeaconLanguage): string {
     const text = beaconText[language];
     if (typeof timer === 'number') {
         return timer.toLocaleString(language);
@@ -120,42 +145,4 @@ function toTimerLabel(timer: ReturnType<typeof useRoundTimer>, language: BeaconL
         return text.sync;
     }
     return text.prepare + ' · ' + timer;
-}
-
-interface HeatResultProps {
-    readonly language: BeaconLanguage;
-    readonly round: BeaconRound;
-    readonly count: number;
-}
-function HeatResult({ round, language, count }: HeatResultProps) {
-    const text = beaconText[language];
-    const { standings } = round;
-    return (
-        <>
-            <img className="beacon-coast" src="/beacon-dash.svg" alt="" />
-            {count > 0 && <p>{text.lost} · {count}</p>}
-            <ol>
-                {standings.map((row) => (
-                    <li key={row.alias}>
-                        <b>{row.rank}</b>
-                        {row.alias} <span>+{row.heatPoints}</span>
-                        <strong>{text.points} · {row.points.toLocaleString(language)}</strong>
-                    </li>
-                ))}
-            </ol>
-        </>
-    );
-}
-
-function BeaconWindows({ confirmed }: { readonly confirmed: number; }) {
-    return (
-        <div
-            className="beacon-windows"
-            aria-hidden="true"
-            key={Math.floor(confirmed / 3)}
-            data-beam={confirmed >= 3}
-        >
-            {[1, 2, 3].map((id) => <i key={id} data-lit={confirmed > 0 && id <= (confirmed - 1) % 3 + 1} />)}
-        </div>
-    );
 }

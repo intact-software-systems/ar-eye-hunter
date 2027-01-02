@@ -7,6 +7,7 @@ import {
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
@@ -20,7 +21,7 @@ import {
 } from './fast-message-fixture.ts';
 import { createRtcSignalingMessage, createRtcSignalingRoom, NO_DIRECT_MESSAGE_COUNTS } from './rtc-signaling-fixture.ts';
 
-const textsOf = (messages: readonly ALMessage[]): string[] => messages.map((message) => JSON.stringify(message));
+const textsOf = (messages: readonly ALMessage[]): string[] => messages.map((message) => toALWireText(message));
 
 /** Lets every step that waits for nothing outside the process be taken. */
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
@@ -30,6 +31,16 @@ function holdRead({ answers }: FastMessageProcess): PromiseWithResolvers<GroupSn
     answers.push(() => held.promise);
     return held;
 }
+
+const listing = (...recipientPeerIds: readonly string[]) => ({ mode: 'broadcast', scope: 'room', groupRef: FAST_ROOM, recipientPeerIds }) as const;
+const freezing = (...recipientPeerIds: readonly string[]) => ({ mode: 'multicast', groupRef: FAST_ROOM, recipientPeerIds, snapshotVersion: 2 }) as const;
+const toPrincipal = (principalId: string) =>
+    ({
+        mode: 'broadcast',
+        scope: 'principal',
+        groupRef: FAST_ROOM,
+        principalRef: { applicationId: FAST_ROOM.applicationId, workspaceId: FAST_ROOM.workspaceId, principalId }
+    }) as const;
 
 function expectNothingStored({ ingress }: FastMessageProcess): void {
     expect(ingress.admission.data.size).toBe(0);
@@ -300,6 +311,42 @@ describe('a fast message', () => {
 
         expect(joiner.sent).toHaveLength(1);
         expect(process.reads).toHaveLength(2);
+    });
+
+    it.each<[string, readonly [string, ...string[]], ALMessage['targets'], Readonly<{ reached: readonly string[]; reads: number; }>]>([
+        ['lists only a member who just joined', ['sender', 'one'], listing('joiner'), { reached: ['joiner'], reads: 2 }],
+        ['freezes its audience to a member who just joined', ['sender', 'one'], freezing('joiner'), { reached: ['joiner'], reads: 2 }],
+        ['is for a principal whose session just joined', ['sender', 'one'], toPrincipal('joiner'), { reached: ['joiner'], reads: 2 }],
+        ['lists a member who is there beside one who just joined', ['sender', 'one'], listing('one', 'joiner'), { reached: ['one'], reads: 1 }],
+        ['lists nobody', ['sender', 'one'], listing(), { reached: [], reads: 1 }],
+        ['lists only its sender', ['sender', 'one'], listing('sender'), { reached: [], reads: 1 }],
+        ['is for the other sessions of its sender', ['sender', 'one'], toPrincipal('sender'), { reached: [], reads: 1 }],
+        ['leaves out whom it lists', ['sender', 'one'], { ...listing('joiner'), exceptPeerIds: ['joiner'] }, { reached: [], reads: 1 }],
+        ['is for the whole room of a sender who is alone', ['sender'], { mode: 'broadcast', scope: 'room', groupRef: FAST_ROOM }, { reached: [], reads: 1 }]
+    ])('whose send %s asks the remembered room first', async (_name, remembered, targets, { reached, reads }) => {
+        const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(remembered));
+        const sockets = { one: await process.connect('one'), joiner: await process.connect('joiner') };
+        await process.hand(createFastMessage('before', { toPeerId: 'sender' }));
+        const readsBefore = process.reads.length;
+        process.store.room = createRtcSignalingRoom(['sender', 'one', 'joiner']);
+
+        await process.hand({ ...createFastMessage('jump'), targets });
+
+        expect(Object.entries(sockets).filter(([, { sent }]) => sent.length > 0).map(([name]) => name)).toEqual(reached);
+        expect(process.reads.length - readsBefore).toBe(reads - 1);
+    });
+
+    it('that lists only a member who is gone is refused by a read that started after it came, which those that wait share', async () => {
+        const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
+        const toGone = (name: string): ALMessage => ({ ...createFastMessage(name), targets: listing('gone') });
+        await process.hand(createFastMessage('before'));
+
+        await Promise.all(Array.from({ length: 10 }, (_, index) => process.hand(toGone(`together ${index}`))));
+        expect(process.reads).toHaveLength(2);
+        await process.hand(toGone('alone'));
+
+        expect(process.reads).toHaveLength(3);
+        expect(process.fastMessages.getCounts().dropped['not-members']).toBe(11);
     });
 
     it.each<[string, (room: GroupSnapshot) => GroupSnapshot]>([

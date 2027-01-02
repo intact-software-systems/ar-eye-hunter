@@ -24,6 +24,8 @@
     --ui-selected: #153e3c;
     --ui-warning: #ffd38a;
     --ui-danger: #ffaea5;
+    --save-app-paper: #121c26;
+    --save-app-ink: var(--ui-text);
     color: var(--ui-text);
 }
 

@@ -37,10 +37,14 @@ Whatever sends, accepts, appoints or changes reads `currentRoom`. `toShownRooms`
 | Invite, revoke, rotate codes, and govern members                              | `room-membership.ts`                                                              |
 | Read or conditionally extend a durable named room deadline                    | `deadlines/room-deadlines.ts`                                                     |
 | Run the room's shared move list, on the server or in the host's browser       | `move-list/rallar-room-move-list.ts`, imported directly from its path             |
+| Play one match of a room over its move list, opened when full or by a player  | `move-list/rallar-room-match.ts`, imported directly from its path                 |
 | Apply a targeted room mutation and accept its snapshot                        | `update-room.ts`                                                                  |
 | Resolve scope and fence replaced sessions or aborted operations               | `room-target.ts`, `room-session-fence.ts`                                         |
 | Observe current state, presence readiness, and accepted transport targets     | `room-state-store.ts`, `room-presence.ts`, `room-transport-target-observation.ts` |
 | Plan and observe formation/layout commands                                    | `formation/`                                                                      |
+
+In a room that plays one match after another, `playAgain()` of `rallar-room-match.ts` opens the next one after a
+result, or once none of an unfinished match's players is present, as the view's `canPlayAgain` says.
 
 The group-state workflows own command identity and HTTP retry policy. Creation,
 admission, and presence use `room-group-state-workflows.ts`; lifecycle/configuration

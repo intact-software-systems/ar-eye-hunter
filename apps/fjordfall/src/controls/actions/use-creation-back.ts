@@ -74,6 +74,8 @@ export function useCreationBack(studio: Studio, home: () => void) {
 
 function dismissTools() {
     const control = document.querySelector<HTMLElement>(
+        '.spatial-drawing [data-creation-back]'
+    ) ?? document.querySelector<HTMLElement>(
         '.inspector .power-change [data-creation-back]'
     ) ?? document.querySelector<HTMLElement>(
         '.inspector .placement-back'

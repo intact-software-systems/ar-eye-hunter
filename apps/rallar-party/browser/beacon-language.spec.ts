@@ -22,26 +22,15 @@ test('keeps the same invitation and seat across Norwegian and Japanese controls'
         await guest.getByLabel('言語').selectOption('nb');
         await expect(guest.getByText(/Beacon Dash.*5 ledige plasser/)).toBeVisible();
         await guest.getByRole('button', { name: 'Bli med' }).click();
-        await guest.getByRole('button', { name: 'Tastaturet er klart' }).click({ timeout: 30000 });
-        await expect(guest.getByText('Venter på verten')).toBeVisible({ timeout: 15000 });
+        await expect(guest.getByRole('button', { name: 'Start løpet' })).toBeEnabled({ timeout: 30000 });
+        await expect(guest.getByText('Alba')).toBeVisible();
+        await expect(guest.getByText('Dawn Du')).toBeVisible();
         await guest.getByLabel('Språk').selectOption('ja');
-        await expect(guest.getByText('主催者を待っています')).toBeVisible();
+        await expect(guest.getByRole('button', { name: 'レース開始' })).toBeEnabled();
         await expect(guest.getByRole('link', { name: 'ゲームを退出' })).toBeVisible();
         await expect(guest.getByText('日本語 · かな', { exact: true })).toBeVisible();
     }
     finally {
         await guest.close();
     }
-});
-
-test('translates a public viewer without changing its selected audience or clearing a draft', async ({ page }) => {
-    await page.goto('/beacon-dash?watch=10000000-0000-4000-8000-000000000000');
-    await page.getByLabel('Username').fill('visitor');
-    await page.getByLabel('Language').selectOption('nb');
-    await expect(page.getByLabel('Brukernavn')).toHaveValue('visitor');
-    await expect(page.getByRole('button', { name: 'Logg inn' })).toBeVisible();
-    await page.getByLabel('Språk').selectOption('ja');
-    await expect(page.getByLabel('ユーザー名')).toHaveValue('visitor');
-    await expect(page.getByRole('button', { name: 'ログイン' })).toBeVisible();
-    await expect(page.getByRole('link', { name: '観戦を終了' })).toBeVisible();
 });

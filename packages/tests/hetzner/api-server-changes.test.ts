@@ -62,9 +62,8 @@ describe('the automatic update of the API', () => {
         { name: '#1453, a player who leaves after the server ended their presence', files: ['apps/api-v1/resources/api-v1-openapi.yaml', apiFile] },
         { name: 'a private game handler', files: ['apps/api-v1/src/game/hosted-games.ts'] },
         { name: 'Game Night destinations', files: ['apps/rallar-game-night/night-event-policy.ts'] },
-        { name: 'a Crazy Eights rule', files: ['apps/rallar-cards/src/eights/eights-rules.ts'] },
         { name: 'Sketch rules', files: ['apps/rallar-party/sketch.ts'] },
-        { name: 'a Hearts rule', files: ['apps/rallar-cards/src/hearts/hearts-rules.ts'] },
+        { name: 'the rules version of Hearts', files: ['apps/rallar-cards/public-description.ts'] },
         { name: 'a Trivia round', files: ['apps/rallar-party/server/trivia-game.ts'] },
         { name: 'a migration', files: ['apps/api-v1/prisma/migrations/1/migration.sql'] },
         { name: 'a setting of the API', files: ['apps/api-v1/resources/configuration/defaults-config.json'] }
@@ -82,6 +81,7 @@ describe('the automatic update of the API', () => {
     it.for([
         pageFile,
         'apps/rallar-cards/src/hearts-entry.tsx',
+        'apps/rallar-cards/src/hearts/hearts-rules.ts',
         'packages/shared-web/browser/rallar.ts',
         'packages/shared/README.md',
         'packages/shared/alm/a.test.ts',
@@ -183,5 +183,7 @@ describe('the automatic update of the API', () => {
 
         expect(loaded.length).toBeGreaterThan(1_000);
         expect(uncounted).toEqual([]);
+        // Beacon Dash runs in its players' pages. The API only knows its description, for the settings of Game Night.
+        expect(loaded.filter((file) => file.includes('beacon'))).toEqual([]);
     }, 30_000);
 });

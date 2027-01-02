@@ -28,6 +28,13 @@ describe('a list that a browser hosts', () => {
         expect(await room.answer(room.browser('cy').append(1, 'watching'))).toEqual({ status: 'refused', code: 'not-present-player' });
     });
 
+    it('hides no values', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        const deal = { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], pass: null } as const;
+        expect(await room.answer(room.browser('ben').change(deal, 'deal-request-number-0001'))).toEqual({ status: 'refused', code: 'server-only' });
+        await expect(room.browser('ben').list.readShare()).rejects.toThrow(/deals no values/);
+    });
+
     it('sends nothing and reads nothing from the server while no one plays', async () => {
         const room = await openRoom(['ada', 'ben']);
         await play(room, ['ada', 'ben'], [1, 2]);
@@ -243,30 +250,13 @@ describe('a host that goes away', () => {
         await play(room, ['ada', 'ben'], [4, 5]);
     });
 
-    it('ends the game when the host played and stays away for a minute', async () => {
-        const room = await openRoom(['ada', 'ben', 'cy']);
-        await play(room, ['ada', 'ben', 'cy'], [1, 4]);
-        room.vanish('ada');
-        await room.advance(59_000);
-        expect(room.browser('ben').last.status).toBe('stale');
-        await room.advance(10_000);
-        for (const name of ['ben', 'cy']) {
-            expect(room.browser(name).last).toMatchObject({ status: 'ended', reason: 'host-left', list: { lastNumber: 4 } });
-            expect(valuesOf(room, name)).toEqual(upTo(4));
-        }
-        expect(await room.answer(room.browser('ben').append(5, 'move 5'))).toEqual({ status: 'refused', code: 'list-unavailable' });
-        expect(await room.answer(room.browser('ben').open('list-2'))).toMatchObject({
-            status: 'opened',
-            list: { seats: [{ principalId: 'ben' }, { principalId: 'cy' }] }
-        });
-    });
-
-    it('ends the game at once when the host leaves the room', async () => {
+    it('goes on at once under a new host when the host leaves the room', async () => {
         const room = await openRoom(['ada', 'ben']);
         await play(room, ['ada', 'ben'], [1, 2]);
         room.leave('ada');
-        await room.advance(8_000);
-        expect(room.browser('ben').last).toMatchObject({ status: 'ended', reason: 'host-left' });
+        await room.advance(2_000);
+        await play(room, ['ben'], [3, 4]);
+        expect(valuesOf(room, 'ben')).toEqual(upTo(4));
     });
 
     it('goes on under a new host when the lost host only watched', async () => {
@@ -336,14 +326,16 @@ describe('a host that resigns', () => {
     it('stays the host when the successor does not confirm the list', async () => {
         const room = await openRoom(['ada', 'ben']);
         await play(room, ['ada', 'ben'], [1, 2]);
-        room.carry = ({ from }) => from === 'ben' ? [] : [10];
+        room.carry = ({ to }) => to === 'ben' ? [] : [10];
+        void room.browser('ada').append(3, 'move 3');
         expect(await room.answer(room.browser('ada').list.handOver({ principalId: 'ben' }))).toEqual({
             status: 'refused',
             code: 'successor-behind'
         });
         room.carry = () => [10];
         expect(room.hostName).toBe('ada');
-        await play(room, ['ada', 'ben'], [3, 4]);
+        await play(room, ['ada', 'ben'], [4, 5]);
+        expect(valuesOf(room, 'ben')).toEqual(upTo(5));
     });
 
     it('stays the host when the room refuses the appointment', async () => {
@@ -367,19 +359,10 @@ describe('a host that resigns', () => {
         expect(await room.answer(room.browser('ben').list.handOver({ principalId: null }))).toMatchObject({ code: 'not-host' });
         expect(await room.answer(room.browser('ada').list.handOver({ principalId: 'cy' }))).toMatchObject({ code: 'no-successor' });
     });
-
-    it('takes the next host for the one who left when that one leaves too', async () => {
-        const room = await openRoom(['ada', 'ben', 'cy']);
-        await room.answer(room.browser('ada').list.handOver({ principalId: 'ben' }));
-        await room.advance(8_000);
-        room.leave('ben');
-        await room.advance(8_000);
-        expect(room.browser('cy').last).toMatchObject({ status: 'ended', reason: 'host-left' });
-    });
 });
 
 describe('two appointments', () => {
-    it('lets no page take a move from a host that was replaced and does not know it', async () => {
+    it('lets no page take a move from a host that was replaced, until that one is back as a player', async () => {
         const room = await openRoom(['ada', 'ben', 'cy']);
         await play(room, ['ada', 'ben', 'cy'], [1, 2]);
         const ada = room.browser('ada');
@@ -403,7 +386,10 @@ describe('two appointments', () => {
         room.carry = () => [10];
         ada.events!.connectionReturned();
         await room.advance(8_000);
-        expect(ada.last).toMatchObject({ status: 'diverged', lostMoves: [{ number: 3, value: 'too late' }] });
+        for (const name of ['ada', 'ben', 'cy']) {
+            expect(room.browser(name).last.status).toBe('current');
+            expect(valuesOf(room, name)).toEqual([...upTo(2), 'too late']);
+        }
     });
 
     it('shows a page that holds an accepted move which the host lacks that the lists differ', async () => {

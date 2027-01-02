@@ -22,30 +22,12 @@ env:
   # What the API servers run or are rolled out with. A test checks it against the files they load.
   API_SERVER_PATHS: |
     apps/api-v1
-    apps/rallar-table/server/checkers-court.ts
     apps/rallar-table/public-description.ts
     apps/rallar-game-night/night-event-policy.ts
     apps/rallar-game-night/night-activities.ts
-    apps/rallar-table/src/checkers/checkers.ts
-    apps/rallar-table/src/checkers/is-position.ts
-    apps/rallar-table/src/checkers/movement.ts
     apps/rallar-table/src/games.ts
-    apps/rallar-table/src/party/games.ts
-    apps/rallar-table/src/table-match.ts
-    apps/rallar-table/src/table-participants.ts
-    apps/rallar-cards/server
-    apps/rallar-cards/src/card-deck.ts
-    apps/rallar-cards/src/card-seats.ts
-    apps/rallar-cards/src/eights/eights-rules.ts
-    apps/rallar-cards/src/eights/eights-view.ts
-    apps/rallar-cards/src/hearts/hearts-hand.ts
-    apps/rallar-cards/src/hearts/hearts-rules.ts
-    apps/rallar-cards/src/hearts/hearts-scores.ts
-    apps/rallar-cards/src/hearts/hearts-view.ts
     apps/rallar-cards/public-description.ts
     apps/rallar-party/server
-    apps/rallar-party/beacon-course.ts
-    apps/rallar-party/beacon-protocol.ts
     apps/rallar-party/trivia.ts
     apps/rallar-party/sketch.ts
     apps/rallar-party/public-description.ts
@@ -159,7 +141,8 @@ jobs:
   run:
     name: ${{ matrix.manifest_id }}
     needs: [selection, prepare]
-    if: needs.selection.outputs.selected == 'true' && needs.prepare.result == 'success'
+    # While API rollouts are on hold, the API runs another build than this commit.
+    if: needs.selection.outputs.selected == 'true' && needs.prepare.result == 'success' && needs.prepare.outputs.held != 'true'
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -203,7 +186,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Confirm the API runs this commit
-        if: needs.selection.outputs.rollout_only == 'true' && needs.prepare.result == 'success'
+        if: needs.selection.outputs.rollout_only == 'true' && needs.prepare.result == 'success' && needs.prepare.outputs.held != 'true'
         uses: ./.github/actions/confirm-running-build
         with:
           build-urls: https://api.rallar.intactss.com/api/time
@@ -219,6 +202,7 @@ jobs:
           SELECTION_RESULT: ${{ needs.selection.result }}
           PREFLIGHT_RESULT: ${{ needs.preflight.result }}
           PREPARE_RESULT: ${{ needs.prepare.result }}
+          HELD: ${{ needs.prepare.outputs.held }}
           RUN_RESULT: ${{ needs.run.result }}
         run: |
           outcome="$(node scripts/hosted-rallar/distributed-validation-risk.mjs conclude \
@@ -229,6 +213,7 @@ jobs:
             --selection-result "$SELECTION_RESULT" \
             --preflight-result "$PREFLIGHT_RESULT" \
             --prepare-result "$PREPARE_RESULT" \
+            --held "$HELD" \
             --run-result "$RUN_RESULT")"
           echo "::notice title=What this run did::${outcome}"
           printf '### What this run did\n\n%s\n' "${outcome}" >> "$GITHUB_STEP_SUMMARY"

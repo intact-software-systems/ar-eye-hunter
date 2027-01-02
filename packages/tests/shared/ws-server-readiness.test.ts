@@ -17,6 +17,7 @@ import {
     onTestFinished,
     vi
 } from 'vitest';
+import { decodeSentALMessage } from './al-contracts/wire-form/decode-sent-al-message.ts';
 import { drainEngine } from './alm/outbound-runtime-test-fixture.ts';
 import { attachTestWebSocket } from './websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from './websocket/test-web-socket.ts';
@@ -69,7 +70,7 @@ describe('WS server pre-submission readiness', () => {
         await vi.advanceTimersByTimeAsync(51);
         await drainEngine(engine);
         expect(native.sent).toHaveLength(1);
-        expect(JSON.parse(native.sent[0])).toMatchObject({ id: message.id, constraints: message.constraints });
+        expect(decodeSentALMessage(native.sent[0])).toMatchObject({ id: message.id, constraints: message.constraints });
     });
 
     it('expires waiting physical work before a connection reopens at the original deadline', async () => {

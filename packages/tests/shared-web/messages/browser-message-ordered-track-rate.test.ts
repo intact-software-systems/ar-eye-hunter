@@ -20,6 +20,7 @@ import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     createOriginOverlay,
     createOriginSnapshot,
@@ -174,7 +175,7 @@ async function openOrderedTrackFixture(
 /** The msgIds the carriers wrote: the frames the WS socket and the RTC overlay's next hops were handed. */
 function readWrittenMsgIds(carriers: OrderedTrackFixture): readonly string[] {
     return [
-        ...carriers.socket.sent.map((frame) => (JSON.parse(frame) as ALMessage).id.msgId),
+        ...carriers.socket.sent.map((frame) => decodeSentALMessage(frame).id.msgId),
         ...carriers.rtc.channels.b!.sent.map((sent) => sent.id.msgId),
         ...carriers.rtc.channels.c!.sent.map((sent) => sent.id.msgId)
     ];

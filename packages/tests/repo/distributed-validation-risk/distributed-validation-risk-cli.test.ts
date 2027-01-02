@@ -162,6 +162,7 @@ function conclude(input: {
         'selection-result': input.selection ?? 'success',
         'preflight-result': preflight,
         'prepare-result': prepare,
+        held: prepare === 'success' ? 'false' : '',
         'run-result': run
     };
     return spawnSync(

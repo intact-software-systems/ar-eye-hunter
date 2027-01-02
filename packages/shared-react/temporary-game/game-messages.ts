@@ -7,13 +7,20 @@ export const englishGameMessages = {
     returnToNight: 'Return to Game Night',
     exit: 'Exit game',
     reconnecting: 'Connection lost. Trying again…',
-    actionError: (message: string, _retry: boolean) => message,
-    retryAction: 'Retry action',
+    listError: (message: string) => message,
+    notConnected: 'This page is not connected.',
+    playHere: 'Play here',
+    sendingMove: 'Sending your move…',
+    moveUnanswered: 'Your move has not arrived yet. Trying again…',
+    moveRefused: 'Your move did not count.',
+    moveOvertaken: 'Your move did not count, because another move came first.',
+    gameTooLong: 'Your move did not count, because this game has reached its longest length.',
+    tableSeatEnded: 'Your seat at this table has ended.',
+    /** The server names no cause. Most seats in a private room end with the room, and the others are told how it works too. */
+    roomSeatEnded: (hours: number) =>
+        `Your seat in this room has ended. A room lasts at most ${hours} hours. Exit the game to host or join another.`,
     checkingSeat: 'Checking your seat…',
-    reconnect: 'Reconnect',
     privateOnly: 'Private · Hidden from discovery. Public listing is unavailable for guest games.',
-    separatePublication:
-        'Private invitation · Hidden from discovery. Arena publication is a separate choice for each match.',
     playerAccess: 'Anyone with this link can preview the room name and open seats, then request entry.',
     watcherAccess: 'Anyone with this link can take the one read-only spot if it’s free.',
     previewPending: 'Checking invitation…',
@@ -34,53 +41,7 @@ export const englishGameMessages = {
     scanJoin: 'Scan to join the private game',
     watchLink: 'Watch link',
     privateLink: 'Private link',
-    invitePlayers: 'Invite players',
-    viewingUnavailable: 'This viewing link is unavailable.',
-    watch: 'Watch',
-    exhibition: 'View exhibition',
-    viewerAccess: (workspace: string) =>
-        'Sign in with Rallar for read-only access in ' + workspace + '. You won’t join the room or take a seat.',
-    exitViewer: 'Exit viewer',
-    checkingAccess: 'No current view. Checking access…',
-    signedIn: (name: string) => 'Signed in as ' + name,
-    signOut: 'Sign out',
-    signingIn: 'Signing in…',
-    signInFailed: 'Could not sign in. Check your account and try again.',
-    username: 'Username',
-    password: 'Password',
-    signIn: 'Sign in',
-    checkingArena: 'Checking Arena availability…',
-    audience: 'Arena audience',
-    listed: 'Public',
-    private: 'Private',
-    approvals: (consents: number, players: number) => `This match only · ${consents} of ${players} players agreed`,
-    discoverable: (game: string, workspace: string) =>
-        `Eligible signed-in viewers of ${game} in workspace ${workspace} can discover a public match.`,
-    preview: (game: string) =>
-        `Preview · ${game} in progress · Only chosen aliases appear in player search. No joining or replay.`,
-    permission:
-        'With everyone’s consent, the host can publish and separately allow read-only Watch or Arena TV. Private invitations stay separate.',
-    approval:
-        'Sign in with Rallar to approve this match. Your guest seat stays separate. Signing out won’t withdraw consent.',
-    publicationError: (message: string) => message,
-    noConfirmation: 'No confirmation. Check the current audience before retrying.',
-    confirmed: 'Confirmed',
-    on: 'on',
-    off: 'off',
-    agreed: (alias: string | null) =>
-        `You agreed to publication ${alias ? 'as ' + alias : 'anonymously'}. Withdrawing hides this match.`,
-    removeAlias: 'Remove alias',
-    withdraw: 'Withdraw consent',
-    hide: 'Hide listing',
-    showMe: 'Show me in Discover',
-    alias: 'Public alias',
-    showAlias: 'Show alias',
-    consent: 'Allow publication',
-    hostApproval: 'Host approval',
-    allowWatch: 'Allow Watch',
-    allowTv: 'Allow Arena TV',
-    update: 'Update publication',
-    publish: 'Publish'
+    invitePlayers: 'Invite players'
 };
 
 export const GameMessagesContext = createContext(englishGameMessages);

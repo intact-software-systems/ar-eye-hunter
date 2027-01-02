@@ -61,7 +61,7 @@ export function startAtCreation(session: SimulationState, { id, aspect = 1, meet
             session.shoreView = createShoreView(body, session.objects);
         }
         else {
-            frameArrival(player, space);
+            frameArrival(player, space, body);
         }
     }
     else if (body.item.abilities?.enabled.some(controlsMotion) || (session.game && body.item.abilities?.rideable)) {

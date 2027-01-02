@@ -1,3 +1,5 @@
+import '@shared-web/browser/app-install/save-app-offer.css';
+import { startSaveAppOffer } from '@shared-web/browser/app-install/start-save-app-offer.ts';
 import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 
 import './style.css';
@@ -6,6 +8,7 @@ const root = document.getElementById('app');
 if (!root) {
     throw new Error('Application root is missing.');
 }
+startSaveAppOffer();
 const lifetime = new AbortController();
 let current: { stop(): void | Promise<void>; } | undefined;
 let teardown: Promise<void> = import.meta.hot?.data.teardown ?? Promise.resolve();

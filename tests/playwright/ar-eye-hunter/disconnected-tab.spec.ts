@@ -230,6 +230,30 @@ roomBrowserTest('a dropped socket that reconnects by itself shows no notice', as
     await expect(activeArena(page)).toContainText(arena);
 });
 
+roomBrowserTest(
+    'a visible player without a network reads in every place that the page is returning to the arena',
+    async ({ page, guest: bob }) => {
+        const network = await RoomSocketInterruption.install(bob);
+        const arena = await createArena(page, 'alice');
+        await signInRoomPlayer(bob, 'bob', 'arena');
+        await bob.getByRole('button', { name: 'Quick Join', exact: true }).click();
+        await expect(activeArena(bob)).toContainText(arena);
+        const entryPanel = bob.getByRole('region', { name: 'Shared room entry', exact: true });
+        await expect(entryPanel).toContainText('Entered ');
+
+        await network.disconnect();
+        await expect(bob.getByText('Rejoining arena...', { exact: true })).toBeVisible();
+        await expect(entryPanel).toContainText('Still trying to connect you', { timeout: 1_000 });
+        await expect(entryPanel).not.toContainText('Entered ');
+
+        await network.reconnect();
+        await expect(bob.getByText('Rejoining arena...', { exact: true })).toHaveCount(0);
+        await expect(entryPanel).toContainText('Entered ');
+        await expect(entryPanel).not.toContainText('Still trying to connect you');
+        await expect(activeArena(bob)).toContainText(arena);
+    }
+);
+
 for (const device of ['iPhone 14 Pro', 'iPhone 14 Pro landscape'] as const) {
     roomBrowserTest(`the notice fits an ${device} and can be tapped`, async ({ browser, baseURL }, testInfo) => {
         const { defaultBrowserType: _, ...phone } = devices[device];

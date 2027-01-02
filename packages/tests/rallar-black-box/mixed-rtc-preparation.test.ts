@@ -88,22 +88,26 @@ it('materializes the complete fleet in one isolated room and rejects unbounded c
     }
 });
 
-it.each([15, 25, 50])('scopes the %i per provider manifest and refuses implicit large dispatch', (count) => {
-    const size = String(count);
+it.each([
+    ['15', '15'],
+    ['25', '25'],
+    ['50', '25'],
+    ['50', '50']
+])('scopes the %s + %s manifest and refuses implicit large dispatch', (github, cloudflare) => {
     const root = mkdtempSync(join(tmpdir(), 'qualification-'));
     const directory = 'scripts/hosted-rallar/mixed-rtc/';
     try {
-        const prepare = spawnSync(process.execPath, [directory + 'prepare.ts', 'large', root, size, size], { encoding: 'utf8' });
+        const prepare = spawnSync(process.execPath, [directory + 'prepare.ts', 'large', root, github, cloudflare], { encoding: 'utf8' });
         expect(prepare.status, prepare.stderr).toBe(0);
         const manifest = JSON.parse(readFileSync(join(root, 'large', 'manifest.json'), 'utf8'));
         expect(decodeDistributedRunManifest(manifest).left).toBeUndefined();
-        expect(manifest.targetPolicy.expectedParticipantCount).toBe(count * 2);
+        expect(manifest.targetPolicy.expectedParticipantCount).toBe(Number(github) + Number(cloudflare));
         expect(manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(419);
         expect(manifest.group.groupId).toBe('large');
         expectCoordinatedControl(manifest.recipes[0].recipe.commands, 'large');
         const result = spawnSync(
             process.execPath,
-            ['--import', join(import.meta.dirname, 'mixed-rtc-control-server-double.ts'), directory + 'dispatch.ts', 'trial', size, size],
+            ['--import', join(import.meta.dirname, 'mixed-rtc-control-server-double.ts'), directory + 'dispatch.ts', 'trial', github, cloudflare],
             { env: { CLOUDFLARE_ACCOUNT_ID: 'test', RALLAR_CONTROL_READ_TOKEN: 'operator', PATH: root } }
         );
         expect(result.status).toBe(2);

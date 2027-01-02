@@ -13,7 +13,7 @@ info:
     Production deployments select the exact immutable profile with
     `RALLAR_API_CONFIGURATION_PROFILE=prod`. It uses PostgreSQL and PostgreSQL
     pub/sub, exact HTTPS/WSS public URLs and CORS origins, strict state read
-    authorization, Metered TURN credentials, and an explicit black-box
+    authorization, TURN credentials, and an explicit black-box
     operator-token issuer. A new account there needs the invitation code or an
     administrator, and the server accepts no bundled demo login and no session
     of a bundled client. Select `prod-hardened` for forced production
@@ -817,8 +817,12 @@ paths:
       summary: Read ICE servers
       description: |
         Returns ICE/TURN configuration for authenticated WebRTC clients.
-        Production deployments should use `RALLAR_ICE_MODE=metered` with
-        `METERED_APP_NAME` and `METERED_API_KEY`; `RALLAR_ICE_MODE=local`
+        Production deployments should use `RALLAR_ICE_MODE=cloudflare` with
+        `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN`, or
+        `RALLAR_ICE_MODE=metered` with `METERED_APP_NAME` and
+        `METERED_API_KEY`. In the `cloudflare` mode those two Metered values
+        name a reserve, which is returned only while Cloudflare gives no
+        credentials. `RALLAR_ICE_MODE=local`
         returns an empty ICE server list for local/demo validation.
       security:
         - bearerAuth: []
@@ -1631,15 +1635,63 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/shares/{deal}:
+    get:
+      tags: [Group State]
+      summary: Read the caller's own share of a deal
+      description: >-
+        Answers a current room member who holds a seat in the room's current list, and only with that seat's share. The
+        share after a pass holds what the seat kept and received, once every seat has passed. A member without a seat
+        and a former member receive 403. A deal that the current list does not have is a 404.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+        - name: deal
+          in: path
+          required: true
+          description: The number of the deal's entry in the list.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: The caller's share as it is now.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema:
+                type: string
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomShare'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/{requestId}:
     post:
       tags: [Group State]
-      summary: Open a move list, append a move or report a result
+      summary: Open a move list, append a move, deal or pass hidden values, or report a result
       description: >-
         One idempotent AppInbox change: a retry with the same request ID and body receives the same outcome. The server
         fixes the seats from the players present when the list opens, and assigns each move its number, seat and time.
         It never judges a move, a turn or a result. A refusal is a 200 outcome with a code. An accepted move removes
-        the reports made before it. The players' word is the only basis of a result.
+        the reports made before it. The players' word is the only basis of a result. A deal is shuffled once, so a
+        retry changes no share. The server does not interpret dealt values, and only the read of a share shows one.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -8362,8 +8414,8 @@ components:
             fastMessages:
               type: object
               description: >-
-                What became of the messages applications sent with `reliability: 'fast'` that this API process took,
-                since it started. Process-local and counted in memory: a restart resets it.
+                What became of the messages applications sent with `reliability: 'fast'` and of their live values over
+                WebSocket that this API process took, since it started. Process-local and counted in memory: a restart resets it.
               required: [counts, processLocal]
               properties:
                 counts:
@@ -10241,7 +10293,9 @@ components:
           $ref: '#/components/schemas/WsTopicFanout'
         allowImplicitUserTopics:
           type: boolean
-          description: Whether the server carries an undeclared `app.*` or `room.*` topic as a `members` topic.
+          description: >-
+            Whether the server carries an undeclared `app.*` or `room.*` topic. It is a `members` topic, except that an id
+            that starts with `room.granted.` is always `granted`.
         topics:
           type: array
           items:
@@ -10268,7 +10322,8 @@ components:
       type: object
       description: >-
         A declared topic. A declaration without `typeId` meets every type id on its topic; the first declaration a
-        message's topic id and type id meet decides it. `fanout` is resolved, never left to the default.
+        message's topic id and type id meet decides it. `fanout` is resolved, never left to the default. A topic id that
+        starts with `room.granted.` is granted whether or not it is declared.
       required: [topicId, participation, fanout]
       properties:
         topicId:
@@ -11113,12 +11168,78 @@ components:
       type: object
       additionalProperties: false
       required: [number, seat, acceptedAtEpochMs, value]
+      description: One entry of the list. It holds at most one of `dealt`, `passed` and `proof`.
       properties:
         number: { type: integer, minimum: 1, maximum: 2000 }
         seat: { type: integer, minimum: 1, maximum: 32 }
         acceptedAtEpochMs: { type: integer, minimum: 0 }
         value:
-          description: The player's JSON value of at most 4096 bytes, stored without interpretation.
+          description: >-
+            The player's JSON value of at most 4096 bytes, stored without interpretation. Null on a deal and on a pass.
+        dealt: { $ref: '#/components/schemas/RoomDeal' }
+        passed: { $ref: '#/components/schemas/RoomPass' }
+        proof: { $ref: '#/components/schemas/RoomShareProof' }
+
+    RoomDealTexts:
+      type: array
+      uniqueItems: true
+      items: { type: string, minLength: 1 }
+
+    RoomPassRule:
+      type: object
+      additionalProperties: false
+      required: [count, offset]
+      description: >-
+        Every seat gives `count` values once to the seat `offset` places further. No seat receives before every seat gave.
+      properties:
+        count: { type: integer, minimum: 1 }
+        offset: { type: integer, minimum: 1 }
+
+    RoomDeal:
+      type: object
+      additionalProperties: false
+      required: [values, pass]
+      description: A deal as everyone sees it, with the values in the order that the player named them.
+      properties:
+        values: { $ref: '#/components/schemas/RoomDealTexts' }
+        pass:
+          oneOf:
+            - $ref: '#/components/schemas/RoomPassRule'
+            - type: 'null'
+
+    RoomPass:
+      type: object
+      additionalProperties: false
+      required: [deal]
+      description: The seat passed in this deal. The passed values are not public.
+      properties:
+        deal: { type: integer, minimum: 1 }
+
+    RoomShareProof:
+      type: object
+      additionalProperties: false
+      required: [deal, holds, lacks]
+      description: >-
+        The server takes the move only when the seat's share contains all of `holds` and none of `lacks`. Both are
+        public. The share stays as it is, so a value that was played before is still held.
+      properties:
+        deal: { type: integer, minimum: 1 }
+        holds: { $ref: '#/components/schemas/RoomDealTexts' }
+        lacks: { $ref: '#/components/schemas/RoomDealTexts' }
+
+    RoomShare:
+      type: object
+      additionalProperties: false
+      required: [deal, values, passed]
+      description: One seat's share of a deal.
+      properties:
+        deal: { type: integer, minimum: 1 }
+        values: { $ref: '#/components/schemas/RoomDealTexts' }
+        passed:
+          description: What the seat passed, or null when it has not.
+          oneOf:
+            - $ref: '#/components/schemas/RoomDealTexts'
+            - type: 'null'
 
     RoomMoveListResult:
       type: object
@@ -11185,11 +11306,21 @@ components:
           required: [action, listId, rulesId]
           description: >-
             Opens a list for the players present now, or returns the current list when it has this id and rules id. A new
-            id replaces the current list once that has a result or none of its seats is present.
+            id replaces the current list once that has a result or none of its seats is present. In the court room of an
+            event, only the list whose id is `eventRoom.destination.matchId` opens, and only while at least
+            `eventRoom.destination.minimumPlayers` of the court's players are present, or all `maxMembers` of them when the
+            court names no minimum. Another id is refused as `another-match`, too few players as `players-missing`.
           properties:
             action: { type: string, const: open }
             listId: { $ref: '#/components/schemas/RoomMoveListId' }
             rulesId: { $ref: '#/components/schemas/RoomMoveListId' }
+            seatCount:
+              type: integer
+              minimum: 1
+              maximum: 32
+              description: >-
+                Opens only while exactly this many players are present. Fewer are refused as `players-missing` and more
+                as `too-many-players`. Without it the list seats whoever is present.
         - type: object
           additionalProperties: false
           required: [action, listId, expectedNumber, value]
@@ -11198,7 +11329,36 @@ components:
             listId: { $ref: '#/components/schemas/RoomMoveListId' }
             expectedNumber: { type: integer, minimum: 1 }
             value:
-              description: JSON of at most 4096 bytes. All moves of a list together hold at most 1048576 bytes.
+              description: >-
+                A JSON value. It and the proof together hold at most 4096 bytes, and all moves of a list together at
+                most 1048576 bytes.
+            proof: { $ref: '#/components/schemas/RoomShareProof' }
+        - type: object
+          additionalProperties: false
+          required: [action, listId, expectedNumber, values, pass]
+          description: >-
+            Shuffles the values and gives every seat the same number of them. The entry may hold at most 4096 bytes.
+            `uneven-deal` refuses values that do not divide by the seats and a pass that does not fit.
+          properties:
+            action: { type: string, const: deal }
+            listId: { $ref: '#/components/schemas/RoomMoveListId' }
+            expectedNumber: { type: integer, minimum: 1 }
+            values: { $ref: '#/components/schemas/RoomDealTexts' }
+            pass:
+              oneOf:
+                - $ref: '#/components/schemas/RoomPassRule'
+                - type: 'null'
+        - type: object
+          additionalProperties: false
+          required: [action, listId, deal, values]
+          description: >-
+            Passes values of the seat's own share. It names no expected number, because all seats may pass at once.
+            `values-not-held` refuses values that the seat lacks and a wrong number of them.
+          properties:
+            action: { type: string, const: pass }
+            listId: { $ref: '#/components/schemas/RoomMoveListId' }
+            deal: { type: integer, minimum: 1 }
+            values: { $ref: '#/components/schemas/RoomDealTexts' }
         - type: object
           additionalProperties: false
           required: [action, listId, lastNumber, value]
@@ -11241,6 +11401,8 @@ components:
       enum:
         - not-present-player
         - too-many-players
+        - another-match
+        - players-missing
         - rules-differ
         - list-in-use
         - list-unavailable
@@ -11252,6 +11414,13 @@ components:
         - result-too-large
         - move-limit
         - list-too-large
+        - server-only
+        - uneven-deal
+        - deal-unavailable
+        - pass-open
+        - pass-closed
+        - values-not-held
+        - values-held
 
     RoomDeadline:
       type: object
@@ -13709,7 +13878,11 @@ components:
                 properties:
                   occurrence: { type: integer, minimum: 1 }
                   availableSeats: { type: integer, minimum: 0 }
-                  accepted: { const: true, description: The current court result was collected. }
+                  accepted:
+                    description: >-
+                      The current court result was collected. The value says who vouches for it: the game's server
+                      (`server-validated`), or every player of the match reporting the same (`player-agreed`).
+                    enum: [server-validated, player-agreed]
         queuePosition:
           description: One-based position among waiting parties for the chosen activity.
           type: integer

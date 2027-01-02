@@ -13,6 +13,7 @@ import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/rou
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
@@ -54,7 +55,7 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
             await publishArenaTournamentSnapshot(router, snapshot);
             await waitForFrames(player, spectator);
             await Promise.all([player, spectator].map(async ([text]) => {
-                const message = decodeALMessageValue(JSON.parse(text)).right!;
+                const message = decodeALMessageValue(parseALWireText(text)).right!;
                 assert.ok(isArenaTournamentFrameMessage(message, snapshot.binding));
                 assert.deepEqual(
                     await decodeArenaTournamentFrame(JSON.parse(message.payload.resource)),
@@ -190,7 +191,7 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
                 await game.storage.sql`update resource_inbox set next_ts = now() at time zone 'UTC' where ri_topic_id = ${ARENA_TOURNAMENT_FINISH_TOPIC}`;
                 assert.equal(await restart.outbox.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0)), 1);
                 await waitForFrames(frames);
-                const message = decodeALMessageValue(JSON.parse(frames[0])).right!;
+                const message = decodeALMessageValue(parseALWireText(frames[0])).right!;
                 assert.ok(isArenaTournamentFrameMessage(message, terminal.binding));
                 assert.deepEqual(
                     await decodeArenaTournamentFrame(JSON.parse(message.payload.resource)),

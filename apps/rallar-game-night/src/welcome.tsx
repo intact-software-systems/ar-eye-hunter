@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CatalogueCard, CatalogueHeading } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { InvitationPreview, privateHostingNotice } from '@shared-react/temporary-game/game-invitations.tsx';
 
-import { isBeaconCourse, type BeaconCourse } from '../../rallar-party/beacon-course.ts';
+import { isBeaconCourse, type BeaconCourse } from '../../rallar-party/public-description.ts';
 import { enterEvening, type Entry, type Evening } from './evening.ts';
 import { TypingCourtFields } from './typing-court.tsx';
 

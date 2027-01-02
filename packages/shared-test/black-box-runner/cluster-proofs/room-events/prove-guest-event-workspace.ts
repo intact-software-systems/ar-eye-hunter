@@ -41,28 +41,6 @@ export async function proveGuestEventWorkspace(origin: string, scope: StateScope
     assert.equal(denied.status, 403);
 }
 
-export async function proveOneCoursePerEvening(origin: string): Promise<void> {
-    const path = '/api/state/apps/rallar-game-night/workspaces/default/guest-events';
-    const request = origin + toApiMutationRequestPath(path, crypto.randomUUID());
-    const body = {
-        guestSecret: randomBytes(32).toString('hex'),
-        invitationVerifier: await hashRoomInvitationSecret(randomBytes(32).toString('hex')),
-        courtCapacities: [6, 6, 6]
-    };
-    const create = async (course: string) => {
-        const courtActivities = ['beacon-dash-en', 'trivia', course];
-        const response = await fetch(request, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ ...body, courtActivities })
-        });
-        await response.body?.cancel();
-        return response.status;
-    };
-    assert.equal(await create('beacon-dash-ja-kana'), 400);
-    assert.equal(await create('beacon-dash-en'), 200);
-}
-
 async function rejectForgedLaunches(origin: string, admission: TemporaryRoomAdmission): Promise<void> {
     const { room, access } = admission;
     const path = origin + '/api/state/apps/' + encodeURIComponent(room.applicationId) + '/workspaces/' +

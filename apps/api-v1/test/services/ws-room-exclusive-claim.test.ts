@@ -8,10 +8,10 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_NACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALNackPayload, decodeALReceiptPayload } from '@shared/al-contracts/al-control-value-codec.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { createGroupSnapshot } from '../../../../packages/tests/shared-server/rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
+import { decodeSentALMessage } from '../../../../packages/tests/shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     createLiveRoomRuntime,
     letRoomSendsRun,
@@ -219,7 +219,7 @@ async function waitPastExpiry(message: ALMessage): Promise<void> {
 
 function readPickupSends(sent: readonly RoomLiveSend[]): readonly (readonly [string, string])[] {
     return sent
-        .map((send) => [send.sessionId, decodePersistedALMessage(send.encoded)] as const)
+        .map((send) => [send.sessionId, decodeSentALMessage(send.encoded)] as const)
         .filter(([, message]) => message.route.topicId === 'room.pickup')
         .map(([sessionId, message]) => [sessionId, message.id.msgId] as const);
 }
@@ -227,7 +227,7 @@ function readPickupSends(sent: readonly RoomLiveSend[]): readonly (readonly [str
 function readNackReasons(sent: readonly RoomLiveSend[], sessionId: string): readonly string[] {
     return sent
         .filter((send) => send.sessionId === sessionId)
-        .map((send) => decodePersistedALMessage(send.encoded))
+        .map((send) => decodeSentALMessage(send.encoded))
         .filter((message) => message.payload.typeId === AL_CONTROL_NACK_TYPE_ID)
         .map((message) => decodeALNackPayload(JSON.parse(message.payload.resource)).reason);
 }
@@ -235,7 +235,7 @@ function readNackReasons(sent: readonly RoomLiveSend[], sessionId: string): read
 function readReceiptPhases(sent: readonly RoomLiveSend[], sessionId: string): readonly (readonly [string, string])[] {
     return sent
         .filter((send) => send.sessionId === sessionId)
-        .map((send) => decodePersistedALMessage(send.encoded))
+        .map((send) => decodeSentALMessage(send.encoded))
         .filter((message) => message.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID)
         .map((message) => decodeALReceiptPayload(JSON.parse(message.payload.resource)))
         .map((receipt) => [receipt.msgId, receipt.phase] as const);

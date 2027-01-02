@@ -13,8 +13,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
-import type { BeaconCourse } from '../../rallar-party/beacon-course.ts';
-import { beaconActivity, beaconDescription } from '../../rallar-party/public-description.ts';
+import { beaconActivity, beaconDescription, type BeaconCourse } from '../../rallar-party/public-description.ts';
 import { courtCapacities } from '../night-activities.ts';
 
 export interface Evening {

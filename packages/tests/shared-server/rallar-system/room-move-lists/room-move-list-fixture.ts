@@ -1,18 +1,27 @@
+import type { RallarServerAppInbox } from '@shared-server/rallar-server/rallar-server-app-inbox.ts';
+import { PSqlRoomDocumentRepository } from '@shared-server/rallar-system/crdt/persistence/psql-room-document-repository.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
+import { GroupRetentionService } from '@shared-server/rallar-system/group-state/retention/group-retention-service.ts';
 import type { RoomMoveListCommand } from '@shared-server/rallar-system/room-move-lists/room-move-list-command.ts';
 import { RoomMoveListRepository } from '@shared-server/rallar-system/room-move-lists/room-move-list-repository.ts';
 import { RoomMoveListService } from '@shared-server/rallar-system/room-move-lists/room-move-list-service.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-import type { GroupMember, GroupPresenceSession } from '@shared/api/group-types.ts';
+import { GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
+import type { GroupMember, GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { RoomDeal } from '@shared/api/room-move-lists/room-deal.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
+import { drawForDeal } from '@shared/random/draw-for-deal.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
+import { expect } from 'vitest';
 
 import { createAuditStampFixture, createGroupSnapshotFixture } from '../../../shared-web/authoritative-group-fixtures.ts';
+import { toCourtRoomSnapshot } from '../../../shared/to-court-room-snapshot.ts';
 import { createResourceInboxTestStorage, type ResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 import { createSqlServerAppInbox, type SqlServerAppInboxTestRuntime } from '../../rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
+import { storeCourtEvent } from '../room-events/store-court-event.ts';
 
 export const MOVE_LIST_ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 
@@ -24,6 +33,8 @@ export class RoomMoveListFixture {
     readonly moveLists: RoomMoveListRepository;
     readonly queue: SqlServerAppInboxTestRuntime;
     readonly service: RoomMoveListService;
+    /** Every draw of a shuffle. */
+    readonly draws: number[] = [];
     private requests = 0;
 
     constructor(storage: ResourceInboxTestStorage) {
@@ -36,23 +47,36 @@ export class RoomMoveListFixture {
             appInbox: this.queue.inbox,
             groups: this.groups,
             moveLists: this.moveLists,
-            nowEpochMs: Date.now
+            nowEpochMs: Date.now,
+            random: () => this.draw()
         }, { serviceId: 'move-list-test', finishedRetentionMs: 60_000 });
     }
 
+    private draw(): number {
+        const drawn = drawForDeal();
+        this.draws.push(drawn);
+        return drawn;
+    }
+
     async seedRoom(roles: Readonly<Record<string, GroupMember['role']>>): Promise<void> {
-        const principalIds = Object.keys(roles);
-        const snapshot = createGroupSnapshotFixture({ ...MOVE_LIST_ROOM, sessionIds: principalIds });
+        const snapshot = createGroupSnapshotFixture({ ...MOVE_LIST_ROOM, sessionIds: Object.keys(roles) });
+        await this.putRoom({ ...snapshot, members: snapshot.members.map((member) => ({ ...member, role: roles[member.principalId] })) });
+    }
+
+    /** Makes the seeded room the court room of an event, with a seat for each of its members. */
+    async seedCourt(): Promise<void> {
+        const court = toCourtRoomSnapshot((await this.groups.readSnapshot(MOVE_LIST_ROOM))!);
+        await storeCourtEvent(this, court.group);
+        await this.putRoom({ ...court, activeSessions: [] });
+    }
+
+    private async putRoom(snapshot: GroupSnapshot): Promise<void> {
         await this.groups.putGroup(snapshot.group);
         for (const [index, member] of snapshot.members.entries()) {
-            await this.groups.putMember({
-                ...member,
-                role: roles[member.principalId],
-                joined: createAuditStampFixture(index + 1, member.principalId)
-            } as GroupMember);
+            await this.groups.putMember({ ...member, joined: createAuditStampFixture(index + 1, member.principalId) } as GroupMember);
         }
         for (const session of snapshot.activeSessions) {
-            await this.admit(session);
+            await this.admitSession(session);
         }
     }
 
@@ -62,7 +86,7 @@ export class RoomMoveListFixture {
         await this.groups.putPresenceSession({ ...session!, expiresAtEpochMs: Date.now() + (present ? 60_000 : -1) });
     }
 
-    private async admit(session: GroupPresenceSession): Promise<void> {
+    private async admitSession(session: GroupPresenceSession): Promise<void> {
         const { sessionId, generationId, generationVersion, connectedAtEpochMs, principalId } = session;
         await this.groups.putPresenceSession({ ...session, expiresAtEpochMs: Date.now() + 60_000 });
         await this.groups.insertPresenceAdmission({
@@ -82,20 +106,56 @@ export class RoomMoveListFixture {
         await this.groups.putMember({ ...member!, status: 'left', left: createAuditStampFixture(9, principalId) } as GroupMember);
     }
 
+    /** Stores the room as a temporary room archived long ago, then lets retention delete it. */
+    async retire(): Promise<void> {
+        const group = (await this.groups.findGroup(MOVE_LIST_ROOM))!;
+        await this.groups.putGroup({
+            ...group,
+            status: 'archived',
+            archived: createAuditStampFixture(1, 'ada'),
+            deleted: null,
+            metadata: { [GROUP_RETENTION_METADATA_KEY]: { mode: 'temporary', reconnectGraceMs: 1_000, emptyPresenceFingerprint: null } }
+        });
+        const retention = new GroupRetentionService({
+            runtime: this.runtime,
+            repository: this.groups,
+            groupOwnedAppData: { read: async () => [] },
+            groupDocuments: new PSqlRoomDocumentRepository(this.storage.sql)
+        }, { finishedRetentionMs: 60_000, serviceId: 'retention-test', now: Date.now });
+        const ingress = retention.capture({ groupRef: MOVE_LIST_ROOM, requestId: 'delete-room', observedAtEpochMs: Date.now() });
+        const computed = retention.compute(await retention.read(ingress, { attemptCount: 1, traceId: 'delete-room' }));
+        expect(computed.outcome).toBe('write');
+        await this.storage.sql.begin((transaction) => retention.write(transaction, computed));
+    }
+
     command(principalId: string, change: RoomMoveListChange, requestId = `move-list-request-number-${++this.requests}`): RoomMoveListCommand {
         return { roomRef: MOVE_LIST_ROOM, principalId, sessionId: principalId, requestId, change };
     }
 
     /** Admits and delivers until the command has its committed outcome, so a lost race is redelivered. */
     async run(command: RoomMoveListCommand): Promise<RoomMoveListChange.Outcome> {
+        const admission = await this.admit(command);
+        for (let delivery = 0; delivery < 3; delivery++) {
+            await this.deliver();
+        }
+        return await this.readOutcome(admission);
+    }
+
+    async admit(command: RoomMoveListCommand): Promise<RallarServerAppInbox.Admission<RoomMoveListChange.Outcome>> {
         const admitted = await this.service.change.enqueue({ command, traceId: command.requestId });
         if (admitted.right === undefined) {
             throw new Error(`Move list command refused at admission: ${admitted.left!.code}`);
         }
-        for (let delivery = 0; delivery < 3; delivery++) {
-            await this.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
-        }
-        const outcome = await admitted.right.wait();
+        return admitted.right;
+    }
+
+    /** One pass of a worker over the queued commands. */
+    async deliver(): Promise<void> {
+        await this.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+    }
+
+    async readOutcome(admission: RallarServerAppInbox.Admission<RoomMoveListChange.Outcome>): Promise<RoomMoveListChange.Outcome> {
+        const outcome = await admission.wait();
         if (outcome.right === undefined) {
             throw new Error(`Move list command failed: ${outcome.left!.code}`);
         }
@@ -108,6 +168,14 @@ export class RoomMoveListFixture {
 
     append(principalId: string, expectedNumber: number, value: ApiJsonValue = { step: expectedNumber }) {
         return this.run(this.command(principalId, { action: 'append', listId: 'list-1', expectedNumber, value }));
+    }
+
+    deal(principalId: string, expectedNumber: number, deal: RoomDeal) {
+        return this.run(this.command(principalId, { action: 'deal', listId: 'list-1', expectedNumber, ...deal }));
+    }
+
+    pass(principalId: string, deal: number, values: readonly string[]) {
+        return this.run(this.command(principalId, { action: 'pass', listId: 'list-1', deal, values }));
     }
 
     report(principalId: string, lastNumber: number, value: ApiJsonValue) {

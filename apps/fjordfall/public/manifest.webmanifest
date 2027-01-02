@@ -1,0 +1,16 @@
+{
+    "id": "/",
+    "name": "Fjordfall",
+    "short_name": "Fjordfall",
+    "description": "Draw a shape, turn it into a 3D model and take it into a world you can explore with friends.",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "theme_color": "#101820",
+    "background_color": "#101820",
+    "icons": [
+        { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+        { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+        { "src": "/icon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+    ]
+}

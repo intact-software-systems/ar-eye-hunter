@@ -1,14 +1,13 @@
 import * as Cards from '../rallar-cards/public-description.ts';
-import { beaconCourses, courseNames } from '../rallar-party/beacon-course.ts';
 import * as Party from '../rallar-party/public-description.ts';
 import * as Table from '../rallar-table/public-description.ts';
 
-export const typingActivities = beaconCourses.map(Party.beaconActivity);
+const typingActivities = Party.beaconCourses.map(Party.beaconActivity);
 export const activityNames: Readonly<Record<string, string>> = {
     ...Object.fromEntries(
-        beaconCourses.map((
+        Party.beaconCourses.map((
             course
-        ) => [Party.beaconActivity(course), Party.beaconDescription.name + ' · ' + courseNames[course]])
+        ) => [Party.beaconActivity(course), Party.beaconDescription.name + ' · ' + Party.courseNames[course]])
     ),
     [Table.publicDescription.id]: Table.publicDescription.name,
     [Cards.publicDescription.id]: Cards.publicDescription.name,

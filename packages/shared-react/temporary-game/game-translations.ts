@@ -9,15 +9,19 @@ export const gameTranslations = {
         returnToNight: 'Tilbake til Game Night',
         exit: 'Forlat spillet',
         reconnecting: 'Mistet forbindelsen. Prøver igjen…',
-        actionError: (_, retry) =>
-            retry
-                ? 'Mangler bekreftelse. Sjekk spillet før du prøver igjen.'
-                : 'Handlingen ble avvist. Sjekk spillet og prøv igjen.',
-        retryAction: 'Prøv handlingen igjen',
+        listError: () => 'Kan ikke lese spillet akkurat nå. Prøver igjen…',
+        notConnected: 'Denne siden er ikke tilkoblet.',
+        playHere: 'Spill her',
+        sendingMove: 'Sender trekket ditt…',
+        moveUnanswered: 'Trekket ditt har ikke kommet frem ennå. Prøver igjen…',
+        moveRefused: 'Trekket ditt telte ikke.',
+        moveOvertaken: 'Trekket ditt telte ikke, fordi et annet trekk kom først.',
+        gameTooLong: 'Trekket ditt telte ikke, fordi spillet har nådd sin lengste varighet.',
+        tableSeatEnded: 'Du har ikke lenger plassen din ved dette bordet.',
+        roomSeatEnded: (hours) =>
+            `Du har ikke lenger plassen din i dette rommet. Et rom varer i høyst ${hours} timer. Forlat spillet for å være vert eller bli med i et annet.`,
         checkingSeat: 'Sjekker plassen din…',
-        reconnect: 'Koble til på nytt',
         privateOnly: 'Privat · Skjult i søk. Gjestespill kan ikke publiseres.',
-        separatePublication: 'Privat invitasjon · Skjult i søk. Dere velger om hver kamp skal publiseres i Arena.',
         playerAccess: 'Alle med lenken kan se romnavnet og antall ledige plasser og be om å bli med.',
         watcherAccess: 'Alle med lenken kan ta den ene tilskuerplassen hvis den er ledig. Tilskueren kan bare se på.',
         previewPending: 'Sjekker invitasjonen…',
@@ -38,55 +42,7 @@ export const gameTranslations = {
         scanJoin: 'Skann for å bli med i det private spillet',
         watchLink: 'Tilskuerlenke',
         privateLink: 'Privat lenke',
-        invitePlayers: 'Inviter spillere',
-        viewingUnavailable: 'Denne tilskuerlenken er utilgjengelig.',
-        watch: 'Se på',
-        exhibition: 'Se visningen',
-        viewerAccess: (workspace) =>
-            `Logg inn med Rallar for å se på i ${workspace}. Du tar ingen plass og blir ikke med i rommet.`,
-        exitViewer: 'Avslutt visningen',
-        checkingAccess: 'Ingen visning nå. Sjekker tilgang…',
-        signedIn: (name) => 'Logget inn som ' + name,
-        signOut: 'Logg ut',
-        signingIn: 'Logger inn…',
-        signInFailed: 'Kunne ikke logge inn. Sjekk kontoen og prøv igjen.',
-        username: 'Brukernavn',
-        password: 'Passord',
-        signIn: 'Logg inn',
-        checkingArena: 'Sjekker om Arena er tilgjengelig…',
-        audience: 'Publikum i Arena',
-        listed: 'Offentlig',
-        private: 'Privat',
-        approvals: (consents, players) => `Bare denne kampen · ${consents} av ${players} spillere har samtykket`,
-        discoverable: (game, workspace) =>
-            `Innloggede tilskuere med tilgang til ${game} i arbeidsområdet ${workspace} kan finne en offentlig kamp.`,
-        preview: (game) =>
-            `Forhåndsvisning · ${game} pågår · Bare valgte aliaser vises i spillersøk. Ingen deltakelse eller opptak.`,
-        permission:
-            'Hvis alle samtykker, kan verten publisere kampen og velge om andre kan se på direkte eller via Arena TV. Private invitasjoner holdes adskilt.',
-        approval:
-            'Logg inn med Rallar for å godkjenne denne kampen. Gjesteplassen din er separat. Du beholder samtykket når du logger ut.',
-        publicationError: () => 'Kunne ikke bekrefte endringen. Sjekk kontoen og prøv igjen.',
-        noConfirmation: 'Mangler bekreftelse. Sjekk hvem som har tilgang før du prøver igjen.',
-        confirmed: 'Bekreftet',
-        on: 'på',
-        off: 'av',
-        agreed: (alias) =>
-            `Du har samtykket til publisering ${
-                alias ? 'som ' + alias : 'anonymt'
-            }. Kampen skjules hvis du trekker samtykket.`,
-        removeAlias: 'Fjern alias',
-        withdraw: 'Trekk samtykke',
-        hide: 'Skjul oppføringen',
-        showMe: 'Vis meg i søk',
-        alias: 'Offentlig alias',
-        showAlias: 'Vis alias',
-        consent: 'Tillat publisering',
-        hostApproval: 'Vertens godkjenning',
-        allowWatch: 'Tillat tilskuere',
-        allowTv: 'Tillat Arena TV',
-        update: 'Oppdater publiseringen',
-        publish: 'Publiser'
+        invitePlayers: 'Inviter spillere'
     },
     ja: {
         entryFailed: '参加できませんでした。満室、期限切れ、またはオフラインの可能性があります。',
@@ -95,15 +51,19 @@ export const gameTranslations = {
         returnToNight: 'Game Night に戻る',
         exit: 'ゲームを退出',
         reconnecting: '接続が切れました。再接続中…',
-        actionError: (_, retry) =>
-            retry
-                ? '確認が届きません。ゲームの状態を確認してから再試行してください。'
-                : '操作が受け付けられませんでした。ゲームの状態を確認して再試行してください。',
-        retryAction: '操作を再試行',
+        listError: () => 'ゲームの状態を読み込めません。再試行中…',
+        notConnected: 'このページは接続されていません。',
+        playHere: 'このページで遊ぶ',
+        sendingMove: '送信中…',
+        moveUnanswered: 'まだ届いていません。再試行中…',
+        moveRefused: '操作は反映されませんでした。',
+        moveOvertaken: '別の操作が先に届いたため、反映されませんでした。',
+        gameTooLong: 'ゲームが長さの上限に達したため、反映されませんでした。',
+        tableSeatEnded: 'このテーブルでの参加は終了しました。',
+        roomSeatEnded: (hours) =>
+            `このルームでの参加は終了しました。ルームは最長${hours}時間です。ゲームを退出すると、新しく開くか別のゲームに参加できます。`,
         checkingSeat: '参加状況を確認中…',
-        reconnect: '再接続',
         privateOnly: '非公開 · 検索には表示されません。ゲストのゲームは公開できません。',
-        separatePublication: '招待制 · 検索には表示されません。Arena への公開は対戦ごとに選べます。',
         playerAccess: 'リンクを知っている人は、ルーム名と空席数を確認して参加を申請できます。',
         watcherAccess: 'リンクを知っている人は、空きがあれば観戦できます。観戦専用の席は1名分です。',
         previewPending: '招待を確認中…',
@@ -124,52 +84,6 @@ export const gameTranslations = {
         scanJoin: 'スキャンして招待制のゲームに参加',
         watchLink: '観戦リンク',
         privateLink: '参加リンク',
-        invitePlayers: 'プレイヤーを招待',
-        viewingUnavailable: 'この観戦リンクは利用できません。',
-        watch: '観戦する',
-        exhibition: '展示を見る',
-        viewerAccess: (workspace) =>
-            `Rallar にログインして ${workspace} で観戦できます。ルームには参加せず、席も使いません。`,
-        exitViewer: '観戦を終了',
-        checkingAccess: '現在表示できません。アクセス権を確認中…',
-        signedIn: (name) => name + ' としてログイン中',
-        signOut: 'ログアウト',
-        signingIn: 'ログイン中…',
-        signInFailed: 'ログインできませんでした。アカウントを確認してもう一度お試しください。',
-        username: 'ユーザー名',
-        password: 'パスワード',
-        signIn: 'ログイン',
-        checkingArena: 'Arena の利用状況を確認中…',
-        audience: 'Arena の観戦設定',
-        listed: '公開',
-        private: '非公開',
-        approvals: (consents, players) => `今回の対戦のみ · ${players}人中${consents}人が同意`,
-        discoverable: (game, workspace) =>
-            `公開すると、ワークスペース ${workspace} で ${game} を観戦できるログイン済みの人に対戦が表示されます。`,
-        preview: (game) =>
-            `プレビュー · ${game} 対戦中 · プレイヤー検索には選択した別名だけが表示されます。途中参加や再生はできません。`,
-        permission:
-            '全員が同意すると主催者は対戦を公開でき、観戦と Arena TV の許可を個別に選べます。招待リンクとは別の設定です。',
-        approval:
-            'Rallar にログインして今回の対戦の公開に同意します。ゲストの席は別に保持されます。ログアウトしても同意は取り消されません。',
-        publicationError: () => '変更を確認できませんでした。アカウントを確認してもう一度お試しください。',
-        noConfirmation: '確認が届きません。公開範囲を確認してから再試行してください。',
-        confirmed: '確認済み',
-        on: 'オン',
-        off: 'オフ',
-        agreed: (alias) =>
-            `${alias ? alias + ' として' : '匿名で'}公開に同意しました。同意を取り消すと対戦は非公開になります。`,
-        removeAlias: '別名を削除',
-        withdraw: '同意を取り消す',
-        hide: '掲載を取り下げる',
-        showMe: '検索に表示する',
-        alias: '公開用の別名',
-        showAlias: '別名を表示',
-        consent: '公開を許可',
-        hostApproval: '主催者の承認',
-        allowWatch: '観戦を許可',
-        allowTv: 'Arena TV を許可',
-        update: '公開設定を更新',
-        publish: '公開する'
+        invitePlayers: 'プレイヤーを招待'
     }
 } satisfies Record<'en' | 'nb' | 'ja', typeof englishGameMessages>;

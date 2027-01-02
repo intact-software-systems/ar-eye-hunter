@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { tryRunInIntervals } from '@shared/resilience/try-with-policy.ts';
 
+import { compareServerTime } from './use-server-time-passed.ts';
+
 interface WindowTimes {
     readonly opens: number;
     readonly closes: number;
@@ -40,8 +42,7 @@ function readTimer(round: WindowTimes): RoundTimer {
     if (!rallar.isConnected()) {
         return 'Connecting';
     }
-    const authority = { maxAuthorityOffsetMs: 0 };
-    const close = rallar.compareDeadline(round.closes, authority);
+    const close = compareServerTime(round.closes);
     if (close === 'at-or-after') {
         return 'Time up';
     }
@@ -52,7 +53,7 @@ function readTimer(round: WindowTimes): RoundTimer {
     if (now.latestEpochMs < round.opens) {
         return `${Math.ceil((round.opens - now.latestEpochMs) / 1000)}`;
     }
-    return rallar.compareDeadline(round.opens, authority) === 'at-or-after'
+    return compareServerTime(round.opens) === 'at-or-after'
         ? Math.ceil((round.closes - now.latestEpochMs) / 1000)
         : 'Checking time';
 }

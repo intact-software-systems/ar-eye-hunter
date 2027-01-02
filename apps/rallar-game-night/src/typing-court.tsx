@@ -1,4 +1,4 @@
-import { beaconCourses, courseNames } from '../../rallar-party/beacon-course.ts';
+import { beaconCourses, courseNames } from '../../rallar-party/public-description.ts';
 import { browserBeaconLanguage } from '../../rallar-party/src/beacon-catalogue.ts';
 import { activityNames, isTypingCourt } from '../night-activities.ts';
 
@@ -30,6 +30,7 @@ export function typingDestination(activity: string | undefined, capacity: number
         app: 'Party',
         language,
         minimumPlayers: 2,
+        resultReady: 'the race in Party is finished and every player confirmed its result',
         description: text[language].seats
     };
 }

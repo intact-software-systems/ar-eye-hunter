@@ -3,7 +3,6 @@ import { useState, type SubmitEvent } from 'react';
 import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { InstallTable } from '../install/install-table.tsx';
 import {
     enterGameNight,
     hostGameNight
@@ -116,7 +115,6 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
                     {entry.admission === 'open' && (
                         <p>Already joined elsewhere? Use your transfer code below to avoid taking another seat.</p>
                     )}
-                    <InstallTable />
                 </>
             )}
             {(entry.kind === 'host' || entry.admission === 'open') && (

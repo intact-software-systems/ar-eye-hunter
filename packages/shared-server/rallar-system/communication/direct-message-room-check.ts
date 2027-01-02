@@ -1,3 +1,4 @@
+import type { GroupPreActivationAppData } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { toGroupStateSnapshotRepositoryKey } from '@shared/repository/group-state-snapshots-repository.ts';
@@ -45,9 +46,15 @@ export namespace DirectMessageRoomCheck {
         readonly databaseConnections: number;
     }
 
-    export interface RoomRead {
+    /** A room as one read showed it. */
+    export interface Room {
         /** Undefined when the store holds no such room. */
         readonly snapshot: GroupSnapshot | undefined;
+        /** What the room's policy says of application data before it is active; undefined when its stage does not ask. */
+        readonly preActivationAppData: GroupPreActivationAppData | undefined;
+    }
+
+    export interface RoomRead extends Room {
         /** A moment, by the clock of `timers`, whose room this is: every change stored before it is in the snapshot. */
         readonly currentAtMs: number;
     }
@@ -60,7 +67,7 @@ export namespace DirectMessageRoomCheck {
          * asked again of a newer read, so it reads nothing itself.
          */
         readonly judge: (
-            snapshot: GroupSnapshot | undefined,
+            room: Room,
             nowEpochMs: number
         ) => Answer | undefined | Promise<Answer | undefined>;
         /** `getStartedReadCount` when the message arrived. */
@@ -76,7 +83,7 @@ export namespace DirectMessageRoomCheck {
 }
 
 interface RememberedRoom {
-    readonly snapshot: GroupSnapshot | undefined;
+    readonly room: DirectMessageRoomCheck.Room;
     /** The read that showed it, counted from 1 over all rooms. */
     readonly readNumber: number;
 }
@@ -153,7 +160,7 @@ export class DirectMessageRoomCheck {
         while (!this.#isStopped && timers.nowMs() < leavesAtMs) {
             const remembered = this.#rememberedRooms.readAt(roomKey, timers.nowMs());
             if (remembered !== undefined) {
-                const answer = await question.judge(remembered.snapshot, nowEpochMs());
+                const answer = await question.judge(remembered.room, nowEpochMs());
                 if (answer !== undefined) {
                     return Either.ofRight(answer);
                 }
@@ -196,14 +203,14 @@ export class DirectMessageRoomCheck {
         const { readRoom, timers } = this.#dependencies;
         this.#startedReadCount += 1;
         const readNumber = this.#startedReadCount;
-        const { snapshot, currentAtMs } = await readRoom(room);
+        const { currentAtMs, ...read } = await readRoom(room);
         this.#outages.take(roomKey);
         const answeredAtMs = timers.nowMs();
         const endsAtMs = currentAtMs + DIRECT_MESSAGE_ROOM_MEMORY_MS;
         this.#lateReadCount += endsAtMs <= answeredAtMs ? 1 : 0;
         this.#rememberedRooms.acceptAt({
             key: roomKey,
-            value: { snapshot, readNumber },
+            value: { room: read, readNumber },
             nowEpochMs: answeredAtMs,
             expireAtEpochMs: endsAtMs
         });

@@ -9,7 +9,7 @@ import type { PublicGame } from '../../../scripts/public-apps/read-public-games.
 import { beaconCards, browserBeaconLanguage } from '../../rallar-party/src/beacon-catalogue.ts';
 import type { useFavorites } from './use-favorites.ts';
 
-export function arenaLanguage(gameKey: string) {
+function arenaLanguage(gameKey: string) {
     return gameKey === 'rallar-party/beacon-dash' ? browserBeaconLanguage() : 'en';
 }
 

@@ -125,7 +125,7 @@ export type RallarServerWsTopicMetadata =
 export interface RallarServerWsRoomAuthorizationInput {
     readonly message: ALMessage;
     readonly definition?: RallarServerWsTopicMetadata;
-    /** The access of the message's topic, read from the router's registry: `members` for an implicit topic. */
+    /** The access of the message's topic, read from the router's registry: an implicit topic's by its name (D1515). */
     readonly topic: RallarServerWsTopicAccess;
     readonly roomId: string;
     readonly roomRef?: GroupRef;
@@ -256,7 +256,7 @@ export interface RallarServerWsRouterOptions {
     readonly grantedTopics: WsGrantedTopicSet;
     readonly wakeOutbox?: () => void;
     readonly nowEpochMs?: () => number;
-    /** Delivers what pages send as fast. */
+    /** Delivers what pages send as fast, and their live values. */
     readonly fastMessages: Pick<DirectMessageDelivery, 'accept'>;
     readonly livePublication?: {
         readonly transport: LiveWsNoticeTransport;

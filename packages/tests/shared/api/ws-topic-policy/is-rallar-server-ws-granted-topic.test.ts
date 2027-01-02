@@ -18,4 +18,15 @@ describe('isRallarServerWsGrantedTopic', () => {
         expect(isRallarServerWsGrantedTopic(topics, 'rallar.room.authority')).toBe(false);
         expect(isRallarServerWsGrantedTopic(topics, 'room.other')).toBe(false);
     });
+
+    it('is true for an id under room.granted. that no declaration names', () => {
+        expect(isRallarServerWsGrantedTopic([], 'room.granted.stage.show')).toBe(true);
+        expect(isRallarServerWsGrantedTopic(topics, 'room.granted.stage.show')).toBe(true);
+    });
+
+    it('is false for an undeclared id that only resembles the granted name', () => {
+        for (const topicId of ['room.granted', 'room.granted-feed', 'app.granted.feed', 'app.room.granted.feed']) {
+            expect(isRallarServerWsGrantedTopic([], topicId)).toBe(false);
+        }
+    });
 });

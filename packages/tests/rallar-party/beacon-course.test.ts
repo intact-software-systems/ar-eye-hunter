@@ -6,7 +6,7 @@ import {
     matchesBeaconWord,
     normalizeBeaconInput
 } from '../../../apps/rallar-party/beacon-course.ts';
-import { computeBeaconHeat } from '../../../apps/rallar-party/server/compute-beacon-heat.ts';
+import { computeBeaconHeat } from '../../../apps/rallar-party/compute-beacon-heat.ts';
 
 it('preserves Norwegian letters and accepts decomposed uppercase input', () => {
     expect(normalizeBeaconInput('nb', 'ÆØA\u030a')).toBe('æøå');

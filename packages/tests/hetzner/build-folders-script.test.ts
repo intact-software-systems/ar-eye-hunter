@@ -128,8 +128,8 @@ describe('the folder of each build', () => {
         const build = await host.readRunningBuildDir();
         const published = (await host.readCommands()).filter((command) => command.startsWith('rsync '));
         expect(published).toEqual([
-            `rsync -a --delete ${build}/apps/rallar-black-box/dist/ /var/www/rallar-black-box/`,
-            `rsync -a --delete ${build}/apps/rallar-black-box-headless/dist/ /var/www/rallar-black-box/headless/`
+            `rsync -a ${build}/apps/rallar-black-box/dist/ /var/www/rallar-black-box.new/`,
+            `rsync -a ${build}/apps/rallar-black-box-headless/dist/ /var/www/rallar-black-box.new/headless/`
         ]);
         const readiness = JSON.parse(await readFile(path.join(host.unitDir, '../readiness.json'), 'utf8')) as { readonly deployedCommit: string; };
         expect(readiness.deployedCommit).toBe(second);
@@ -247,7 +247,6 @@ describe('a rollout that ends after the stop', () => {
             'runuser -u',
             'systemctl daemon-reload',
             'runuser -u',
-            'systemctl enable',
             'systemctl enable'
         ]);
     });

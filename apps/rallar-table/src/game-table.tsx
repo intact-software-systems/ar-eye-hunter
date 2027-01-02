@@ -6,6 +6,7 @@ import {
     type ReactNode
 } from 'react';
 
+import { SaveTable } from './install/save-table.tsx';
 import { useRecordGame } from './library/use-record-game.ts';
 import { LocalPath } from './local/local-navigation.ts';
 import { toResultLabel, type Match, type TurnState } from './table-match.ts';
@@ -137,11 +138,7 @@ export function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | '
     return (
         <div className="actions">
             {props.match.result
-                ? (
-                    <button className="primary" disabled={props.pending} onClick={props.onRematch}>
-                        Rematch
-                    </button>
-                )
+                ? <FinishedActions pending={props.pending} onRematch={props.onRematch} />
                 : !confirm
                 ? (
                     <button
@@ -168,6 +165,15 @@ export function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | '
                 )
                 : confirmation}
         </div>
+    );
+}
+
+function FinishedActions({ pending, onRematch }: Pick<GameTableProps, 'pending' | 'onRematch'>) {
+    return (
+        <>
+            <button className="primary" disabled={pending} onClick={onRematch}>Rematch</button>
+            <SaveTable />
+        </>
     );
 }
 
