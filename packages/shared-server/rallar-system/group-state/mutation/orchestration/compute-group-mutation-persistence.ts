@@ -36,8 +36,7 @@ import {
     groupStateInsertPresenceDescriptor,
     groupStateInsertPresenceSummaryDescriptor,
     groupStateUpdatePresenceAdmissionDescriptor,
-    groupStateUpdatePresenceDescriptor,
-    groupStateUpdatePresenceSummaryDescriptor
+    groupStateUpdatePresenceDescriptor
 } from '../../persistence/presence/group-presence-write-descriptors.ts';
 import { toPublicationGrantBatchEffect } from '../../persistence/publication/group-publication-grant-write-descriptors.ts';
 import {
@@ -291,12 +290,9 @@ function computePresenceAndMembershipEffects(
         });
     }
     if (computed.initialPresenceSummary) {
-        const summary = computed.initialPresenceSummary;
         effects.push({
             effectId: 'initial-presence-summary',
-            ...(summary.operation === 'insert'
-                ? groupStateInsertPresenceSummaryDescriptor(summary.value)
-                : groupStateUpdatePresenceSummaryDescriptor(summary.value, summary.expectedRevision))
+            ...groupStateInsertPresenceSummaryDescriptor(computed.initialPresenceSummary)
         });
     }
     return effects;

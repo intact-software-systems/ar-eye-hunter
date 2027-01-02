@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { RallarMessageHandle, RallarTypedWsSendOptions } from '@shared-web/browser/rallar-core.ts';
 import {
+    sendRoomRealtimeAndWs,
     sendRoomRealtimeWithWsTopUp,
     type RallarRoomRealtimeJsonSendOptions,
     type RallarRoomRealtimeSendResult,
@@ -73,6 +74,10 @@ function recordChannels(sendRtc: () => Promise<RallarRoomRealtimeSendResult>): R
 
 function send(channels: RallarRoomRealtimeTopUpChannels<Frame>, recipientPeerIds: readonly string[], signal = new AbortController().signal) {
     return sendRoomRealtimeWithWsTopUp(channels, { payload: frame, recipientPeerIds, rtcKey: 'pose:alice', rtcMaxAgeMs: 100, wsTtlMs: 250, signal });
+}
+
+function sendBoth(channels: RallarRoomRealtimeTopUpChannels<Frame>, recipientPeerIds: readonly string[], signal = new AbortController().signal) {
+    return sendRoomRealtimeAndWs(channels, { payload: frame, recipientPeerIds, rtcKey: 'pose:alice', rtcMaxAgeMs: 100, wsTtlMs: 250, signal });
 }
 
 describe('a room realtime send topped up over WS for each recipient RTC did not accept', () => {
@@ -176,5 +181,59 @@ describe('a room realtime send topped up over WS for each recipient RTC did not 
         };
 
         await expect(send(refusing, ['bob'])).rejects.toThrow('WS unavailable');
+    });
+});
+
+describe('a room realtime send that goes over RTC and WS at once', () => {
+    it('sends the WS copy to every recipient, also to those whose RTC lane accepted the frame', async () => {
+        const recorded = recordChannels(async () => rtcResult({ bob: 'sent', zoe: 'sent' }));
+        const signal = new AbortController().signal;
+
+        await expect(sendBoth(recorded.channels, ['bob', 'carol', 'bob'], signal)).resolves.toBe(recorded.handle);
+        expect(recorded.rtc).toEqual([{
+            frame,
+            options: { key: 'pose:alice', maxAgeMs: 100, waitForReady: false, openTimeoutMs: 0, signal }
+        }]);
+        expect(recorded.ws).toEqual([{
+            frame,
+            options: { scope: 'room', recipientPeerIds: ['bob', 'carol'], ttlMs: 250, reliability: 'best-effort', ack: 'none' }
+        }]);
+    });
+
+    it('answers with the WS copy while the RTC send has not settled', async () => {
+        const recorded = recordChannels(() => new Promise(() => {}));
+        await expect(sendBoth(recorded.channels, ['bob'])).resolves.toBe(recorded.handle);
+    });
+
+    it('sends the WS copy when the RTC send fails', async () => {
+        const recorded = recordChannels(async () => {
+            throw new Error('RTC closed');
+        });
+        await expect(sendBoth(recorded.channels, ['bob'])).resolves.toBe(recorded.handle);
+    });
+
+    it('offers the RTC copy and passes the failure to the caller when WS refuses', async () => {
+        const recorded = recordChannels(async () => rtcResult({ bob: 'sent' }));
+        const refusing: RallarRoomRealtimeTopUpChannels<Frame> = {
+            realtime: recorded.channels.realtime,
+            messages: { sendWs: () => Promise.reject(new Error('WS unavailable')) }
+        };
+        await expect(sendBoth(refusing, ['bob'])).rejects.toThrow('WS unavailable');
+        expect(recorded.rtc).toHaveLength(1);
+    });
+
+    it('sends nothing without a recipient, once aborted, or with a WS lifetime of 0', async () => {
+        const recorded = recordChannels(async () => rtcResult({ bob: 'sent' }));
+        await expect(sendBoth(recorded.channels, [])).resolves.toBeUndefined();
+        await expect(sendBoth(recorded.channels, ['bob'], AbortSignal.abort())).resolves.toBeUndefined();
+        await expect(sendRoomRealtimeAndWs(recorded.channels, {
+            payload: frame,
+            recipientPeerIds: ['bob'],
+            rtcKey: 'pose:alice',
+            rtcMaxAgeMs: 100,
+            wsTtlMs: 0,
+            signal: new AbortController().signal
+        })).rejects.toMatchObject({ issues: [{ path: '$.wsTtlMs', code: 'expires-at-once' }] });
+        expect([recorded.rtc, recorded.ws]).toEqual([[], []]);
     });
 });

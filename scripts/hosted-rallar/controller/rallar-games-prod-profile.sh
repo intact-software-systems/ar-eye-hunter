@@ -99,7 +99,7 @@ $(print_rallar_replica_link_environment "${port}")
 ExecStart=/usr/local/bin/bun run src/main.ts
 Restart=always
 RestartSec=5
-$(print_rallar_bun_service_hardening)
+$(print_rallar_bun_service_hardening 0)
 
 [Install]
 WantedBy=multi-user.target

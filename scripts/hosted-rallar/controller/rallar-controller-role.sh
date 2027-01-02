@@ -203,7 +203,8 @@ install_rallar_role_units() {
 # Every replica learns the replica count, so it enforces its share of each per-client limit the env file names.
 # Each replica binds its own loopback port (from RALLAR_API_REPLICA_PORTS) and shares the one Postgres
 # store in the env file, and each listens for its replica links on a loopback port of its own. Each states
-# the build's commit and its commit time as its build on every clock answer.
+# the build's commit and its commit time as its build on every clock answer. Bun's translated code of the build lies with
+# its packages: git ignores it there, a kept build is still whole without it, and it goes when the build's folder goes.
 # Needs rallar-replica-link.sh, which the caller loads: a workflow streams this file without the files beside it.
 write_rallar_api_replica_units() {
 	local api_replica_index=0 api_replica_port RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
@@ -234,7 +235,7 @@ ExecStart=/usr/bin/env PORT=${api_replica_port} /usr/local/bin/bun run src/main.
 SyslogIdentifier=${api_replica_service%.service}
 Restart=always
 RestartSec=5
-$(print_rallar_bun_service_hardening)
+$(print_rallar_bun_service_hardening "${RALLAR_BUILD_DIR}/node_modules/.cache/bun-transpiler")
 
 [Install]
 WantedBy=multi-user.target

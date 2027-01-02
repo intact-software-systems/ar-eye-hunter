@@ -39,6 +39,7 @@ import { decodeGroupStateGroupStorageKey, groupStateGroupStorageKey } from './gr
 import {
     decodeRetiredGroupIdentity,
     isRetiredGroupIdentity,
+    isStoredRetiredGroup,
     type RetiredGroupIdentity
 } from './retired-group-identity.ts';
 
@@ -187,10 +188,7 @@ export function canonicalStoredGroupRecord(
     if (isGroupRef(expectedScope)) {
         assertGroupRefIdentity(decoded, expectedScope, stored.entry.key);
     }
-    if (
-        stored.value !== null && typeof stored.value === 'object' &&
-        'kind' in stored.value && stored.value.kind === 'retired-group'
-    ) {
+    if (isStoredRetiredGroup(stored.value)) {
         return { entry: stored.entry, value: decodeRetiredGroupIdentity(stored, decoded) };
     }
     const value = decodeStoredGroupStateValue(

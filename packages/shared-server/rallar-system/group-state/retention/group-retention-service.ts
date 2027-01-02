@@ -1,4 +1,3 @@
-import { readGroupRetentionState } from '@shared/api/group-retention.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { toCanonicalGroupRef, type Group, type GroupRef } from '@shared/api/group-types.ts';
 import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
@@ -113,7 +112,7 @@ export namespace GroupRetentionService {
         readonly groupDocuments: Pick<PSqlRoomDocumentRepository, 'readRoomDocuments'>;
         readonly repository: Pick<
             GroupStateRepository,
-            | 'readPresenceSummaryEntries'
+            | 'readRetirementAuthority'
             | 'findIdempotentGroupMutationReceipt'
             | 'readRetirementEntries'
             | 'findGroupLobbyEntry'
@@ -162,7 +161,7 @@ export class GroupRetentionService {
         requireEpoch(attemptAtEpochMs, 'Retention attempt time');
         // Observe the surviving authority fence before inventories that can miss a concurrent insertion.
         // Missing-summary repairs and owned-save insertions advance it, forcing a fresh deletion attempt.
-        const authority = await this.dependencies.repository.readPresenceSummaryEntries(ingress.command.groupRef);
+        const authority = await this.dependencies.repository.readRetirementAuthority(ingress.command.groupRef);
         const [idempotency, retirementEntries, ownedAppData, dueGroupRows, sessionViewAudience, lobby] = await Promise
             .all([
                 this.dependencies.repository.findIdempotentGroupMutationReceipt(
@@ -253,8 +252,7 @@ export class GroupRetentionService {
 }
 
 function resolveGroupDueToRetire({ group }: GroupPresenceSummaryStoredRead, atEpochMs: number): Group | null {
-    return group !== undefined && group.value.status !== 'active' &&
-            readGroupRetentionState(group.value.metadata) !== null && isGroupRetirementDue(group.value, atEpochMs)
+    return group !== undefined && isGroupRetirementDue(group.value, atEpochMs)
         ? group.value
         : null;
 }

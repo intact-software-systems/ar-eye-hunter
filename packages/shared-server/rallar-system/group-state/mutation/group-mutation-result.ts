@@ -9,6 +9,7 @@ import type {
     GroupEvent,
     GroupEventType,
     GroupMember,
+    GroupPresenceSummary,
     GroupRef,
     GroupStateCausalRevision
 } from '@shared/api/group-types.ts';
@@ -32,7 +33,6 @@ import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guar
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import { computeAppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
 import { GroupPolicyDeniedError } from '../policy/group-policy-result.ts';
-import type { InitialGroupPresenceSummaryCandidate } from '../presence/group-initial-presence-summary.ts';
 import type { GroupPlannedLayoutRow, PlannedLayoutPromotion } from './aggregate/compute-planned-layout-promotion.ts';
 import type {
     GroupCheckpointWrite,
@@ -81,7 +81,7 @@ export interface GroupMutationWriteInput {
     readonly facts: GroupMutationFacts;
     readonly guard: GroupGuardCandidate | PresenceGuardCandidate | SubscriptionGuardCandidate;
     readonly members: readonly GroupMember[];
-    readonly initialPresenceSummary: InitialGroupPresenceSummaryCandidate | null;
+    readonly initialPresenceSummary: GroupPresenceSummary | null;
     readonly presenceAdmission?: PresenceAdmissionCandidate | null;
     /** Null records no event: a subscription write, which enqueues no presence-summary work either. */
     readonly eventType: GroupEventType | null;

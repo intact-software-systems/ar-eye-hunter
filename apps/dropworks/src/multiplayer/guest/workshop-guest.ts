@@ -47,8 +47,9 @@ export class WorkshopGuest implements WorkshopRole {
         this.dependencies = dependencies;
         this.director = dependencies.director;
         this.commands = new WorkshopGuestCommands({
-            directorEpoch: dependencies.director.epoch,
-            transport: dependencies.transport
+            director: dependencies.director,
+            transport: dependencies.transport,
+            signal: dependencies.signal
         });
     }
 
@@ -133,14 +134,18 @@ export class WorkshopGuest implements WorkshopRole {
 
     private hello(): void {
         const drawing = this.attachment?.drawing.state;
-        this.dependencies.transport.sendControl({
-            type: 'hello',
-            directorEpoch: this.director.epoch,
-            join: this.attachment?.join ?? 0,
-            epoch: drawing?.attempt ?? 0,
-            revision: this.control?.revision ?? -1,
-            sequence: drawing?.sequence ?? 0
-        }, [this.director.sessionId]);
+        this.dependencies.transport.sendControl(
+            {
+                type: 'hello',
+                directorEpoch: this.director.epoch,
+                join: this.attachment?.join ?? 0,
+                epoch: drawing?.attempt ?? 0,
+                revision: this.control?.revision ?? -1,
+                sequence: drawing?.sequence ?? 0
+            },
+            [this.director.sessionId],
+            this.dependencies.signal
+        );
     }
 
     private showMotion(packet: WorkshopPacket.Motion): void {

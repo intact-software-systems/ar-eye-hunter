@@ -1,6 +1,7 @@
 import type { AdminPruneExpiredCategory } from '@shared/api/admin-operations-types.ts';
 
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
+import { GROUPS_NAMESPACE } from '../../group-state/persistence/group-state-runtime-namespaces.ts';
 import type { AdminExpiredDataPruner } from '../admin-expired-data-pruner.ts';
 import type { AdminPruneExpiredOptions } from '../admin-prune-options.ts';
 
@@ -22,6 +23,7 @@ export class PSqlAdminExpiredDataPruner implements AdminExpiredDataPruner {
                 return await this.readCount(this.sql<PSqlAdminCountRow[]>`
                     select count(*) as count from runtime_state_store
                     where expire_at_ts <= ${new Date(options.cutoffEpochMs)}
+                      and store_namespace <> ${GROUPS_NAMESPACE}
                 `);
             case 'resource-inbox':
                 return await this.readCount(this.sql<PSqlAdminCountRow[]>`

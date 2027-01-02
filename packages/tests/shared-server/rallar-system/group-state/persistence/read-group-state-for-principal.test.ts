@@ -236,7 +236,7 @@ describe('group-state snapshots for a principal', () => {
             (): string => groupStateMemberStorageKey({ ...SCOPE, groupId: 'room-one', principalId: 'bob' }),
             MEMBERS_NAMESPACE
         ]
-    ])('rejects a corrupt selected %s', async (_label, toStorageKey, namespace) => {
+    ])('leaves out the room of a corrupt selected %s', async (_label, toStorageKey, namespace) => {
         const { runtime, groups } = createRuntime();
         await seedGroup(groups, {
             groupId: 'room-one',
@@ -246,13 +246,10 @@ describe('group-state snapshots for a principal', () => {
         });
         await runtime.upsert({ namespace, key: toStorageKey(), value: '{', expireAtTimestamp: NEVER_EXPIRES_MS });
 
-        await expect(listSnapshots(groups)).rejects.toMatchObject({
-            code: 'group-state-repository-invariant-corruption',
-            storageKey: toStorageKey()
-        });
+        expect((await listSnapshots(groups)).snapshots).toEqual([]);
     });
 
-    it('rejects a selected group row whose value names another group', async () => {
+    it('leaves out a selected group row whose value names another group', async () => {
         const { runtime, groups } = createRuntime();
         await seedGroup(groups, {
             groupId: 'room-one',
@@ -272,10 +269,7 @@ describe('group-state snapshots for a principal', () => {
             }
         );
 
-        await expect(listSnapshots(groups)).rejects.toMatchObject({
-            code: 'group-state-repository-invariant-corruption',
-            storageKey: groupKey
-        });
+        expect((await listSnapshots(groups)).snapshots).toEqual([]);
     });
 
     it('selects principal identifiers literally, whatever characters they encode', async () => {

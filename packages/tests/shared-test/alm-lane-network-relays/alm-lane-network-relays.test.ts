@@ -74,9 +74,11 @@ async function readFreePort(): Promise<number> {
 }
 
 async function toParameters(): Promise<AlmLaneNetworkRelayParameters> {
+    // The API listens first: after the free port is let go, the system could give that same port to the API.
+    const apiListenPort = await startEchoApi();
     return {
         relayListenPort: await readFreePort(),
-        apiListenPort: await startEchoApi(),
+        apiListenPort,
         stream: UNIMPAIRED,
         datagram: UNIMPAIRED
     };
