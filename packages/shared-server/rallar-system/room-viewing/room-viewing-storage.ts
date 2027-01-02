@@ -1,5 +1,5 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
+import { requireEpoch, requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomViewingRecord } from '@shared/api/room-viewing/room-viewing.ts';
 import { decodeAppChosenId } from '@shared/encoding/decode-app-chosen-id.ts';
@@ -13,7 +13,7 @@ import {
 } from '../group-state/persistence/group-state-persistence-contracts.ts';
 import type { JsonWireValue } from '../protocol/json-wire-identity.ts';
 
-/** One row per room in which at least one player agreed. */
+/** One row per room in which a member has agreed or withdrawn. */
 export const ROOM_VIEWINGS_NAMESPACE = 'group-state:room-viewings';
 
 export function canonicalStoredRoomViewing(
@@ -35,7 +35,18 @@ export function canonicalStoredRoomViewing(
 
 function decodeStoredRoomViewing(value: JsonWireValue): RoomViewingRecord {
     const stored = requireRecord(value, 'Stored room viewing');
-    requireExactKeys(stored, ['roomRef', 'viewingId', 'subjectId', 'agreements'], 'Stored room viewing');
+    requireExactKeys(stored, ['roomRef', 'withdrawalCount', 'viewing'], 'Stored room viewing');
+    requireEpoch(stored.withdrawalCount, 'Stored room viewing withdrawals');
+    return {
+        roomRef: decodeExactGroupRef(stored.roomRef, 'Stored room viewing'),
+        withdrawalCount: stored.withdrawalCount,
+        viewing: stored.viewing === null ? null : decodeStoredAgreements(stored.viewing)
+    };
+}
+
+function decodeStoredAgreements(value: unknown): RoomViewingRecord.Viewing {
+    const stored = requireRecord(value, 'Stored room viewing agreements');
+    requireExactKeys(stored, ['viewingId', 'subjectId', 'agreements'], 'Stored room viewing agreements');
     requireString(stored.viewingId, 'Stored room viewing id');
     if (!Array.isArray(stored.agreements) || stored.agreements.length === 0) {
         throw new TypeError('Stored room viewing needs a player who agreed');
@@ -45,14 +56,13 @@ function decodeStoredRoomViewing(value: JsonWireValue): RoomViewingRecord {
         throw new TypeError('Stored room viewing names a player twice');
     }
     return {
-        roomRef: decodeExactGroupRef(stored.roomRef, 'Stored room viewing'),
         viewingId: stored.viewingId,
         subjectId: decodeAppChosenId(stored.subjectId, 'Stored room viewing subject'),
         agreements
     };
 }
 
-function decodeStoredAgreement(value: JsonWireValue): RoomViewingRecord.Agreement {
+function decodeStoredAgreement(value: unknown): RoomViewingRecord.Agreement {
     const { principalId, participationKey, ...rest } = requireRecord(value, 'Stored room viewing agreement');
     requireExactKeys(rest, [], 'Stored room viewing agreement');
     requireString(principalId, 'Stored room viewing player');

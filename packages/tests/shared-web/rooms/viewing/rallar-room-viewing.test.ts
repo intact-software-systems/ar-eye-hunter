@@ -19,6 +19,7 @@ const requestIds = expect.stringMatching(new RegExp(`^${viewingPath}/requests/[\
 class StoredViewing {
     agreed = false;
     playerCount = 2;
+    withdrawalCount = 0;
     subjectId: string | null = 'match-1';
     refusal: string | null = null;
     /** Runs after a change is committed and before its answer goes out. */
@@ -35,6 +36,7 @@ class StoredViewing {
         }
         const change = JSON.parse(String(init.body));
         this.agreed = change.action === 'agree';
+        this.withdrawalCount += change.action === 'withdraw' ? 1 : 0;
         this.subjectId = change.subjectId ?? this.subjectId;
         await this.beforeAnswer();
         return Response.json({ status: change.action === 'agree' ? 'agreed' : 'withdrawn' });
@@ -43,7 +45,15 @@ class StoredViewing {
     toView() {
         const agreedCount = this.agreed ? 2 : 1;
         const open = agreedCount === this.playerCount;
-        return { subjectId: this.subjectId, agreed: this.agreed, agreedCount, playerCount: this.playerCount, open, viewingId: open ? 'viewing-1' : null };
+        return {
+            subjectId: this.subjectId,
+            agreed: this.agreed,
+            agreedCount,
+            playerCount: this.playerCount,
+            open,
+            viewingId: open ? 'viewing-1' : null,
+            choiceToken: `token-${this.withdrawalCount}`
+        };
     }
 
     readChanges(): readonly object[] {
@@ -111,13 +121,14 @@ it('agrees and withdraws for this player and shows what the server says afterwar
     await viewing.withdraw();
     expect(viewing.getState()).toMatchObject({ view: { agreed: false, open: false, viewingId: null }, busy: false, error: null });
     expect(stored.requests.filter(({ body }) => body !== null)).toEqual([
-        { path: requestIds, body: '{"action":"agree","subjectId":"match-1","replaces":"match-1"}' },
+        { path: requestIds, body: '{"action":"agree","subjectId":"match-1","replaces":"match-1","choiceToken":"token-0"}' },
         { path: requestIds, body: '{"action":"withdraw"}' }
     ]);
 });
 
 it.each([
     ['not-present-player', 'in the room'],
+    ['stale-choice', 'decide again'],
     ['stale-subject', 'something else']
 ])('says why the server refused with %s', async (refusal, text) => {
     stored.refusal = refusal;
@@ -127,12 +138,28 @@ it.each([
 
 it('names the subject it saw when it agrees to another one', async () => {
     await viewing.agree('match-2');
-    expect(stored.readChanges()).toEqual([{ action: 'agree', subjectId: 'match-2', replaces: 'match-1' }]);
+    expect(stored.readChanges()).toEqual([{ action: 'agree', subjectId: 'match-2', replaces: 'match-1', choiceToken: 'token-0' }]);
     expect(viewing.getState().view).toMatchObject({ subjectId: 'match-2', agreed: true });
 });
 
+it('carries the token it read last', async () => {
+    await viewing.withdraw();
+    await viewing.agree('match-1');
+    expect(stored.readChanges().at(-1)).toMatchObject({ action: 'agree', choiceToken: 'token-1' });
+});
+
+it('only reads when it has no view yet', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('connection lost')));
+    await viewing.refresh();
+    expect(viewing.getState().view).toBeNull();
+    vi.stubGlobal('fetch', stored.fetch);
+    await viewing.agree('match-1');
+    expect(stored.readChanges()).toEqual([]);
+    expect(viewing.getState()).toMatchObject({ view: { agreed: false }, error: null });
+});
+
 describe('a withdrawal while an agreement is not settled', () => {
-    const agreement = { action: 'agree', subjectId: 'match-1', replaces: 'match-1' };
+    const agreement = { action: 'agree', subjectId: 'match-1', replaces: 'match-1', choiceToken: 'token-0' };
 
     it('is sent when the agreement was committed and its answer was lost', async () => {
         stored.beforeAnswer = () => Promise.reject(new TypeError('connection lost'));

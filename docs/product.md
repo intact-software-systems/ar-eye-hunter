@@ -298,11 +298,14 @@ agreement. Leaving the room, returning to it, becoming a spectator or getting an
 so they have to agree again.
 
 Every member calls `withdraw()` to take their agreement back, also as a spectator. It is sent after an agreement that is
-still on its way. When it could not be sent, `error` says so; call it again.
+still on its way. When it could not be sent, `error` says so; call it again. A withdrawal also refuses every agreement that
+was decided before it and arrives later, from any player of the room. `error` then asks that player to look and decide
+again.
 
-A member reads `{ subjectId, agreed, agreedCount, playerCount, open, viewingId }`. The counts name nobody. `viewingId`
-is given to present players, and only while the viewing is open. A withdrawal ends that id for good: when the players
-agree again, the viewing has another one. The record is deleted with the room.
+A member reads `{ subjectId, agreed, agreedCount, playerCount, open, viewingId, choiceToken }`. The counts name nobody.
+`viewingId` is given to present players, and only while the viewing is open. A withdrawal ends that id for good: when the
+players agree again, the viewing has another one. `choiceToken` is for the class itself, which sends it with `agree`. The
+record is deleted with the room.
 
 ## Temporary games and pickup events
 

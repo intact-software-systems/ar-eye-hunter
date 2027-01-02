@@ -7,6 +7,8 @@ import { createGroupStateService } from '@shared-server/rallar-system/group-stat
 import { toGroupMutationAttemptFacts } from '@shared-server/rallar-system/group-state/mutation/to-group-mutation-attempt-facts.ts';
 import { GroupLifecyclePolicyRepository } from '@shared-server/rallar-system/group-state/persistence/group-lifecycle-policy-repository.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
+import { PRESENCE_ADMISSIONS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
+import { groupStatePresenceAdmissionStorageKey } from '@shared-server/rallar-system/group-state/persistence/presence/group-presence-storage-keys.ts';
 import { GroupRetentionService } from '@shared-server/rallar-system/group-state/retention/group-retention-service.ts';
 import type { RoomPlayerCommand, RoomPlayerRequest } from '@shared-server/rallar-system/room-players/room-player-command.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
@@ -80,12 +82,23 @@ export class RoomPlayersFixture {
     private async admit(session: GroupPresenceSession): Promise<void> {
         const { sessionId, generationId, generationVersion, connectedAtEpochMs, principalId } = session;
         await this.groups.putPresenceSession({ ...session, expiresAtEpochMs: Date.now() + 60_000 });
-        await this.groups.insertPresenceAdmission({
+        const admission = {
             ...PLAYERS_ROOM,
             principalId,
             admittedSessions: [{ sessionId, generationId, generationVersion, connectedAtEpochMs }],
             updatedAtEpochMs: 1
-        });
+        };
+        const key = groupStatePresenceAdmissionStorageKey(admission);
+        const stored = (await this.runtime.findAllEntries(PRESENCE_ADMISSIONS_NAMESPACE)).find((entry) => entry.key === key);
+        await (stored ? this.groups.updatePresenceAdmission(admission, stored.revision) : this.groups.insertPresenceAdmission(admission));
+    }
+
+    /** Leaves, and comes back as a member whose session of before is live again. */
+    async leaveAndReturn(principalId: string): Promise<void> {
+        const session = (await this.groups.findPresenceSession({ ...PLAYERS_ROOM, sessionId: principalId }))!;
+        await this.leave(principalId);
+        await this.changeMember(principalId, { status: 'active' });
+        await this.admit(session);
     }
 
     leave(principalId: string): Promise<void> {
@@ -147,6 +160,10 @@ export class RoomPlayersFixture {
         return { roomRef: PLAYERS_ROOM, principalId, sessionId: principalId, requestId, change };
     }
 
+    protected async deliver(): Promise<void> {
+        await this.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+    }
+
     /** Admits and delivers until the command has its committed outcome, so a lost race is redelivered. */
     async run<Command extends RoomPlayerRequest, Outcome>(
         operation: RallarServerAppInbox.Operation<Command, Outcome>,
@@ -157,7 +174,7 @@ export class RoomPlayersFixture {
             throw new Error(`Room command refused at admission: ${admitted.left!.code}`);
         }
         for (let delivery = 0; delivery < 3; delivery++) {
-            await this.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+            await this.deliver();
         }
         const outcome = await admitted.right.wait();
         if (outcome.right === undefined) {

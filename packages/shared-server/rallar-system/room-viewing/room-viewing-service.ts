@@ -21,9 +21,10 @@ import {
 } from '../room-players/read-room-with-sessions.ts';
 import { toRoomPlayerBinding, toRoomPlayerLogicalCommand } from '../room-players/room-player-command.ts';
 import { commitRoomPlayerChange, type RoomPlayerMutationConfig } from '../room-players/room-player-mutation.ts';
-import { computeRoomViewingMutation } from './compute-room-viewing-mutation.ts';
+import { computeRoomViewingMutation, resolveActiveMember } from './compute-room-viewing-mutation.ts';
 import { decodeRoomViewingCommand, type RoomViewingCommand } from './room-viewing-command.ts';
 import type { RoomViewingRepository } from './room-viewing-repository.ts';
+import { toRoomViewingChoiceToken } from './to-room-viewing-choice-token.ts';
 
 export namespace RoomViewingService {
     export interface Dependencies extends RoomWithSessionsReader {
@@ -69,19 +70,16 @@ export class RoomViewingService {
     async readMemberViewing(member: RoomPlayerSession): Promise<RoomViewing.Member | null> {
         const room = await readRoomWithSessions(this.dependencies, member.roomRef);
         const snapshot = room?.group.snapshot;
-        if (
-            !snapshot?.members.some(({ principalId, status }) =>
-                principalId === member.principalId && status === 'active'
-            )
-        ) {
+        const reader = resolveActiveMember(snapshot, member.principalId);
+        if (!snapshot || !reader) {
             return null;
         }
-        const viewing = await this.dependencies.viewings.find(member.roomRef);
-        return computeMemberRoomViewing({
-            snapshot,
-            record: viewing?.value ?? null,
-            nowEpochMs: this.dependencies.nowEpochMs()
-        }, member);
+        const record = (await this.dependencies.viewings.find(member.roomRef))?.value ?? null;
+        return computeMemberRoomViewing(
+            { snapshot, viewing: record?.viewing ?? null, nowEpochMs: this.dependencies.nowEpochMs() },
+            member,
+            toRoomViewingChoiceToken(reader, record)
+        );
     }
 
     private async writeQueuedCommand(

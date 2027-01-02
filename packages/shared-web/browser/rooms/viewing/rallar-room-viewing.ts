@@ -32,6 +32,7 @@ export namespace RallarRoomViewing {
 const REFUSAL_MESSAGES: Readonly<Record<RoomViewingChange.Refusal, string>> = {
     'not-present-player': 'Only a player who is in the room can agree.',
     'not-member': 'You are not a member of this room any more, so your agreement has ended.',
+    'stale-choice': 'Somebody withdrew, or you entered again. Look at it and decide again.',
     'stale-subject': 'The players are agreeing to show something else now. Look at it and decide again.'
 };
 
@@ -63,14 +64,18 @@ export class RallarRoomViewing extends AuthenticatedResource<RoomViewing.Member,
     /**
      * Agrees for this player that whoever has the link may view the subject, for example the match that the page shows
      * now. The viewing opens once every player of the room has agreed to that subject; another one starts from nothing.
+     * While there is no view, this only reads it: nobody can agree to what they have not seen.
      */
     agree(subjectId: string): Promise<void> {
-        return this.act({ action: 'agree', subjectId, replaces: this.getState().view?.subjectId ?? null });
+        const { view } = this.getState();
+        return view === null
+            ? this.refresh()
+            : this.act({ action: 'agree', subjectId, replaces: view.subjectId, choiceToken: view.choiceToken });
     }
 
     /**
      * Takes this player's agreement back. A link shared before never works again, whoever else still agrees. It also
-     * ends an agreement that is still on its way or whose answer was lost.
+     * ends an agreement that is still on its way or whose answer was lost: the server refuses that one when it comes later.
      */
     async withdraw(): Promise<void> {
         if (!await this.supersede({ action: 'withdraw' })) {

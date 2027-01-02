@@ -15,8 +15,8 @@ import { createTracedApiTestApp } from '../services/create-traced-api-test-app.t
 const roomRef = { ...TEST_GROUP_SCOPE, groupId: 'room-1' };
 const path = `/api/state/apps/${roomRef.applicationId}/workspaces/${roomRef.workspaceId}/groups/room-1/viewing`;
 const changePath = `${path}/requests/room-viewing-request-1`;
-const agreement = { action: 'agree', subjectId: 'match-1', replaces: null };
-const view = { subjectId: 'match-1', agreed: true, agreedCount: 1, playerCount: 1, open: true, viewingId: 'viewing-1' };
+const agreement = { action: 'agree', subjectId: 'match-1', replaces: null, choiceToken: 'token' };
+const view = { subjectId: 'match-1', agreed: true, agreedCount: 1, playerCount: 1, open: true, viewingId: 'viewing-1', choiceToken: 'token' };
 const asAda = { 'x-client-id': 'ada' };
 
 function createRoutes(snapshot: GroupSnapshot = createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active')) {
@@ -70,6 +70,7 @@ test('a change reaches the service under the caller\'s own identity, and the cal
             '{}',
             '{"action":"open"}',
             '{"action":"agree"}',
+            '{"action":"agree","subjectId":"match-1","replaces":null}',
             '{"action":"withdraw","viewingId":"mine"}',
             '{"action":"withdraw","principalId":"ben"}'
         ]

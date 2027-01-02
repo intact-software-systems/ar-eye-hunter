@@ -38,8 +38,7 @@ import type { RoomPlayerRequest } from './room-player-command.ts';
 
 export interface RoomPlayerMutation {
     /**
-     * Set when the room's own row fences the write: rows a concurrent room deletion has not read must lose to it, and a
-     * row that is created or deleted must not be mistaken for an earlier one under the same key.
+     * Set when the room's own row fences the write: rows a concurrent room deletion has not read must lose to it.
      */
     readonly roomFence: ObservedGroupAuthority | null;
     readonly storage: RuntimeStateConditionalBatch;

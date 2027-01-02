@@ -1,5 +1,5 @@
 {
-  "description": "No-browser API-v1 agreement that a room may be viewed by link, with two players. An outsider cannot read it and an absent member cannot agree. One agreement of two opens nothing, both open the viewing and name its id, and a withdrawal stops it. When that player agrees again the viewing opens under another id. A player who leaves and returns has to agree again, another match starts from nothing, and a late agreement to the earlier match is refused. A retried agreement returns its receipt.",
+  "description": "No-browser API-v1 agreement that a room may be viewed by link, with two players. An outsider cannot read it and an absent member cannot agree. One agreement of two opens nothing, both open the viewing and name its id, and a withdrawal stops it. When that player agrees again the viewing opens under another id. A player who leaves and returns has to agree again, another match starts from nothing, and a late agreement to the earlier match is refused. So is an agreement decided before a withdrawal of anybody. A retried agreement returns its receipt.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -248,6 +248,35 @@
       }
     },
     {
+      "name": "aMemberWhoIsNotPresentCanRead",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "outputs": {
+          "playerbChoiceToken": "body.choiceToken"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": null,
+          "agreed": false,
+          "agreedCount": 0,
+          "open": false,
+          "viewingId": null,
+          "playerCount": 2,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
       "name": "aMemberWhoIsNotPresentCannotAgree",
       "type": "http",
       "connection": "api",
@@ -261,7 +290,8 @@
         "body": {
           "action": "agree",
           "subjectId": "match-1-{runId}",
-          "replaces": null
+          "replaces": null,
+          "choiceToken": "{playerbChoiceToken}"
         }
       },
       "expect": {
@@ -348,7 +378,116 @@
           "agreedCount": 0,
           "playerCount": 2,
           "open": false,
-          "viewingId": null
+          "viewingId": null,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerAReadsTheViewing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "outputs": {
+          "playeraChoiceToken": "body.choiceToken"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": null,
+          "agreed": false,
+          "agreedCount": 0,
+          "open": false,
+          "viewingId": null,
+          "playerCount": 2,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerBWithdrawsWithoutHavingAgreed",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-player-b-withdraws-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "withdraw"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "withdrawn"
+        }
+      }
+    },
+    {
+      "name": "anAgreementDecidedBeforeAWithdrawalIsRefused",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-agree-from-before-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": null,
+          "choiceToken": "{playeraChoiceToken}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "refused",
+          "code": "stale-choice"
+        }
+      }
+    },
+    {
+      "name": "playerAReadsTheViewingAgain",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "outputs": {
+          "playeraChoiceToken": "body.choiceToken"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": null,
+          "agreed": false,
+          "agreedCount": 0,
+          "open": false,
+          "viewingId": null,
+          "playerCount": 2,
+          "choiceToken": "string"
         }
       }
     },
@@ -366,7 +505,8 @@
         "body": {
           "action": "agree",
           "subjectId": "match-1-{runId}",
-          "replaces": null
+          "replaces": null,
+          "choiceToken": "{playeraChoiceToken}"
         }
       },
       "expect": {
@@ -391,7 +531,8 @@
         "body": {
           "action": "agree",
           "subjectId": "match-1-{runId}",
-          "replaces": null
+          "replaces": null,
+          "choiceToken": "{playeraChoiceToken}"
         }
       },
       "expect": {
@@ -423,7 +564,37 @@
           "agreedCount": 1,
           "playerCount": 2,
           "open": false,
-          "viewingId": null
+          "viewingId": null,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerBReadsTheSubject",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "outputs": {
+          "playerbChoiceToken": "body.choiceToken"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-1-{runId}",
+          "agreed": false,
+          "agreedCount": 1,
+          "playerCount": 2,
+          "open": false,
+          "viewingId": null,
+          "choiceToken": "string"
         }
       }
     },
@@ -441,7 +612,8 @@
         "body": {
           "action": "agree",
           "subjectId": "match-1-{runId}",
-          "replaces": "match-1-{runId}"
+          "replaces": "match-1-{runId}",
+          "choiceToken": "{playerbChoiceToken}"
         }
       },
       "expect": {
@@ -476,7 +648,8 @@
           "agreedCount": 2,
           "playerCount": 2,
           "open": true,
-          "viewingId": "string"
+          "viewingId": "string",
+          "choiceToken": "string"
         }
       }
     },
@@ -524,7 +697,37 @@
           "agreedCount": 1,
           "playerCount": 2,
           "open": false,
-          "viewingId": null
+          "viewingId": null,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerAReadsTheStoppedViewing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "outputs": {
+          "playeraChoiceToken": "body.choiceToken"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-1-{runId}",
+          "agreed": false,
+          "agreedCount": 1,
+          "playerCount": 2,
+          "open": false,
+          "viewingId": null,
+          "choiceToken": "string"
         }
       }
     },
@@ -542,7 +745,8 @@
         "body": {
           "action": "agree",
           "subjectId": "match-1-{runId}",
-          "replaces": "match-1-{runId}"
+          "replaces": "match-1-{runId}",
+          "choiceToken": "{playeraChoiceToken}"
         }
       },
       "expect": {
@@ -577,7 +781,8 @@
           "agreedCount": 2,
           "playerCount": 2,
           "open": true,
-          "viewingId": "string"
+          "viewingId": "string",
+          "choiceToken": "string"
         }
       }
     },
@@ -675,7 +880,8 @@
           "agreedCount": 1,
           "playerCount": 2,
           "open": false,
-          "viewingId": null
+          "viewingId": null,
+          "choiceToken": "string"
         }
       }
     },
@@ -693,7 +899,8 @@
         "body": {
           "action": "agree",
           "subjectId": "match-2-{runId}",
-          "replaces": "match-1-{runId}"
+          "replaces": "match-1-{runId}",
+          "choiceToken": "{playeraChoiceToken}"
         }
       },
       "expect": {
@@ -718,7 +925,8 @@
         "body": {
           "action": "agree",
           "subjectId": "match-1-{runId}",
-          "replaces": "match-1-{runId}"
+          "replaces": "match-1-{runId}",
+          "choiceToken": "{playeraChoiceToken}"
         }
       },
       "expect": {
@@ -751,7 +959,8 @@
           "agreedCount": 1,
           "playerCount": 2,
           "open": false,
-          "viewingId": null
+          "viewingId": null,
+          "choiceToken": "string"
         }
       }
     }

@@ -1726,7 +1726,10 @@ paths:
         agree; every current member can withdraw, also from away. The viewing is open while every player of the room has
         agreed to the same subject, also the ones who are away, and at least one is present. Another subject starts a new
         viewing with only the caller's agreement. An agreement ends when its player leaves the room or gets another role. A withdrawal
-        replaces the viewing id for good. Repeating a choice changes nothing. A refusal is a 200 outcome with a code.
+        ends the viewing id for good. An agreement carries the choiceToken that the caller read; once anybody in the room withdraws,
+        or the caller's stay or role changes, that token is refused as stale-choice, and the caller reads again and decides again.
+        A withdrawal therefore counts also when the caller has not agreed. Agreeing twice changes nothing. A refusal is a 200
+        outcome with a code.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -11346,7 +11349,7 @@ components:
     RoomViewing:
       type: object
       additionalProperties: false
-      required: [subjectId, agreed, agreedCount, playerCount, open, viewingId]
+      required: [subjectId, agreed, agreedCount, playerCount, open, viewingId, choiceToken]
       properties:
         subjectId:
           type: [string, 'null']
@@ -11358,12 +11361,16 @@ components:
         viewingId:
           type: [string, 'null']
           description: The id to share. Only a present player gets it, and only while the viewing is open.
+        choiceToken:
+          type: string
+          minLength: 1
+          description: To send with the caller's own agreement. It has no meaning of its own.
 
     RoomViewingChange:
       oneOf:
         - type: object
           additionalProperties: false
-          required: [action, subjectId, replaces]
+          required: [action, subjectId, replaces, choiceToken]
           properties:
             action: { type: string, const: agree }
             subjectId:
@@ -11376,6 +11383,10 @@ components:
               description: >-
                 The subject the caller read as the current one. Another subject replaces only that one; otherwise the
                 outcome is stale-subject. It does not matter when subjectId is the current subject.
+            choiceToken:
+              type: string
+              minLength: 1
+              description: The token of the viewing that the caller decided on.
         - type: object
           additionalProperties: false
           required: [action]
@@ -11394,7 +11405,7 @@ components:
           required: [status, code]
           properties:
             status: { type: string, const: refused }
-            code: { type: string, enum: [not-present-player, not-member, stale-subject] }
+            code: { type: string, enum: [not-present-player, not-member, stale-choice, stale-subject] }
 
     RoomDeadline:
       type: object

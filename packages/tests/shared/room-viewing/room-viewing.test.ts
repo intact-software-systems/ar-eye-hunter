@@ -40,7 +40,7 @@ function agreedBy(...principalIds: string[]) {
         principalId: member.principalId,
         participationKey: toParticipationKey(member)
     }));
-    return { roomRef, subjectId: 'match-1', viewingId: 'viewing-1', agreements };
+    return { subjectId: 'match-1', viewingId: 'viewing-1', agreements };
 }
 
 describe('whether a room viewing is open', () => {
@@ -64,19 +64,35 @@ describe('whether a room viewing is open', () => {
             ],
             ['everybody who agreed is away', createRoom([], { away: ['ada'] }), agreedBy('ada'), 1, 1, false]
         ] as const
-    )('when %s', (_name, snapshot, record, agreedCount, playerCount, open) => {
-        expect(computeRoomViewing({ snapshot, record, nowEpochMs })).toEqual({ agreedCount, playerCount, open });
+    )('when %s', (_name, snapshot, viewing, agreedCount, playerCount, open) => {
+        expect(computeRoomViewing({ snapshot, viewing, nowEpochMs })).toEqual({ agreedCount, playerCount, open });
     });
 });
 
 describe('what a member may know', () => {
-    const read = (snapshot: GroupSnapshot, principalId: string, record = agreedBy('ada', 'ben', 'cy')) =>
-        computeMemberRoomViewing({ snapshot, record, nowEpochMs }, { roomRef, principalId, sessionId: principalId });
+    const read = (snapshot: GroupSnapshot, principalId: string, viewing = agreedBy('ada', 'ben', 'cy')) =>
+        computeMemberRoomViewing({ snapshot, viewing, nowEpochMs }, { roomRef, principalId, sessionId: principalId }, 'token');
 
     it('gives the id to a present player while the viewing is open, and to nobody else', () => {
         const room = createRoom(['ada', 'ben'], { away: ['cy'], spectators: ['eve'] });
-        expect(read(room, 'ada')).toEqual({ subjectId: 'match-1', agreed: true, agreedCount: 3, playerCount: 3, open: true, viewingId: 'viewing-1' });
-        expect(read(room, 'eve')).toEqual({ subjectId: 'match-1', agreed: false, agreedCount: 3, playerCount: 3, open: true, viewingId: null });
+        expect(read(room, 'ada')).toEqual({
+            subjectId: 'match-1',
+            agreed: true,
+            agreedCount: 3,
+            playerCount: 3,
+            open: true,
+            viewingId: 'viewing-1',
+            choiceToken: 'token'
+        });
+        expect(read(room, 'eve')).toEqual({
+            subjectId: 'match-1',
+            agreed: false,
+            agreedCount: 3,
+            playerCount: 3,
+            open: true,
+            viewingId: null,
+            choiceToken: 'token'
+        });
         expect(read(room, 'cy').viewingId).toBeNull();
         expect(read(room, 'ada', agreedBy('ada'))).toEqual({
             subjectId: 'match-1',
@@ -84,21 +100,23 @@ describe('what a member may know', () => {
             agreedCount: 1,
             playerCount: 3,
             open: false,
-            viewingId: null
+            viewingId: null,
+            choiceToken: 'token'
         });
     });
 
     it('does not give the id to a player through the session of somebody else', () => {
         const player = { roomRef, principalId: 'ada', sessionId: 'ben' };
-        expect(computeMemberRoomViewing({ snapshot: createRoom(['ada', 'ben']), record: agreedBy('ada', 'ben'), nowEpochMs }, player).viewingId).toBeNull();
+        expect(computeMemberRoomViewing({ snapshot: createRoom(['ada', 'ben']), viewing: agreedBy('ada', 'ben'), nowEpochMs }, player, 'token').viewingId)
+            .toBeNull();
     });
 });
 
 describe('room viewing wire contracts', () => {
-    const view = { subjectId: 'match-1', agreed: true, agreedCount: 2, playerCount: 2, open: true, viewingId: 'viewing-1' };
+    const view = { subjectId: 'match-1', agreed: true, agreedCount: 2, playerCount: 2, open: true, viewingId: 'viewing-1', choiceToken: 'token' };
 
     it('accepts an open viewing, a stopped one, and one whose players all agreed and are all away', () => {
-        const untouched = { subjectId: null, agreed: false, agreedCount: 0, playerCount: 2, open: false, viewingId: null };
+        const untouched = { subjectId: null, agreed: false, agreedCount: 0, playerCount: 2, open: false, viewingId: null, choiceToken: 'token' };
         for (
             const value of [view, untouched, { ...view, agreed: false, agreedCount: 1, open: false, viewingId: null }, {
                 ...view,
@@ -116,6 +134,7 @@ describe('room viewing wire contracts', () => {
         { ...view, agreedCount: 3, playerCount: 2, open: false, viewingId: null },
         { ...view, agreedCount: 0, playerCount: 0, viewingId: null },
         { ...view, viewingId: '' },
+        { ...view, choiceToken: '' },
         { ...view, subjectId: null },
         { ...view, subjectId: 'two words' },
         { ...view, agreed: 'yes' },
@@ -125,7 +144,7 @@ describe('room viewing wire contracts', () => {
     });
 
     it('accepts an agreement to a subject and a withdrawal, and no player named by the caller', () => {
-        const agreement = { action: 'agree', subjectId: 'match-2', replaces: 'match-1' };
+        const agreement = { action: 'agree', subjectId: 'match-2', replaces: 'match-1', choiceToken: 'token' };
         for (const change of [agreement, { ...agreement, replaces: null }, { action: 'withdraw' }]) {
             expect(decodeRoomViewingChange(change)).toEqual(change);
         }
@@ -135,9 +154,11 @@ describe('room viewing wire contracts', () => {
         { action: 'open' },
         { action: 'agree' },
         { action: 'agree', subjectId: 'match-2' },
-        { action: 'agree', subjectId: 'two words', replaces: null },
-        { action: 'agree', subjectId: 'match-2', replaces: 'two words' },
-        { action: 'agree', subjectId: 'match-2', replaces: null, principalId: 'ben' },
+        { action: 'agree', subjectId: 'match-2', replaces: null },
+        { action: 'agree', subjectId: 'match-2', replaces: null, choiceToken: '' },
+        { action: 'agree', subjectId: 'two words', replaces: null, choiceToken: 'token' },
+        { action: 'agree', subjectId: 'match-2', replaces: 'two words', choiceToken: 'token' },
+        { action: 'agree', subjectId: 'match-2', replaces: null, choiceToken: 'token', principalId: 'ben' },
         { action: 'withdraw', subjectId: 'match-2' }
     ])('refuses the change %j', (change) => {
         expect(() => decodeRoomViewingChange(change)).toThrow();
@@ -145,7 +166,7 @@ describe('room viewing wire contracts', () => {
 
     it('accepts an outcome without content, or a refusal with its code', () => {
         expect(decodeRoomViewingOutcome({ status: 'withdrawn' })).toEqual({ status: 'withdrawn' });
-        for (const code of ['not-present-player', 'not-member', 'stale-subject']) {
+        for (const code of ['not-present-player', 'not-member', 'stale-choice', 'stale-subject']) {
             expect(decodeRoomViewingOutcome({ status: 'refused', code })).toEqual({ status: 'refused', code });
         }
         expect(() => decodeRoomViewingOutcome({ status: 'agreed', viewingId: 'viewing-1' })).toThrow();

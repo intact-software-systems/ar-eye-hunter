@@ -1,5 +1,5 @@
 import { decodeAppChosenId } from '../../encoding/decode-app-chosen-id.ts';
-import { requireExactKeys, requireOneOf, requireRecord } from '../exact-object-decoding.ts';
+import { requireExactKeys, requireOneOf, requireRecord, requireString } from '../exact-object-decoding.ts';
 
 export namespace RoomViewingChange {
     export interface Agree {
@@ -8,6 +8,8 @@ export namespace RoomViewingChange {
         readonly subjectId: string;
         /** The subject that the player saw as the room's current one. Only that one gives way to another. */
         readonly replaces: string | null;
+        /** From the viewing that the player decided on. Without it an agreement could outlive a later withdrawal. */
+        readonly choiceToken: string;
     }
 
     export interface Withdraw {
@@ -25,7 +27,7 @@ export namespace RoomViewingChange {
 /** A player decides only for itself. */
 export type RoomViewingChange = RoomViewingChange.Agree | RoomViewingChange.Withdraw;
 
-export const ROOM_VIEWING_REFUSALS = ['not-present-player', 'not-member', 'stale-subject'] as const;
+export const ROOM_VIEWING_REFUSALS = ['not-present-player', 'not-member', 'stale-choice', 'stale-subject'] as const;
 
 export function decodeRoomViewingChange(value: unknown): RoomViewingChange {
     const change = requireRecord(value, 'Room viewing change');
@@ -34,13 +36,15 @@ export function decodeRoomViewingChange(value: unknown): RoomViewingChange {
         requireExactKeys(change, ['action'], 'Room viewing withdrawal');
         return { action };
     }
-    requireExactKeys(change, ['action', 'subjectId', 'replaces'], 'Room viewing agreement');
+    requireExactKeys(change, ['action', 'subjectId', 'replaces', 'choiceToken'], 'Room viewing agreement');
+    requireString(change.choiceToken, 'Room viewing choice token');
     return {
         action,
         subjectId: decodeAppChosenId(change.subjectId, 'Room viewing subject'),
         replaces: change.replaces === null
             ? null
-            : decodeAppChosenId(change.replaces, 'Replaced room viewing subject')
+            : decodeAppChosenId(change.replaces, 'Replaced room viewing subject'),
+        choiceToken: change.choiceToken
     };
 }
 
