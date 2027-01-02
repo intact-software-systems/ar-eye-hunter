@@ -163,6 +163,8 @@ export class WorkshopTransport {
             rtcKey: JSON.stringify([roomRef, own, packet.directorEpoch, packet.type, recipientPeerIds]),
             rtcMaxAgeMs,
             wsTtlMs: PACKET_TTL_MS,
+            // The workshop repairs what is lost itself, so the server stores nothing for it (D1531).
+            wsReliability: 'fast',
             signal
         };
     }

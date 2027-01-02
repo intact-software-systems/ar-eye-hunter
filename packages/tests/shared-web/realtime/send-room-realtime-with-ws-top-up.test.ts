@@ -73,11 +73,27 @@ function recordChannels(sendRtc: () => Promise<RallarRoomRealtimeSendResult>): R
 }
 
 function send(channels: RallarRoomRealtimeTopUpChannels<Frame>, recipientPeerIds: readonly string[], signal = new AbortController().signal) {
-    return sendRoomRealtimeWithWsTopUp(channels, { payload: frame, recipientPeerIds, rtcKey: 'pose:alice', rtcMaxAgeMs: 100, wsTtlMs: 250, signal });
+    return sendRoomRealtimeWithWsTopUp(channels, {
+        payload: frame,
+        recipientPeerIds,
+        rtcKey: 'pose:alice',
+        rtcMaxAgeMs: 100,
+        wsTtlMs: 250,
+        wsReliability: 'fast',
+        signal
+    });
 }
 
 function sendBoth(channels: RallarRoomRealtimeTopUpChannels<Frame>, recipientPeerIds: readonly string[], signal = new AbortController().signal) {
-    return sendRoomRealtimeAndWs(channels, { payload: frame, recipientPeerIds, rtcKey: 'pose:alice', rtcMaxAgeMs: 100, wsTtlMs: 250, signal });
+    return sendRoomRealtimeAndWs(channels, {
+        payload: frame,
+        recipientPeerIds,
+        rtcKey: 'pose:alice',
+        rtcMaxAgeMs: 100,
+        wsTtlMs: 250,
+        wsReliability: 'fast',
+        signal
+    });
 }
 
 describe('a room realtime send topped up over WS for each recipient RTC did not accept', () => {
@@ -109,7 +125,7 @@ describe('a room realtime send topped up over WS for each recipient RTC did not 
                 scope: 'room',
                 recipientPeerIds: ['carol', 'dave', 'erin'],
                 ttlMs: 250,
-                reliability: 'best-effort',
+                reliability: 'fast',
                 ack: 'none'
             }
         }]);
@@ -159,6 +175,7 @@ describe('a room realtime send topped up over WS for each recipient RTC did not 
             rtcKey: 'pose:alice',
             rtcMaxAgeMs: 100,
             wsTtlMs: 0,
+            wsReliability: 'fast',
             signal: new AbortController().signal
         });
 
@@ -196,7 +213,7 @@ describe('a room realtime send that goes over RTC and WS at once', () => {
         }]);
         expect(recorded.ws).toEqual([{
             frame,
-            options: { scope: 'room', recipientPeerIds: ['bob', 'carol'], ttlMs: 250, reliability: 'best-effort', ack: 'none' }
+            options: { scope: 'room', recipientPeerIds: ['bob', 'carol'], ttlMs: 250, reliability: 'fast', ack: 'none' }
         }]);
     });
 
@@ -232,6 +249,7 @@ describe('a room realtime send that goes over RTC and WS at once', () => {
             rtcKey: 'pose:alice',
             rtcMaxAgeMs: 100,
             wsTtlMs: 0,
+            wsReliability: 'fast',
             signal: new AbortController().signal
         })).rejects.toMatchObject({ issues: [{ path: '$.wsTtlMs', code: 'expires-at-once' }] });
         expect([recorded.rtc, recorded.ws]).toEqual([[], []]);

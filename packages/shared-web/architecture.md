@@ -115,8 +115,9 @@ runtime directly, with no duplicate browser-root context layer.
   `browser/rallar-realtime.ts`) composes one room realtime channel and one room
   message channel: it sends a short-lived payload once over the realtime
   channel, which reaches every ready room peer because it cannot target peers,
-  then one best-effort WS copy, scoped to the room, to each named recipient
-  whose RTC lane did not accept it. A channel's own fallback decides per message, so
+  then one unreceipted WS copy, scoped to the room, to each named recipient
+  whose RTC lane did not accept it. `wsReliability: 'fast'` keeps that copy out of
+  the server's storage, on a topic that allows it. A channel's own fallback decides per message, so
   live room traffic that must reach a peer without RTC uses this top-up.
   `sendRoomRealtimeAndWs(channels, input)` sends both copies at once, the WS copy
   to every named recipient, for what must also arrive when a link is dead or the

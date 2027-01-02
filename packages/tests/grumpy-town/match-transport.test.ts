@@ -90,8 +90,8 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         await transport.write(frame, ['bob']);
         expect(transport.getLiveSend()).toBe('ws');
         expect(attempts).toEqual([
-            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['carol'], ttlMs: 1000, reliability: 'best-effort', ack: 'none' } },
-            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['bob'], ttlMs: 1000, reliability: 'best-effort', ack: 'none' } }
+            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['carol'], ttlMs: 1000, reliability: 'fast', ack: 'none' } },
+            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['bob'], ttlMs: 1000, reliability: 'fast', ack: 'none' } }
         ]);
         transport.stop();
     });
@@ -206,7 +206,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         const nextAck: TownMatchFrame = { ...ack, sequence: 6, action: { kind: 'ack', digest: 'b'.repeat(64), proposalSequence: 5 } };
         await transport.write(ack, ['bob']);
         await transport.write(nextAck, ['bob', 'carol']);
-        const options = { scope: 'room', ttlMs: 2000, reliability: 'best-effort', ack: 'none' };
+        const options = { scope: 'room', ttlMs: 2000, reliability: 'fast', ack: 'none' };
         expect(attempts).toEqual([
             { wire: JSON.stringify(ack), options: { ...options, recipientPeerIds: ['bob'] } },
             { wire: JSON.stringify(nextAck), options: { ...options, recipientPeerIds: ['bob', 'carol'] } }

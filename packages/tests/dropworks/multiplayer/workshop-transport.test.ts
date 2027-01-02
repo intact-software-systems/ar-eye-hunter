@@ -164,7 +164,7 @@ describe('Dropworks workshop transport', () => {
         expect(room.rtc.map(({ data }) => data)).toEqual([stamped]);
         expect(room.ws).toEqual([{
             data: room.rtc[0].data,
-            options: { scope: 'room', recipientPeerIds: ['near', 'far'], ttlMs: 1000, ack: 'none', reliability: 'best-effort' }
+            options: { scope: 'room', recipientPeerIds: ['near', 'far'], ttlMs: 1000, ack: 'none', reliability: 'fast' }
         }]);
     });
 
@@ -175,7 +175,7 @@ describe('Dropworks workshop transport', () => {
         await room.transport.sendLive(preview, ['near'], signal);
         expect(room.ws).toEqual([]);
         await expect(room.transport.sendLive(preview, ['near', 'far'], signal)).rejects.toThrow('The WebSocket copy is lost.');
-        expect(room.ws.map(({ options }) => options?.recipientPeerIds)).toEqual([['far']]);
+        expect(room.ws.map(({ options }) => [options?.recipientPeerIds, options?.reliability])).toEqual([[['far'], 'fast']]);
     });
 
     // A lane that is busy keeps one waiting packet per key and drops the one before it.

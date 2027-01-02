@@ -64,8 +64,9 @@ starting gameplay. During initial connection the planned layout can already
 be dialing while the room channel still has no accepted targets. A successful
 local write alone tells you nothing about the receiver's application state.
 For short-lived data with known recipients, `sendRoomRealtimeWithWsTopUp`
-from `@shared-web/browser/rallar-realtime.ts` can send a best-effort WS
-copy to recipients whose RTC lane did not accept the payload. A lane also
+from `@shared-web/browser/rallar-realtime.ts` can send a WS
+copy to recipients whose RTC lane did not accept the payload. With
+`wsReliability: 'fast'` and a topic named `room.fast.` the server stores no copy. A lane also
 accepts what a dead link never delivers, so what a recipient must get goes with
 `sendRoomRealtimeAndWs`, which sends over both carriers at once.
 

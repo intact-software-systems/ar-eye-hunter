@@ -135,7 +135,13 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         middleware: {
             ...(input.queueEngine === undefined ? {} : { qboxEngine: input.queueEngine }),
             rtcRxStreamer: { enqueueOutboxIfAbsent: admit('rtc') },
-            webSocketQueueBox: { enqueueOutboxIfAbsent: admit('ws') },
+            webSocketQueueBox: {
+                enqueueOutboxIfAbsent: admit('ws'),
+                sendLive: (message) => {
+                    sent.ws.push(message);
+                    return 'sent';
+                }
+            },
             wsTopicPolicy: {
                 topics: [{ topicId: GRANTED_TOPIC_ID, participation: 'granted', fanout: 'outbox' }]
             }

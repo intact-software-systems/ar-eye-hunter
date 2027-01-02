@@ -25,7 +25,7 @@ export interface WireBudget {
 }
 
 export const TOWN_WORKLOAD = 'town-moving';
-export const TOWN_MATCH_TOPIC_ID = 'app.grumpy-town.match';
+export const TOWN_MATCH_TOPIC_ID = 'room.fast.grumpy-town.match';
 export const IDLE_ROOM_WORKLOAD = 'room-idle-1s';
 export const IDLE_ROOM_MEMBER_COUNT = 2;
 

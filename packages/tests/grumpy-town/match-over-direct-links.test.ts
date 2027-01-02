@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, onTestFinished } from 'vitest';
 
+import { TOWN_MATCH_RATE } from '../../../apps/grumpy-town/src/match/town-match.ts';
 import { SimulatedTown } from './simulated-town.ts';
 
 async function playRound(town: SimulatedTown, players: readonly string[]): Promise<void> {
@@ -62,6 +63,18 @@ it.each(
     }
     const [throughServer, withLinks] = counts;
     expect(withLinks).toBeGreaterThanOrEqual(throughServer * 0.95);
+});
+
+// The server neither repeats nor removes a copy of what the match sends, so the match has to (D1531).
+it('plays through the server alone when it loses one message in ten and delivers each again after newer ones', async () => {
+    const players = ['zoe', 'bob', 'carol'];
+    const town = openTown(players, 'none');
+    town.loseDeliveries(0.1, 7);
+    town.repeatDeliveries(400);
+    await playRound(town, players);
+    const before = town.view('bob').match!.tick;
+    await countConfirmedStates(town, 'bob');
+    expect(town.view('bob').match!.tick - before).toBeGreaterThan(TOWN_MATCH_RATE * 9);
 });
 
 it('waits for no repeat when, beside a slow server, a player hears another one before it hears the host', async () => {

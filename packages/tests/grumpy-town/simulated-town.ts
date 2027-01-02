@@ -15,7 +15,7 @@ import {
     type RoomDirectorSuccession
 } from '@shared/api/room-directors/room-director-succession-record.ts';
 
-import { decodeTownMatchFrame, type TownMatchAction } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
+import { decodeTownMatchFrame, TOWN_MATCH_CHANNEL, type TownMatchAction } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import { TownMatchSession } from '../../../apps/grumpy-town/src/match/town-match-session.ts';
 import { townGroupPresence } from '../../../apps/grumpy-town/src/online/town-server.ts';
 import type { PracticeInput } from '../../../apps/grumpy-town/src/practice-rules.ts';
@@ -69,6 +69,7 @@ export class SimulatedTown {
     private deliveries = 0;
     private isLost: () => boolean = () => false;
     private deliveryDelaysMs: readonly number[] = [30];
+    private repeatDelayMs: number | undefined;
     private readonly extraDelaysMs = new Map<string, number>();
     private readonly roomNewsDelaysMs = new Map<string, number>();
     private readonly lastArrivals = new Map<string, number>();
@@ -183,6 +184,11 @@ export class SimulatedTown {
     /** The page of this player hears of a change of the room this much later than the others. */
     delayRoomNews(player: string, delayMs: number): void {
         this.roomNewsDelaysMs.set(player, delayMs);
+    }
+
+    /** What goes through the server arrives once more this much later, after newer messages. */
+    repeatDeliveries(delayMs: number): void {
+        this.repeatDelayMs = delayMs;
     }
 
     /** This share of what goes through the server never arrives; which messages looks random and repeats for a `seed`. */
@@ -375,8 +381,8 @@ export class SimulatedTown {
         const raw = newALUnicastMessage({
             senderId: sender,
             createdAtEpochMs: this.timers.nowMs(),
-            route: { topicId: 'app.grumpy-town.match', contextId: ROOM.groupId, resourceId: ROOM.groupId },
-            typeId: 'grumpy-town.match.frame',
+            route: { topicId: TOWN_MATCH_CHANNEL.topicId, contextId: ROOM.groupId, resourceId: ROOM.groupId },
+            typeId: TOWN_MATCH_CHANNEL.typeId,
             resource: payload,
             toPeerId: sender,
             options: { groupRef: ROOM }
@@ -401,12 +407,15 @@ export class SimulatedTown {
                 (this.extraDelaysMs.get(sender) ?? 0);
             const arrivesAtMs = Math.max(this.timers.nowMs() + delayMs, this.lastArrivals.get(path) ?? 0);
             this.lastArrivals.set(path, arrivesAtMs);
-            this.timers.schedule(async () => {
-                const page = this.pages.get(recipient);
-                if (page && !page.outage) {
-                    await Promise.all([...page.messageListeners].map((listener) => listener(payload, message)));
-                }
-            }, arrivesAtMs - this.timers.nowMs());
+            const waitMs = arrivesAtMs - this.timers.nowMs();
+            for (const arrivalMs of this.repeatDelayMs === undefined ? [waitMs] : [waitMs, waitMs + this.repeatDelayMs]) {
+                this.timers.schedule(async () => {
+                    const page = this.pages.get(recipient);
+                    if (page && !page.outage) {
+                        await Promise.all([...page.messageListeners].map((listener) => listener(payload, message)));
+                    }
+                }, arrivalMs);
+            }
         }
     }
 

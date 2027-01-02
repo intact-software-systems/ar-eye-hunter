@@ -13,7 +13,7 @@ import { TownMatchExchange } from './agreement/town-match-exchange.ts';
 import { writeGuestRoundClock } from './guest-round-clock.ts';
 import { isTownMatchReloadSafePoint } from './is-town-match-reload-safe-point.ts';
 import { computeTownMatchExtension } from './match-extension.ts';
-import type { TownMatchAction } from './match-protocol.ts';
+import { TOWN_MATCH_CHANNEL, type TownMatchAction } from './match-protocol.ts';
 import { TownMatchConnection } from './realtime/town-match-connection.ts';
 import { TownMatchFrames } from './realtime/town-match-frames.ts';
 import { TownMatchLivePoses } from './realtime/town-match-live-poses.ts';
@@ -94,13 +94,7 @@ export class TownMatchSession {
         this.roomRef = roomRef;
         this.transport = new TownMatchTransport({
             timers: dependencies.timers,
-            messages: dependencies.browser.messages.room<string>({
-                roomRef,
-                topicId: 'app.grumpy-town.match',
-                typeId: 'grumpy-town.match.frame',
-                purpose: 'notification',
-                access: 'members'
-            }),
+            messages: dependencies.browser.messages.room<string>({ ...TOWN_MATCH_CHANNEL, roomRef }),
             realtime: dependencies.browser.realtime.room<string>({ roomRef, waitForReady: false })
         });
         this.room = new TownMatchRoom(dependencies, roomRef);

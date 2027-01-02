@@ -4,6 +4,7 @@ import { decodeDrawingCheckpoint } from '../../../apps/dropworks/src/drawing/dra
 import type { DrawingState } from '../../../apps/dropworks/src/drawing/drawing-model.ts';
 import {
     decodeWorkshopPacket,
+    WORKSHOP_CHANNEL,
     type WorkshopPacket
 } from '../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import { toALJsonText } from '../../../packages/shared-test/shared/to-al-json-text.ts';
@@ -24,7 +25,7 @@ export interface CheckpointUpdate {
 /** A workshop packet carried by one room WebSocket frame; other frames read as undefined. */
 export function decodeWorkshopFrame(frame: string | Buffer): WorkshopPacket | undefined {
     const envelope = decodeALMessage(toALJsonText(String(frame))).right;
-    if (envelope === undefined || envelope.route.topicId !== 'room.dropworks') {
+    if (envelope === undefined || envelope.route.topicId !== WORKSHOP_CHANNEL.topicId) {
         return undefined;
     }
     return decodeWorkshopPacket(JSON.parse(envelope.payload.resource)).right;

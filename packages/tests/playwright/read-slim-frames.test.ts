@@ -7,7 +7,7 @@ import { newALRoute, newALUntargetedMessage, type ALMessage } from '@shared/al-c
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
-import { WORKSHOP_PROTOCOL } from '../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
+import { WORKSHOP_CHANNEL, WORKSHOP_PROTOCOL } from '../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import { startArenaPlayCapture } from '../../../tests/playwright/ar-eye-hunter/arena-play-capture.ts';
 import { startPageFrameCapture } from '../../../tests/playwright/ar-eye-hunter/director-frame-capture.ts';
 import { observeDirectorPoseFrames } from '../../../tests/playwright/ar-eye-hunter/director-pose-frames.ts';
@@ -55,7 +55,7 @@ it('decodes a match frame of the town', () => {
 });
 
 it('decodes a workshop packet', () => {
-    const message = toMessage('room.dropworks', 'room.dropworks', {
+    const message = toMessage(WORKSHOP_CHANNEL.topicId, WORKSHOP_CHANNEL.typeId, {
         protocol: WORKSHOP_PROTOCOL,
         type: 'incompatible',
         directorEpoch: 1,

@@ -47,6 +47,7 @@ export namespace TownMatchTransport {
 /**
  * Game transport policy: live frames prefer RTC, since the next one makes up for a lost one. Agreement goes over RTC and
  * WS at once: RTC neither repeats what it loses nor tells that a link is dead, and a slow server can outlast a message.
+ * The server stores none of it, since the match repeats an unanswered agreement itself (D1531).
  */
 export class TownMatchTransport {
     private readonly dependencies: TownMatchTransport.Dependencies;
@@ -105,6 +106,7 @@ export class TownMatchTransport {
             rtcKey: JSON.stringify([frame.roomRef, frame.epoch, frame.matchId, frame.action.kind]),
             rtcMaxAgeMs: 100,
             wsTtlMs: LIVE_WS_TTL_MS,
+            wsReliability: 'fast',
             signal: this.lifetime.signal
         });
         if (this.lifetime.signal.aborted) {
@@ -172,6 +174,7 @@ export class TownMatchTransport {
                 rtcKey: JSON.stringify([frame.roomRef, frame.matchId, frame.epoch, frame.action.kind, ...decision]),
                 rtcMaxAgeMs: TOWN_AGREEMENT_TTL_MS,
                 wsTtlMs: TOWN_AGREEMENT_TTL_MS,
+                wsReliability: 'fast',
                 signal: this.lifetime.signal
             });
             if (handle) {
