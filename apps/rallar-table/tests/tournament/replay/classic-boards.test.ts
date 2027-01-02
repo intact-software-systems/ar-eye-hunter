@@ -6,6 +6,10 @@ import {
     test
 } from 'vitest';
 
+import { chessFinishes } from '../../../fixtures/chess-finishes.ts';
+import { goGames } from '../../../fixtures/event-games.ts';
+import { forcedPassOpening } from '../../../fixtures/forced-pass-opening.ts';
+import { goFinishes } from '../../../fixtures/go-finishes.ts';
 import {
     computeCup,
     createCup,
@@ -15,10 +19,6 @@ import { toTournamentView } from '../../../server/tournament/to-tournament-view.
 import { RoundBoard } from '../../../src/game-night/round-table.tsx';
 import { gameFor } from '../../../src/tournament/cup.ts';
 import { estimateFinish } from '../../../src/tournament/estimate-finish.ts';
-import { goGames } from '../../game-night/event-games.ts';
-import { forcedPassOpening } from '../../reversi/forced-pass-opening.ts';
-import { chessFinishes } from './chess-finishes.ts';
-import { goFinishes } from './go-finishes.ts';
 import { hexReversiFinishes } from './hex-reversi-finishes.ts';
 import {
     observer,

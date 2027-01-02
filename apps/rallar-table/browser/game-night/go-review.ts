@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-import { goFinishes } from '../../tests/tournament/replay/go-finishes.ts';
+import { goFinishes } from '../../fixtures/go-finishes.ts';
 import { movesList } from './won-rounds.ts';
 
 export const goRounds = goFinishes.map((finish) => ({

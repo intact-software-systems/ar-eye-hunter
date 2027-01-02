@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 
-import { chessGames } from '../../tests/game-night/event-games.ts';
-import { wonReversiGame } from '../../tests/reversi/won-reversi-game.ts';
-import { chessFinishes } from '../../tests/tournament/replay/chess-finishes.ts';
+import { chessFinishes } from '../../fixtures/chess-finishes.ts';
+import { chessGames } from '../../fixtures/event-games.ts';
+import { wonReversiGame } from '../../fixtures/won-reversi-game.ts';
 import { clickSquare, play } from '../players.ts';
 
 export const onyxWin = [

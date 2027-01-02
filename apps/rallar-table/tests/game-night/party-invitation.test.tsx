@@ -10,9 +10,9 @@ import {
 import { EventInvitations } from '@shared-web/browser/rooms/events/event-invitations.ts';
 import type { EventInvitationView } from '@shared/api/room-events/event-invitation.ts';
 
+import { eventGames } from '../../fixtures/event-games.ts';
 import { PartyInvitation } from '../../src/game-night/gathering/party-invitation.tsx';
 import { scope } from '../../src/table-participants.ts';
-import { eventGames } from './event-games.ts';
 
 const source = { ...scope, groupId: 'party' };
 const lobby = { ...scope, groupId: 'current' };

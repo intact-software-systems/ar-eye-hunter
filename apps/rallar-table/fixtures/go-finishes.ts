@@ -1,4 +1,4 @@
-import { goGames } from '../../game-night/event-games.ts';
+import { goGames } from './event-games.ts';
 
 export const goFinishes = goGames.map(([game, title]) => ({
     game,

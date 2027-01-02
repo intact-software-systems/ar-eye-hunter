@@ -4,8 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import { raceGames } from '../../../tests/game-night/event-games.ts';
-import { oceanWin } from '../../../tests/tournament/replay/race-finishes.ts';
+import { raceGames } from '../../../fixtures/event-games.ts';
+import { oceanWin } from '../../../fixtures/race-finishes.ts';
 import { createGameNight } from '../../game-night/guest-lobby.ts';
 import {
     moveMarble,

@@ -10,6 +10,8 @@ import {
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
+import { chessFinishes } from '../../../fixtures/chess-finishes.ts';
+import { chessGames } from '../../../fixtures/event-games.ts';
 import { computeRoundAction } from '../../../server/compute-round-action.ts';
 import { createRoundMatch } from '../../../server/round-match.ts';
 import { chess } from '../../../src/chess/chess.ts';
@@ -23,8 +25,6 @@ import {
 } from '../../../src/table-match.ts';
 import * as XiangqiPlayer from '../../../src/xiangqi/choose-turn.ts';
 import { xiangqi } from '../../../src/xiangqi/xiangqi.ts';
-import { chessFinishes } from '../../tournament/replay/chess-finishes.ts';
-import { chessGames } from '../event-games.ts';
 import { openTable } from '../round-table.ts';
 
 afterEach(() => {
