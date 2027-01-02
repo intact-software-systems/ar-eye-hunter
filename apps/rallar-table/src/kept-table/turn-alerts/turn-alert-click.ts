@@ -26,8 +26,8 @@ export function isTurnAlert(message: { readonly type?: ApiJsonValue; } | null | 
 }
 
 /**
- * The message does not say why the friend's move waits for the player. So the words are true after a turn, a result, a
- * resignation and an offer of a rematch. Undefined for a room of another application.
+ * The message does not say why the friend's move waits for the player, so the words stay general: they stand for a turn, a
+ * result, a resignation, and the offer or the acceptance of a rematch. Undefined for a room of another application.
  */
 export function toTurnAlertNotification(value: RoomTurnAlertMessage) {
     const message = decodeRoomTurnAlertMessage(value);

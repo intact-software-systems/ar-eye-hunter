@@ -12,7 +12,7 @@ import type { KeptTableProps } from '../kept-table/kept-table.ts';
 import { useSeenTurnAlerts } from '../kept-table/turn-alerts/close-turn-alert-notifications.ts';
 import { TappedTableChoice, TappedTableContext, useTapLeavesTable } from '../kept-table/turn-alerts/tapped-table.tsx';
 import { TurnAlertControls } from '../kept-table/turn-alerts/turn-alert-controls.tsx';
-import { useTurnAlerts, type TurnAlerts } from '../kept-table/turn-alerts/use-turn-alerts.ts';
+import { useTurnAlerts } from '../kept-table/turn-alerts/use-turn-alerts.ts';
 import { useLeaveAfterMove } from '../kept-table/use-leave-after-move.ts';
 import { useTableEnd, type TableEnd } from '../kept-table/use-table-end.ts';
 import { RememberOpponent } from '../opponents/remember-opponent.tsx';
@@ -49,7 +49,6 @@ const endingStatus: Readonly<Record<TableEnd, string>> = {
 export function FriendMatch(props: KeptTableProps) {
     const { table, signedOut, onEnd } = props;
     const played = useFriendList(table);
-    const alerts = useTurnAlerts(table);
     useSeenTurnAlerts(table.room.roomRef.groupId);
     const game = useMemo(() => replayFriendCheckers(played?.view.moves ?? []), [played?.view.moves]);
     const seat = played?.view.seat ?? null;
@@ -66,8 +65,8 @@ export function FriendMatch(props: KeptTableProps) {
     useTableEnd(table, played && resolveFriend(played.view), end);
     useSessionEnd(() => table.temporary ? end('closed') : signedOut());
     return played && seat !== null && played.view.status === 'playing'
-        ? <FriendBoard {...props} played={played} game={game} seat={seat} alerts={alerts} />
-        : <BeforeGame {...props} played={played} alerts={alerts} />;
+        ? <FriendBoard {...props} played={played} game={game} seat={seat} />
+        : <BeforeGame {...props} played={played} />;
 }
 
 /** Who holds the other seat; null before the game starts, and undefined while the page does not know whether it did. */
@@ -100,10 +99,9 @@ function useFriendList({ room }: TableRoom) {
 
 interface BeforeGameProps extends Pick<KeptTableProps, 'table' | 'leave' | 'endTable'> {
     readonly played: RoomMatch | undefined;
-    readonly alerts: TurnAlerts;
 }
 
-function BeforeGame({ table, leave, endTable, played, alerts }: BeforeGameProps) {
+function BeforeGame({ table, leave, endTable, played }: BeforeGameProps) {
     useTapLeavesTable(table.room.roomRef.groupId, leave);
     const view = played?.view;
     const ending = view && resolveEnding(view);
@@ -117,7 +115,6 @@ function BeforeGame({ table, leave, endTable, played, alerts }: BeforeGameProps)
             <CheckersHelp />
             {played?.reconnect && <button onClick={played.reconnect}>Play here</button>}
             <TableInvitations table={table} />
-            {isWaiting && <TurnAlertControls alerts={alerts} isStarted={false} />}
             {isWaiting && table.creator && !table.invitation && hasCode && (
                 <p>
                     Your friend can use the invitation you sent. If it is lost or too old, close this table and create a
@@ -153,11 +150,11 @@ interface FriendBoardProps extends KeptTableProps {
     readonly played: RoomMatch;
     readonly game: FriendCheckers;
     readonly seat: number;
-    readonly alerts: TurnAlerts;
 }
 
-function FriendBoard({ table, leave, endTable, played, game, seat, alerts }: FriendBoardProps) {
+function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoardProps) {
     const { view, play, reconnect, seatEnd } = played;
+    const alerts = useTurnAlerts(table);
     const { match, rematchFrom } = game;
     const side = toSide(game, seat);
     const isMyTurn = match.position.side === side;
@@ -203,7 +200,7 @@ function FriendBoard({ table, leave, endTable, played, game, seat, alerts }: Fri
                             colours={colours}
                         />
                     )}
-                    <TurnAlertControls alerts={alerts} isStarted={true} />
+                    <TurnAlertControls alerts={alerts} />
                     <EndTable ending="game" end={endTable} />
                     {view.refusal !== null && <TappedTableChoice open={leave} />}
                     {leaving.isWaiting && <MoveUnderway leave={leave} stay={leaving.stay} />}
@@ -218,7 +215,7 @@ function FriendBoard({ table, leave, endTable, played, game, seat, alerts }: Fri
 }
 
 function MoveUnderway({ leave, stay }: { leave(): void; stay(): void; }) {
-    const tapped = useContext(TappedTableContext)?.visit;
+    const tapped = useContext(TappedTableContext);
     const stayButton = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         const opener = document.activeElement;
@@ -232,9 +229,18 @@ function MoveUnderway({ leave, stay }: { leave(): void; stay(): void; }) {
     return (
         <fieldset>
             <legend>
-                Your move is still on its way. {tapped ? 'The other game' : 'The library'} opens once it has arrived.
+                Your move is still on its way. {tapped?.visit ? 'The other game' : 'The library'}{' '}
+                opens once it has arrived.
             </legend>
-            <button ref={stayButton} onClick={stay}>Stay</button>
+            <button
+                ref={stayButton}
+                onClick={() => {
+                    tapped?.dismiss();
+                    stay();
+                }}
+            >
+                Stay
+            </button>
             <button onClick={leave}>Leave anyway</button>
         </fieldset>
     );

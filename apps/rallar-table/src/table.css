@@ -44,7 +44,7 @@ button:focus-visible,summary:focus-visible {
     outline-offset: 2px;
 }
 
-button:disabled {
+button:disabled,button[aria-disabled=true] {
     cursor: default;
 }
 
@@ -602,7 +602,7 @@ li::marker {
 }
 
 .turn-alerts p:empty {
-    display: none;
+    margin: 0;
 }
 
 .connection .turn-alerts button {

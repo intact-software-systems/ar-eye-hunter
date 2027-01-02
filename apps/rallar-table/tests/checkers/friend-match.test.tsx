@@ -35,6 +35,10 @@ vi.mock('@shared-react/room-match/use-room-match.ts', () => ({
     })
 }));
 
+vi.mock('../../src/install/alert-device.ts', () => ({
+    readAlertDevice: async () => ({ manager: {}, subscribed: false, publicKey: 'key' })
+}));
+
 const playing: RoomMatchView = {
     status: 'playing',
     isConnected: true,
@@ -156,6 +160,14 @@ it('closes a waiting table after a second press, and a friend’s seat in the sa
     expect(closed).toEqual([]);
     await press('Close now');
     expect(closed).toEqual(['table']);
+});
+
+it('offers to tell about a turn only at the board, because nobody can move before', async () => {
+    vi.stubGlobal('Notification', { permission: 'default' });
+    await show(waiting);
+    expect(container.textContent).not.toContain('Tell me when it’s my turn');
+    await show({});
+    expect(container.textContent).toContain('Tell me when it’s my turn');
 });
 
 it('tells a friend who waits alone what to do', async () => {
@@ -399,4 +411,11 @@ it('lets the player decide about another table when the move that was on its way
     expect(left).toBe(false);
     await press('Open Checkers');
     expect(left).toBe(true);
+});
+
+it('forgets the tapped table when the player stays for an unsent move', async () => {
+    const tapped = tap('other');
+    await show({ ownMove: 'sending' }, { tapped });
+    await press('Stay');
+    expect([dismissed, left]).toEqual([true, false]);
 });

@@ -20,12 +20,23 @@ export async function openTurnAlertRooms(): Promise<RallarDataStore<PrincipalId>
     });
 }
 
+/** False for the choice that another account made on this device. */
+export async function hasTurnAlerts(groupId: string, player: PrincipalId | undefined): Promise<boolean> {
+    try {
+        const owner = await (await openTurnAlertRooms()).get(groupId);
+        return owner !== undefined && owner === player;
+    }
+    catch {
+        return false;
+    }
+}
+
 export async function rememberTurnAlerts(groupId: string, principalId: PrincipalId): Promise<void> {
     try {
         await (await openTurnAlertRooms()).set(groupId, principalId);
     }
     catch {
-        // The notifications are on all the same. Leaving the table still ends them.
+        // The notifications can come on all the same. Giving up the seat still ends them.
         console.warn('Could not remember the notifications of a table');
     }
 }

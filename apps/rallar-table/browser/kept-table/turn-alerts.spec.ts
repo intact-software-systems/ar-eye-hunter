@@ -1,11 +1,12 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
+import { COURT_ALERT_OPENED } from '@shared-web/browser/rooms/events/court-alert-click.ts';
 import { AUTH_SESSION_STORAGE_KEY } from '@shared/api/api-config.ts';
 
 import { prepareDevice } from '../game-night/alerts/prepare-device.ts';
 import { keepNotifications, push, readNotifications, tapNotifications } from '../install/worker-notifications.ts';
 import { openPrivateLobby } from '../invitations/private-lobby.ts';
-import { checkersTitle, createInvitation, play, register, type Account } from '../players.ts';
+import { checkersTitle, play, register, type Account } from '../players.ts';
 import { continueButton, signIn, waitsForFriend } from './continue-game.ts';
 import { closeTable, endGame } from './end-game.ts';
 
@@ -69,6 +70,25 @@ async function createTable(host: Page, guest: Page, hasAccount: boolean): Promis
     return await readRoomId(host);
 }
 
+/** The same as guests, each with a seat that only the own browser knows. */
+async function openGuestTable(host: Page, guest: Page): Promise<string> {
+    await guest.goto(await openPrivateLobby(host, checkersTitle));
+    await guest.getByRole('button', { name: 'Join private table' }).click();
+    await expect(board(host)).toBeVisible({ timeout: 30000 });
+    return await readRoomId(host);
+}
+
+/** What this page asks of the server about its notifications, in order. */
+function watchConsent(page: Page): string[] {
+    const actions: string[] = [];
+    page.on('request', (request) => {
+        if (request.url().includes('/turn-alerts/requests/')) {
+            actions.push(request.postDataJSON().action);
+        }
+    });
+    return actions;
+}
+
 /** Closes the page of the phone, and keeps another one of the site so that its worker can be reached. */
 async function putAway(context: BrowserContext, page: Page): Promise<Page> {
     const other = await context.newPage();
@@ -77,32 +97,43 @@ async function putAway(context: BrowserContext, page: Page): Promise<Page> {
     return other;
 }
 
-test('a player turns notifications on with one tap, and leaving the table turns them off', async ({ browser }) => {
+test('a player turns notifications on with one tap, and the end of the game takes the consent with the seat', async ({ browser }) => {
     test.setTimeout(120000);
     const host = await openPhone(browser);
     const guest = await browser.newPage();
-    await createInvitation(host, checkersTitle);
+    await openTable(host, guest);
+    const consent = watchConsent(host);
     await expect(turnOn(host)).toBeVisible();
     await expect(host.locator('body')).not.toHaveAttribute('data-prompted');
 
-    const change = host.waitForResponse('**/turn-alerts/requests/*');
     await turnOn(host).click();
-    expect((await change).request().postDataJSON().action).toBe('enable');
-    await expect(host.locator('body')).toHaveAttribute('data-prompted', 'tap');
-    await expect(host.getByText('The game first starts when you are both here.', { exact: false }).last())
-        .toBeVisible();
     await expect(turnOff(host)).toBeVisible();
+    await expect(turnOff(host)).toBeFocused();
+    await expect(host.locator('body')).toHaveAttribute('data-prompted', 'tap');
+    await expect(host.getByText('You get a notification when your friend has played.', { exact: false })).toBeVisible();
 
     // A later visit keeps the choice, and brings the server the address that the device has now.
-    await host.getByRole('button', { name: 'Game library' }).click();
-    const repaired = host.waitForResponse('**/turn-alerts/requests/*');
+    await host.getByRole('button', { name: 'Library' }).click();
     await continueButton(host).click();
-    expect((await repaired).request().postDataJSON().action).toBe('enable');
-    await expect(turnOff(host)).toBeVisible();
+    await expect(turnOff(host)).toBeVisible({ timeout: 30000 });
+    await endGame(host);
+    expect(consent).toEqual(['enable', 'enable']);
+    await host.context().close();
+    await guest.close();
+});
 
+test('a guest who closes the table turns the notifications off, because the membership stays', async ({ browser }) => {
+    test.setTimeout(120000);
+    const host = await openPhone(browser);
+    const guest = await browser.newPage();
+    await openGuestTable(host, guest);
+    await turnOn(host).click();
+    await expect(turnOff(host)).toBeVisible();
     const withdrawn = host.waitForResponse('**/turn-alerts/requests/*');
-    await closeTable(host);
-    expect((await withdrawn).request().postDataJSON().action).toBe('disable');
+    await endGame(host);
+    const answer = await withdrawn;
+    expect(answer.request().postDataJSON().action).toBe('disable');
+    expect(answer.status()).toBe(200);
     await host.context().close();
     await guest.close();
 });
@@ -110,7 +141,8 @@ test('a player turns notifications on with one tap, and leaving the table turns 
 test('a lost answer offers another try, and the player can turn the notifications off again', async ({ browser }) => {
     test.setTimeout(120000);
     const host = await openPhone(browser);
-    await openPrivateLobby(host, checkersTitle);
+    const guest = await browser.newPage();
+    await openGuestTable(host, guest);
     await host.route('**/turn-alerts/requests/*', (route) => route.abort());
     await turnOn(host).click();
     await expect(host.getByText('Could not turn notifications on. Check your connection and try again.')).toBeVisible({
@@ -121,12 +153,14 @@ test('a lost answer offers another try, and the player can turn the notification
     await turnOff(host).click();
     await expect(turnOn(host)).toBeVisible();
     await host.context().close();
+    await guest.close();
 });
 
 test('the page offers nothing without a key at the server or with an earlier worker, and says what blocks the rest', async ({ browser }) => {
     test.setTimeout(120000);
     const host = await openPhone(browser, 'denied');
-    await openPrivateLobby(host, checkersTitle);
+    const guest = await browser.newPage();
+    await openGuestTable(host, guest);
     await turnOn(host).click();
     await expect(host.getByText(/Notifications are blocked for Rallar Table/)).toBeVisible();
     await expect(turnOn(host)).toHaveCount(0);
@@ -135,7 +169,7 @@ test('the page offers nothing without a key at the server or with an earlier wor
     const asked = host.waitForResponse('**/room-event-alerts/public-key');
     await host.reload();
     await asked;
-    await expect(host.getByText(waitsForFriend)).toBeVisible({ timeout: 30000 });
+    await expect(board(host)).toBeVisible({ timeout: 30000 });
     await expect(host.getByRole('region', { name: 'Turn notifications' })).toHaveCount(0);
     await host.unroute('**/room-event-alerts/public-key');
 
@@ -149,25 +183,28 @@ test('the page offers nothing without a key at the server or with an earlier wor
         };
     });
     await host.reload();
-    await expect(host.getByText(waitsForFriend)).toBeVisible({ timeout: 30000 });
+    await expect(board(host)).toBeVisible({ timeout: 30000 });
     await host.waitForTimeout(3000);
     await expect(host.getByRole('region', { name: 'Turn notifications' })).toHaveCount(0);
     await host.context().close();
+    await guest.close();
 });
 
 test('an iPhone outside the Home Screen says how to get there, and asks for no permission', async ({ browser }) => {
-    test.setTimeout(60000);
+    test.setTimeout(120000);
     const host = await openPhone(browser);
+    const guest = await browser.newPage();
     await host.addInitScript(() => {
         Object.defineProperty(navigator, 'standalone', { value: false });
         Reflect.deleteProperty(window, 'PushManager');
     });
-    await createInvitation(host, checkersTitle);
-    const hint = host.getByText(/tap Share, then Add to Home Screen/).last();
-    await expect(hint).toBeVisible();
+    await openTable(host, guest);
+    await expect(host.getByText(/tap Share, then Add to Home Screen. Close this page. Open/))
+        .toBeVisible();
     await expect(turnOn(host)).toHaveCount(0);
     await expect(host.locator('body')).not.toHaveAttribute('data-prompted');
     await host.context().close();
+    await guest.close();
 });
 
 test('the worker words a turn, replaces an older one, and keeps quiet about what it does not know', async ({ page }) => {
@@ -259,6 +296,44 @@ test('a tap brings the other game up in the open tab, and waits there for a move
     await guest.close();
 });
 
+test('with two tabs a tap on a turn reaches the one with friend play, and a table alert the one in front', async ({ browser }) => {
+    test.setTimeout(180000);
+    const host = await openPhone(browser);
+    const guest = await browser.newPage();
+    const { groupId: first } = await openTable(host, guest);
+    await play(host, ['a3', 'b4']);
+    await expect(guest.getByRole('listitem')).toHaveCount(1);
+    await host.getByRole('button', { name: 'Library' }).click();
+    await guest.getByRole('button', { name: 'Library' }).click();
+    await createTable(host, guest, true);
+    const front = await host.context().newPage();
+    await front.goto('/');
+    await front.bringToFront();
+
+    await push(front, turnAlert(first, 2));
+    expect(await tapNotifications(front)).toEqual([]);
+    await expect(host.getByRole('listitem')).toHaveText(['a3–b4'], { timeout: 30000 });
+    await expect(front.getByRole('heading', { name: 'Game library' })).toBeVisible();
+
+    const { room: lobby, tag } = turnAlert(first);
+    await push(front, { type: 'rallar-court-ready', lobby, offerRevision: 1, tag });
+    for (const page of [host, front]) {
+        await page.evaluate((opened) => {
+            navigator.serviceWorker.addEventListener('message', ({ data }) => {
+                if (data === opened) {
+                    document.body.dataset.called = 'true';
+                }
+            });
+        }, COURT_ALERT_OPENED);
+    }
+    expect(await tapNotifications(front)).toEqual([]);
+    await expect(front.locator('body')).toHaveAttribute('data-called', 'true');
+    await expect(host.locator('body')).not.toHaveAttribute('data-called');
+    await expect(host.getByRole('listitem')).toHaveText(['a3–b4']);
+    await host.context().close();
+    await guest.close();
+});
+
 test('a tap in a running computer game asks first, and a table that is gone says so', async ({ browser }) => {
     test.setTimeout(120000);
     const host = await openPhone(browser);
@@ -287,10 +362,7 @@ test('a guest gets back to the seat, and the game in view closes what told of it
     test.setTimeout(120000);
     const host = await openPhone(browser);
     const guest = await browser.newPage();
-    await guest.goto(await openPrivateLobby(host, checkersTitle));
-    await guest.getByRole('button', { name: 'Join private table' }).click();
-    await expect(board(host)).toBeVisible({ timeout: 30000 });
-    const groupId = await readRoomId(host);
+    const groupId = await openGuestTable(host, guest);
     await turnOn(host).click();
     await expect(turnOff(host)).toBeVisible();
 
@@ -312,10 +384,11 @@ test('a guest gets back to the seat, and the game in view closes what told of it
 test('signing out withdraws the notifications of every table of the account', async ({ browser }) => {
     test.setTimeout(120000);
     const host = await openPhone(browser);
-    await createInvitation(host, checkersTitle);
+    const guest = await browser.newPage();
+    await openTable(host, guest);
     await turnOn(host).click();
     await expect(turnOff(host)).toBeVisible();
-    await host.getByRole('button', { name: 'Game library' }).click();
+    await host.getByRole('button', { name: 'Library' }).click();
     await host.getByRole('button', { name: 'Join with code' }).click();
     const withdrawn = host.waitForResponse('**/turn-alerts/requests/*');
     await host.getByRole('button', { name: 'Sign out' }).click();
@@ -324,4 +397,5 @@ test('signing out withdraws the notifications of every table of the account', as
     expect(await answer.json()).toEqual({ status: 'disabled' });
     await expect(host.getByLabel('Username')).toBeVisible();
     await host.context().close();
+    await guest.close();
 });
