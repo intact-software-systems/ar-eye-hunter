@@ -77,8 +77,7 @@ function computeReading({ unit }: WireBudget, window: WireFigures): WireBudgetRe
 function isWithinLimits({ maximumBytes }: WireBudget, figures: WireBudgetRunFigures): boolean {
     const { wireBytesPerUnit, plainBytesPerUnit } = figures;
     return wireBytesPerUnit !== undefined && wireBytesPerUnit <= maximumBytes.wire &&
-        (maximumBytes.plain === undefined ||
-            (plainBytesPerUnit !== undefined && plainBytesPerUnit <= maximumBytes.plain));
+        plainBytesPerUnit !== undefined && plainBytesPerUnit <= maximumBytes.plain;
 }
 
 function computePaceRefusal(

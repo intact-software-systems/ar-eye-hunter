@@ -1,6 +1,6 @@
 # Updates without an interruption, and a way back
 
-Status: slices 1 ([D1516](../../docs/decisions/alm/d1516.md)), 2 ([D1519](../../docs/decisions/alm/d1519.md)) and 3 ([D1517](../../docs/decisions/alm/d1517.md)) are built. The other slices are proposed; their [questions](#questions-for-the-maintainer) come first.
+Status: slices 1 ([D1516](../../docs/decisions/alm/d1516.md)), 2 ([D1519](../../docs/decisions/alm/d1519.md)), 3 ([D1517](../../docs/decisions/alm/d1517.md)) and 7 ([D1524](../../docs/decisions/alm/d1524.md)) are built. The other slices are proposed; their [questions](#questions-for-the-maintainer) come first.
 
 ## Problem
 
@@ -10,7 +10,7 @@ Status: slices 1 ([D1516](../../docs/decisions/alm/d1516.md)), 2 ([D1519](../../
    So a bad release can be live before a test is red, and going back must not wait for tests.
 
 Vision: a merge interrupts nobody for longer than a second, and one tap on a phone takes a bad release back and keeps it there.
-"Nobody for longer than a second" is not met yet: slice 3 leaves some seconds.
+"Nobody for longer than a second" is not met yet: with slice 3 at most 7.8 s without an answer were measured live, and with slice 7 at most 5.6 s.
 
 ## What was checked
 
@@ -71,6 +71,39 @@ the reload: the answers were up to 0.3 s apart here, and about 2 s on the live s
 
 When a server answers, a socket still waits for its next try and for a server that has just started. Some sockets moved to another server for about 0.1 s before the last one stopped.
 
+Measured at three live rollouts on 2027-01-01 and 2027-01-02, by asking `/api/time` from outside about every 0.7 s:
+
+| Rollout                    | Between the last good answer and the next | From the stop to the last server's answer |
+| -------------------------- | ----------------------------------------- | ----------------------------------------- |
+| Before slice 3 (d32b9fe50) | at most 14.3 s                            | 13 s                                      |
+| With slice 3 (25d869935)   | at most 7.8 s                             | 6.7 s                                     |
+| With slice 7 (3a2d2d218)   | at most 5.6 s                             | 5.6 s                                     |
+
+One rollout each, and answers to a read, not the time players were away. With slice 3 about 5.7 s of the 6.7 s was the three servers starting together, with slice 7 about 4.6 s of the 5.6 s.
+A trial here with three servers on two cores: the last one ready after 1.9 s as today, 1.4 s with a code cache made before the stop, and 1.0 s from one bundled file.
+
+### Prepared servers, measured
+
+Run on 2027-01-01 like the run above, with slice 3 in both columns: whole rollouts with the scripts before and after slice 7 in turn. The server, PostgreSQL, Caddy and the script shared the named
+number of processor cores, and the six sockets ran on others. Medians, with the lowest and the highest.
+
+| What                                                  |              Without |            Prepared |
+| ----------------------------------------------------- | -------------------: | ------------------: |
+| **Two cores**, seven runs each                        |                      |                     |
+| From the start to the last server's answer            |   2.0 s [1.9 to 2.8] |  1.6 s [1.5 to 2.0] |
+| From the stop to the last server's answer             |   2.4 s [2.2 to 3.2] |  2.0 s [1.8 to 2.4] |
+| No answer to a read                                   |   3.1 s [1.8 to 3.4] |  1.8 s [1.3 to 2.1] |
+| Each socket was away                                  |   4.0 s [2.3 to 4.8] |  3.3 s [2.4 to 3.9] |
+| **One core**, six runs each, of a build that was kept |                      |                     |
+| From the start to the last server's answer            |   5.4 s [4.0 to 6.3] |  3.9 s [3.1 to 5.8] |
+| From the stop to the last server's answer             |   6.3 s [5.1 to 7.7] |  4.6 s [3.6 to 7.3] |
+| No answer to a read                                   |  8.5 s [6.1 to 10.0] | 5.7 s [4.4 to 10.0] |
+| Each socket was away                                  | 11.1 s [6.8 to 14.5] | 9.7 s [7.0 to 14.8] |
+
+The servers answer sooner by about 0.4 s with two cores and about 1.5 s with one. The times with one core are nearest to the live ones (5 s to start, 6.7 s from the stop), so about 1.5 s less
+there is an estimate; the question said about 2 s. With one core the runs differ by more than the gain, and one of the six without it was faster than three of the six with it.
+The read and the sockets also wait for Caddy's and the page's next try, so their gain jumps. What is left is mostly the start itself and, for a player, the servers' links to each other.
+
 ### What each game loses in about 10 s (read, from earlier runs)
 
 | Game         | What happens                                                                                                                                |
@@ -118,12 +151,12 @@ may be empty and `20261222120000` changes a counter's step (both read). Older on
 
 ## Options
 
-| Option                                                                                                  | Players                                              | Price                                                                                             |
-| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| 1. Leave it                                                                                             | over 13 s at each rollout                            | none                                                                                              |
-| 2. Shorter stop: other work before it, no migration step when none waits, Caddy reloads when all answer | 2 to 4 s here; 3 to 5 s on the server is an estimate | small, in one script                                                                              |
-| 3. Always one after another                                                                             | at most about 1.5 s, up to three times               | releases like those of 28 and 30 December lose messages while both run                            |
-| 4. One after another when the release is proven to fit its neighbour, else option 2                     | the same at most releases                            | a gate lane, a few minutes for each API change; a changed stored form takes two or three releases |
+| Option                                                                                                  | Players                                             | Price                                                                                             |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1. Leave it                                                                                             | over 13 s at each rollout                           | none                                                                                              |
+| 2. Shorter stop: other work before it, no migration step when none waits, Caddy reloads when all answer | 2 to 4 s here; live at most 7.8 s without an answer | small, in one script                                                                              |
+| 3. Always one after another                                                                             | at most about 1.5 s, up to three times              | releases like those of 28 and 30 December lose messages while both run                            |
+| 4. One after another when the release is proven to fit its neighbour, else option 2                     | the same at most releases                           | a gate lane, a few minutes for each API change; a changed stored form takes two or three releases |
 
 For going back: (a) as today; (b) one button that returns to the build before and holds all rollouts. Undoing
 migrations too would lose what was saved since, so it is set aside.
@@ -145,10 +178,11 @@ the form of stored messages stays as the upgrade rule says.
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Undo button and hold, built         | [D1516](../../docs/decisions/alm/d1516.md) says how. `undo` refuses a migration that the build before may not stand (slice 2)                                                      | two builds on one local PostgreSQL: back, held, released. Still open: two taps on a phone                                         | `undo-api-rollout-script.test.ts`, `undo-api-update-workflow.test.ts`                                                            |
 | 2. Migrations keep the way back, built | [D1519](../../docs/decisions/alm/d1519.md) says how. One judge for the gate and for `undo`; a file may name the pull request since which every build works with it                 | passed: it judges the 29 migrations as a person does, 20 keep the way back. Still open: the first new migration on a pull request | `judge-migration.test.ts`, one or more for each kind of statement; `check-migrations.test.ts`; `undo-api-rollout-script.test.ts` |
-| 3. Shorter stop, built                 | [D1517](../../docs/decisions/alm/d1517.md) says how. Question 4 is not needed for it                                                                                               | passed: at most 4.1 s away in the local run with all steps. Still open: measured live                                             | `rollout-stop.test.ts`; the run above, by hand                                                                                   |
+| 3. Shorter stop, built                 | [D1517](../../docs/decisions/alm/d1517.md) says how. Question 4 is not needed for it                                                                                               | passed: at most 4.1 s away in the local run with all steps. Live: at most 7.8 s                                                   | `rollout-stop.test.ts`; the run above, by hand                                                                                   |
 | 4. Neighbour check                     | A gate lane runs `main`'s build and the new one on one database, both ways, then goes back                                                                                         | red for the link change of 30 December, green for the pair above                                                                  | those two pairs                                                                                                                  |
 | 5. One after another                   | Only when slice 4 was green for the running and the new commit: replace a server, wait for its health, links and Caddy, then the next. If it does not start, two old ones serve on | no read fails, nobody is away for over 2 s at a time, a match in each of the four games goes on                                   | a broken new build; the four games in a browser; the 502 of a closing server                                                     |
 | 6. The page goes back too              | The button also returns the web pages                                                                                                                                              | a page opened after an undo connects                                                                                              | a new page against the old API                                                                                                   |
+| 7. Prepared servers, built             | [D1524](../../docs/decisions/alm/d1524.md) says how. The configuration check, before the stop, leaves Bun's translated code, and the API servers start from it                     | the servers cannot write the code, and a missing or damaged file only costs time: passed here. Live: at most 5.6 s                | `prepared-server-code.test.ts`, `translated-code-cache.test.ts`; the run above, by hand                                          |
 
 ## Questions for the maintainer
 
@@ -159,11 +193,13 @@ the form of stored messages stays as the upgrade rule says.
 3. Shall every database change keep the version before it working, so undo always works? **Answered on 2027-01-01: "Yes, for the database"**
    ([D1519](../../docs/decisions/alm/d1519.md)). Stored messages stay outside: undo can lose messages and commands under way.
 4. **May Caddy check the servers' health every second in place of every 5 s?** Withdrawn on 2027-01-01 before it was answered: since slice 3 a rollout gains nothing from it, so the interval stays 5 s.
-5. **Shall servers be replaced one after another when the check allows it?** Decide after the live measurement of slice 3 (recommended). Here one after another cost a
-   player 0.1 to 1.5 s, up to three times; the shorter stop costs 1.6 to 4.0 s once, for much less work. Open it again when players are away for over about 5 s live, or
-   when games lose rounds. Yes, now. No: the short stop is enough.
+5. **Shall servers be replaced one after another when the check allows it?** It opens again when players are away for over about 5 s live, or
+   when games lose rounds. With slice 3 a rollout left at most 7.8 s without an answer live, with slice 7 at most 5.6 s. How long players were away was not recorded. Here one after another cost a
+   player 0.1 to 1.5 s, up to three times; the shorter stop costs 1.6 to 4.0 s once, for much less work. Yes, now. No: the short stop is enough.
 6. **May slice 1 be tried once on the live server at a quiet time?** Yes (recommended): two restarts. No: the first try is the first emergency.
+7. Shorten the stop at updates further, by preparing the new servers before it? **Answered on 2027-01-01: "Yes, prepare them first"**
+   ([D1524](../../docs/decisions/alm/d1524.md)). The other options were one prepared file, which our tests would not run, and leaving it.
 
 ## Not checked
 
-Live servers, a real page or game while one server is replaced, builds with different stored forms, load, and how long an undo takes there (9 to 15 s in the local run with a kept build).
+Slice 7 on the live servers, how long players are away there (only answers to a read were measured), a real page or game while one server is replaced, builds with different stored forms, load, and how long an undo takes there (9 to 15 s in the local run with a kept build).

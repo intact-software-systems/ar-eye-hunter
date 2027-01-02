@@ -20,8 +20,8 @@ export interface CanMutateActiveGroupInput {
     readonly nowEpochMs?: number;
 }
 
-export interface ShouldPlanGroupPurgeInput {
-    readonly group: Group;
+export interface IsGroupPurgeDueInput {
+    readonly group: Pick<Group, 'purgeAfterEpochMs'>;
     readonly nowEpochMs: number;
 }
 
@@ -52,7 +52,10 @@ export function canMutateActiveGroup(input: CanMutateActiveGroupInput): GroupPol
     return requireActiveGroup(input.group, input.nowEpochMs) ?? GROUP_POLICY_ALLOWED;
 }
 
-export function shouldPlanGroupPurge(input: ShouldPlanGroupPurgeInput): boolean {
+/** Refused on a create and on an update that changes it. */
+export const PAST_PURGE_TIME_MESSAGE = 'A purge time must be in the future.';
+
+export function isGroupPurgeDue(input: IsGroupPurgeDueInput): boolean {
     return input.group.purgeAfterEpochMs !== null &&
         input.group.purgeAfterEpochMs <= input.nowEpochMs;
 }

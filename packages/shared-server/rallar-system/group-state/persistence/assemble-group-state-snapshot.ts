@@ -5,12 +5,10 @@ import type {
     GroupMember,
     GroupPresenceSession,
     GroupPresenceSummary,
-    GroupRef,
     GroupSnapshot
 } from '@shared/api/group-types.ts';
 import { hasOffCourtOrganizer } from '@shared/api/room-events/room-event-binding.ts';
 import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
-import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import { isLogicallyActiveSession } from '../../presence/session-expiry.ts';
 import { isGuestAdmissionRequest } from '../mutation/membership/group-guest-admission.ts';
 import { groupStateGroupStorageKey } from './aggregate/group-aggregate-storage-keys.ts';
@@ -35,40 +33,9 @@ export type GroupStateSnapshotAssemblyInput = Readonly<{
     sessionLeaseFields: 'summary-frozen' | 'authoritative';
 }>;
 
-export interface GroupStateScopeSnapshotRead {
-    readonly groupsBefore: readonly RuntimeStateEntryValue<Group>[];
-    readonly groupsAfter: readonly RuntimeStateEntryValue<Group>[];
-    readonly membersByGroupId: ReadonlyMap<string, readonly GroupMember[]>;
-    readonly summariesByGroupId: ReadonlyMap<string, GroupPresenceSummary>;
-    readonly sessionsByGroupId: ReadonlyMap<string, readonly GroupPresenceSession[]>;
-    readonly publicationGrantsByGroupId: ReadonlyMap<string, readonly GroupPublicationGrant[]>;
-}
-
-export interface GroupStateSnapshotPageGroup {
-    readonly entry: Readonly<{ key: string; revision: number; }>;
-    readonly group: Group;
-}
-
-export interface GroupStateSnapshotPageScan {
-    readonly groups: readonly GroupStateSnapshotPageGroup[];
-    readonly hasMore: boolean;
-}
-
 interface SnapshotInvariantContext {
     readonly storageKey: string;
     readonly invariantError: (storageKey: string, message: string) => Error;
-}
-
-export function collectGroupStateValuesByGroupId<T extends GroupRef>(
-    values: readonly T[]
-): Map<string, T[]> {
-    const valuesByGroupId = new Map<string, T[]>();
-    for (const value of values) {
-        const current = valuesByGroupId.get(value.groupId) ?? [];
-        current.push(value);
-        valuesByGroupId.set(value.groupId, current);
-    }
-    return valuesByGroupId;
 }
 
 export function assembleGroupStateSnapshot(

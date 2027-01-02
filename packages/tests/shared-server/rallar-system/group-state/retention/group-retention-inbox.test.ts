@@ -102,8 +102,8 @@ describe('retention through the registered AppInbox capability', () => {
                 findLobbyCommitmentEntry: (ref, id) => current.repository.findLobbyCommitmentEntry(ref, id),
                 readRetirementEntries: (ref) => current.repository.readRetirementEntries(ref),
                 findIdempotentGroupMutationReceipt: (ref, id) => current.repository.findIdempotentGroupMutationReceipt(ref, id),
-                readPresenceSummaryEntries: async (ref) => {
-                    const read = await current.repository.readPresenceSummaryEntries(ref);
+                readRetirementAuthority: async (ref) => {
+                    const read = await current.repository.readRetirementAuthority(ref);
                     reads += 1;
                     if (reads <= conflicts && read.group) {
                         await current.repository.updateGroup({

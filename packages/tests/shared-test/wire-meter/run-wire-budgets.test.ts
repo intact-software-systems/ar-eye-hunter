@@ -84,14 +84,23 @@ function toPlayedRun(workload: string, run: number, member: Omit<WireMemberFigur
     return { exitCode: 0, window: JSON.stringify(window) };
 }
 
-function toTownRun(run: number, wireBytesPerFrame: number, exitCode = 0): PlayedRun {
+interface TownRunOptions {
+    readonly exitCode?: number;
+    readonly plainBytesPerFrame?: number;
+}
+
+function toTownRun(
+    run: number,
+    wireBytesPerFrame: number,
+    { exitCode = 0, plainBytesPerFrame = 5_700 }: TownRunOptions = {}
+): PlayedRun {
     const received = {
-        ...toDirection(1_800_000, wireBytesPerFrame * FRAME_COUNT),
+        ...toDirection(plainBytesPerFrame * FRAME_COUNT, wireBytesPerFrame * FRAME_COUNT),
         messages: [{
             topicId: TOWN_MATCH_TOPIC_ID,
             typeId: 'grumpy-town.match.frame',
             count: FRAME_COUNT,
-            byteLength: 1_700_000,
+            byteLength: 5_500 * FRAME_COUNT,
             deflatedByteLength: 87_000
         }]
     };
@@ -198,8 +207,20 @@ it('fails on one run slightly above the limit', () => {
     expect(stdout).toContain('::error title=Wire budget EXCEEDED::');
 });
 
+it('fails on a Town run above the limit before compression that compresses well', () => {
+    const { status, stdout, report } = checkBudgets([
+        toTownRun(1, 420),
+        toTownRun(2, 420, { plainBytesPerFrame: 6_000 }),
+        toTownRun(3, 420, { plainBytesPerFrame: 6_001 })
+    ]);
+
+    expect(status).toBe(1);
+    expect(report).toMatch(/Run 2: within; .*\n- Run 3: EXCEEDED; 420\.0 B on the wire .* 6001\.0 B for each before compression/u);
+    expect(stdout).toContain('of at most 460 B (6000 B before compression) (RW28, RW32).');
+});
+
 it('does not count a run that wrote its window and then failed', () => {
-    const { status, report } = checkBudgets([toTownRun(1, 420), toTownRun(2, 420), toTownRun(3, 470, 1)]);
+    const { status, report } = checkBudgets([toTownRun(1, 420), toTownRun(2, 420), toTownRun(3, 470, { exitCode: 1 })]);
 
     expect(status).toBe(1);
     expect(report).toContain('## NOT MEASURED');
