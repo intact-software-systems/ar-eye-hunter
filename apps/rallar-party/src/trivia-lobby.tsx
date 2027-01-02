@@ -1,21 +1,23 @@
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 
 import { publicDescription } from '../public-description.ts';
-import { capacity, minimumPlayers, playerNames } from '../trivia.ts';
+import { playerNames } from '../trivia.ts';
 import type { TriviaRoomProps } from './trivia-room.tsx';
+
+const { name, objective, capacity, minimumPlayers } = publicDescription;
 
 /** Before a quiz: who is here, and the start. */
 export function TriviaLobby({ view, start, isCourt }: TriviaRoomProps) {
     const players = view.presentPlayerIds;
     return (
         <main>
-            <h1>{publicDescription.name}</h1>
+            <h1>{name}</h1>
             <p>
                 {isCourt
                     ? 'Game Night · ' + minimumPlayers + ' to ' + capacity + ' players'
                     : 'Private · Invitation only · Up to ' + capacity + ' players'}
             </p>
-            <p>{publicDescription.objective}</p>
+            <p>{objective}</p>
             <p>Five questions · 20 seconds each</p>
             <h2>Players ({players.length})</h2>
             <ul>{players.map((id, index) => <li key={id}>{playerNames[index]}</li>)}</ul>

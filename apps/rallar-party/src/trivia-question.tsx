@@ -24,7 +24,7 @@ export function TriviaQuestion({ room, quiz }: TriviaQuestionProps) {
     const isClosed = question.isClosed || isTimeUp;
     const timer = useRoundTimer({ opens, closes }, isClosed);
     useDueMove(room, seat === null ? null : computeDueTriviaMove({ quiz, seat, asked, isClosed }));
-    const { question: shown, reveal } = triviaPack.questions[position - 1];
+    const { question: shown, reveal } = triviaPack[position - 1];
     return (
         <>
             <TriviaRound

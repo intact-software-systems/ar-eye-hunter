@@ -5,7 +5,6 @@ import { isTemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room
 import { randomBytes } from 'node:crypto';
 
 import { sketchGame } from '../../../rallar-party/server/sketch-game.ts';
-import { triviaGame } from '../../../rallar-party/server/trivia-game.ts';
 import {
     createTemporaryGameEnvironment,
     temporaryPlayerRoomPolicy
@@ -24,7 +23,7 @@ export interface TemporaryGameGuest {
     readonly headers: Readonly<Record<string, string>>;
 }
 
-/** The entry that serves Trivia, with publications, and Sketch on the in-memory profile and no env files. */
+/** The entry that serves Sketch on the in-memory profile and no env files. */
 export async function startTemporaryGameProcess(): Promise<TemporaryGameProcess> {
     const port = readFreePort();
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -39,9 +38,8 @@ export async function startTemporaryGameProcess(): Promise<TemporaryGameProcess>
             ...createTemporaryGameEnvironment({
                 origin: baseUrl,
                 port,
-                bindings: [triviaGame.binding, sketchGame.binding],
+                bindings: [sketchGame.binding],
                 roomPoliciesByApplication: {
-                    [triviaGame.binding.applicationId]: temporaryPlayerRoomPolicy(6),
                     [sketchGame.binding.applicationId]: temporaryPlayerRoomPolicy(2)
                 }
             })
@@ -57,7 +55,7 @@ export async function startTemporaryGameProcess(): Promise<TemporaryGameProcess>
 }
 
 export async function createTemporaryGameGuest(baseUrl: string): Promise<TemporaryGameGuest> {
-    const { applicationId, workspaceId } = triviaGame.binding;
+    const { applicationId, workspaceId } = sketchGame.binding;
     const roomsPath = `/api/state/apps/${applicationId}/workspaces/${workspaceId}/temporary-rooms`;
     const response = await fetch(baseUrl + toApiMutationRequestPath(roomsPath, crypto.randomUUID()), {
         method: 'POST',

@@ -4,15 +4,15 @@ import { computeTriviaStandings } from '../../../apps/rallar-party/src/compute-t
 import { triviaPack } from '../../../apps/rallar-party/src/trivia-pack.ts';
 
 it('pairs five distinct questions with four choices, one factual answer and an explanation each', () => {
-    expect(triviaPack.questions.map(({ question, reveal }) => question.choices[reveal.correct])).toEqual([
+    expect(triviaPack.map(({ question, reveal }) => question.choices[reveal.correct])).toEqual([
         'Octopus',
         'Mercury',
         'Triangle',
         'Nairobi',
         'Twelve'
     ]);
-    expect(new Set(triviaPack.questions.map(({ question }) => question.prompt)).size).toBe(5);
-    for (const { question, reveal } of triviaPack.questions) {
+    expect(new Set(triviaPack.map(({ question }) => question.prompt)).size).toBe(5);
+    for (const { question, reveal } of triviaPack) {
         expect(new Set(Object.values(question.choices).map((choice) => choice.trim()).filter(Boolean)).size).toBe(4);
         expect(reveal.explanation.trim()).not.toBe('');
         expect(Object.keys(question).sort()).toEqual(['choices', 'prompt']);
@@ -20,7 +20,7 @@ it('pairs five distinct questions with four choices, one factual answer and an e
 });
 
 it('awards one point per correct answer, zero for wrong or absent answers and equal ranks for a tie', () => {
-    const standings = computeTriviaStandings(triviaPack.questions, [
+    const standings = computeTriviaStandings(triviaPack, [
         { alias: 'Wren', answers: {} },
         { alias: 'Bear', answers: { 0: 'A', 1: 'C', 2: 'B', 3: 'D', 4: 'A' } },
         { alias: 'Fox', answers: { 0: 'B', 1: 'C', 2: 'B', 3: 'D' } },
@@ -29,7 +29,7 @@ it('awards one point per correct answer, zero for wrong or absent answers and eq
         { alias: 'Owl', answers: { 0: 'A' } }
     ]);
 
-    expect(standings.standings).toEqual([
+    expect(standings).toEqual([
         { rank: 1, alias: 'Lark', points: 5 },
         { rank: 2, alias: 'Bear', points: 4 },
         { rank: 2, alias: 'Fox', points: 4 },

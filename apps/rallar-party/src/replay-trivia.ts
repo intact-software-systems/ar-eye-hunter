@@ -72,7 +72,7 @@ export function replayTrivia(moves: readonly RoomMoveList.Move[], list: StartedR
             answers: current,
             isClosed: isOver || isTimeUp || !current.includes(null)
         },
-        standings: computeTriviaStandings(triviaPack.questions.slice(0, answers.length), players).standings,
+        standings: computeTriviaStandings(triviaPack.slice(0, answers.length), players),
         isOver
     };
 }

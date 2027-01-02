@@ -64,7 +64,7 @@ describe('the automatic update of the API', () => {
         { name: 'Game Night destinations', files: ['apps/rallar-game-night/night-event-policy.ts'] },
         { name: 'Sketch rules', files: ['apps/rallar-party/sketch.ts'] },
         { name: 'the rules version of Hearts', files: ['apps/rallar-cards/public-description.ts'] },
-        { name: 'a Trivia round', files: ['apps/rallar-party/server/trivia-game.ts'] },
+        { name: 'the rules version of Trivia', files: ['apps/rallar-party/public-description.ts'] },
         { name: 'a migration', files: ['apps/api-v1/prisma/migrations/1/migration.sql'] },
         { name: 'a setting of the API', files: ['apps/api-v1/resources/configuration/defaults-config.json'] }
     ])('rolls out $name, for which no test is selected', async ({ files }, context) => {
@@ -82,6 +82,7 @@ describe('the automatic update of the API', () => {
         pageFile,
         'apps/rallar-cards/src/hearts-entry.tsx',
         'apps/rallar-cards/src/hearts/hearts-rules.ts',
+        'apps/rallar-party/src/trivia-pack.ts',
         'packages/shared-web/browser/rallar.ts',
         'packages/shared/README.md',
         'packages/shared/alm/a.test.ts',

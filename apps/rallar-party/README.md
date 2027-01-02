@@ -82,7 +82,8 @@ Once two have arrived, any seated player can start it and advance
 after a reveal. Others can join until it starts. Someone who opens
 Trivia later sees that the quiz started without them and can play the
 next one. Reopening the same game preserves the question deadline. Use
-**Return to Game Night** after the fifth question. The organizer
+**Return to Game Night** once the page says that the players' pages agree
+on the result. The organizer then
 collects the standings once, then releases the court. Each player gets one evening point for every
 place between their rank and the number of people who played. A seat
 that did not play gets none and holds nothing up. Closing the evening
@@ -125,15 +126,12 @@ and watch links. Players already in the game can keep playing.
   ends by itself when an answer stays away.
 - `triviaRulesId` in the [public description](public-description.ts) names the
   rules and the questions. A change of either needs a new version.
-- The [former quiz on the server](server/trivia-game.ts) stays until Game Night
-  takes the result of a Trivia court from the players' pages. Until then
-  a court plays the quiz, and its result cannot be collected.
 
 Run `npm --workspace rallar-party test`, `npm --workspace rallar-party run build`
 and `npm --workspace rallar-party run test:browser`. The Chromium journey starts
 both servers itself and plays five real answer windows. Stop local servers
 before running it. For a standalone persistent API run `bun server/api.ts`
-from this directory with strict read authorization, both room data bindings,
+from this directory with strict read authorization, Sketch's room data binding,
 stable credentials, a persistent database and queue workers. The local clock
 comparison assumes calibration and decision on the same node.
 
@@ -153,7 +151,7 @@ and outcome. The watcher never receives the word or guesses. Choose
 **Exit game** and host another room to play again.
 
 [Sketch](server/sketch-game.ts) uses the same temporary rooms, guest roles,
-AppInbox actions, deadline service and browser timer as the former Trivia server. A single
+an AppInbox action for each turn and a deadline kept by the server. A single
 artist submits one picture, so there are no concurrent edits for a CRDT to
 merge. Guesses require an authoritative score and must stay out of room
 messages. The save contains the submitted picture, prompt and outcome.
@@ -172,4 +170,4 @@ Follow the [game deployment runbook](../../docs/production-deployment.md#game-wo
 Allow both [public addresses](../../docs/production-deployment.md#public-addresses) of the Worker on the game API.
 Use `PARTY_API_TARGET` for an alternate HTTPS API origin.
 
-Hetzner runs Trivia and Sketch on the shared API-v1 replicas.
+The shared API-v1 replicas on Hetzner keep Trivia's move lists and run Sketch.

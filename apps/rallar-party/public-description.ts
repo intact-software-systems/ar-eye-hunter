@@ -2,8 +2,11 @@ export const publicDescription = {
     id: 'trivia',
     name: 'Trivia',
     capacity: 6,
+    minimumPlayers: 2,
     objective: 'Score one point for each correct answer. The highest score wins.'
 } as const;
+
+export const triviaScope = { applicationId: 'rallar-party', workspaceId: 'default' } as const;
 
 /** Names the rules and the questions by which every page replays a quiz. A change of either needs a new version. */
 export const triviaRulesId = publicDescription.id + '.v2';

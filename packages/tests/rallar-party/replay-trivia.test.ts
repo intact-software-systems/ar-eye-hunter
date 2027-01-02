@@ -158,6 +158,6 @@ describe('the result', () => {
 });
 
 it('names the questions with the version of the rules, so a changed pack needs a new version', () => {
-    const pack = createHash('sha256').update(JSON.stringify(triviaPack.questions)).digest('hex').slice(0, 16);
+    const pack = createHash('sha256').update(JSON.stringify(triviaPack)).digest('hex').slice(0, 16);
     expect([triviaRulesId, pack]).toEqual(['trivia.v2', 'afb634f488aa46f6']);
 });

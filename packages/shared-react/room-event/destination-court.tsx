@@ -28,7 +28,7 @@ const destinations: Readonly<Record<'trivia' | 'hearts' | 'checkers', Destinatio
         name: 'Trivia',
         app: 'Party',
         description: 'Two to six players. Each player opens Trivia in Party from their own seat.',
-        resultReady: 'the match in Party is finished',
+        resultReady: 'the match in Party is finished and every player’s page confirmed its result',
         minimumPlayers: 2
     },
     hearts: {

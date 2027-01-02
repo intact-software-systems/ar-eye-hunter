@@ -34,9 +34,8 @@ describe('private games on the controller API', () => {
         expect(group.temporaryRoomPoliciesByApplication.dropworks).toBeDefined();
         expect(group.temporaryRoomPoliciesByApplication['grumpy-town']).toBeDefined();
         expect(group.guestEventPoliciesByApplication['pickup-event']).toBeDefined();
-        const stores = ['sketch', 'trivia'];
-        expect(games.map((game) => game.binding.storeName).sort()).toEqual(stores);
-        expect(group.roomOwnedAppDataBindings.map((binding) => binding.storeName).sort()).toEqual(stores);
+        expect(games.map((game) => game.binding.storeName)).toEqual(['sketch']);
+        expect(group.roomOwnedAppDataBindings.map((binding) => binding.storeName)).toEqual(['sketch']);
         for (
             const [application, capacity] of [
                 ['rallar-cards', 4],
@@ -78,7 +77,8 @@ describe('private games on the controller API', () => {
                 returnUrl,
                 capacity: 6,
                 minimumPlayers: 2,
-                result: { from: 'room-save', authority: 'trivia', storeName: 'trivia' }
+                protocol: 'trivia.v2',
+                result: { from: 'player-agreement' }
             },
             ...['en', 'nb', 'ja-romaji', 'ja-kana'].map((course) => ({
                 activity: 'beacon-dash-' + course,
@@ -115,7 +115,7 @@ describe('private games on the controller API', () => {
     });
 });
 
-it('installs account-only publication endpoints for Trivia only and keeps every game guest-only', async () => {
+it('serves Sketch to guests only, and no other game', async () => {
     const { games, configuration } = await read();
     const server = await preparePGliteTracedRallarServer({
         group: { roomOwnedAppDataBindings: configuration.group.roomOwnedAppDataBindings.map((binding) => ({ ...binding })) },
@@ -126,12 +126,10 @@ it('installs account-only publication endpoints for Trivia only and keeps every 
             game.install(server);
         }
         server.rallar.start();
-        for (const { binding } of games) {
-            const path = '/api/games/' + binding.applicationId + '/default';
-            expect((await server.app.request(path + '/private-room')).status).toBe(401);
-            const response = await server.app.request(path + '/publications/unlisted/watch');
-            expect(response.status).toBe(binding.storeName === 'trivia' ? 401 : 404);
-        }
+        const readStatus = async (path: string) => (await server.app.request('/api/games/' + path)).status;
+        expect(await readStatus('rallar-party-sketch/default/private-room')).toBe(401);
+        expect(await readStatus('rallar-party/default/private-room')).toBe(404);
+        expect(await readStatus('rallar-party/default/publications/unlisted/watch')).toBe(404);
     }
     finally {
         await server.stop();

@@ -9,9 +9,9 @@ import {
     beaconArtwork,
     beaconDescription,
     publicArtwork,
-    publicDescription
+    publicDescription,
+    triviaScope
 } from '../public-description.ts';
-import { capacity, triviaScope } from '../trivia.ts';
 import { beaconCards, type BeaconLanguage } from './beacon-catalogue.ts';
 import { beaconText, useBeaconLanguage } from './beacon-language.ts';
 import { TriviaSeat } from './trivia-seat.tsx';
@@ -40,7 +40,7 @@ function toPartyCatalogue(language: BeaconLanguage) {
         ),
         host: {
             title: publicDescription.name,
-            category: 'Quiz · Up to ' + capacity + ' players',
+            category: 'Quiz · Up to ' + publicDescription.capacity + ' players',
             image: publicArtwork,
             description: 'Pick your answer before time runs out.'
         },
@@ -94,7 +94,7 @@ function TriviaLibrary() {
         <GuestEntry
             court={court}
             scope={triviaScope}
-            capacity={capacity}
+            capacity={publicDescription.capacity}
             hostLabel={'Host ' + publicDescription.name}
             publication={false}
             catalogue={toPartyCatalogue(language)}

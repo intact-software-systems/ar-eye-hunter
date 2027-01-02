@@ -2,12 +2,15 @@ import { GameInvitations } from '@shared-react/temporary-game/game-invitations.t
 import { useRoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 import type { TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
 
-import { triviaRulesId } from '../public-description.ts';
-import { minimumPlayers } from '../trivia.ts';
+import { publicDescription, triviaRulesId } from '../public-description.ts';
 import { computeTriviaRanks } from './replay-trivia.ts';
 import { TriviaRoom } from './trivia-room.tsx';
 
-const matchOptions = { rulesId: triviaRulesId, minimumPlayers, computeRanks: computeTriviaRanks };
+const matchOptions = {
+    rulesId: triviaRulesId,
+    minimumPlayers: publicDescription.minimumPlayers,
+    computeRanks: computeTriviaRanks
+};
 
 /** The quiz of this page's room. */
 export function TriviaSeat({ seat }: { readonly seat: TemporaryGameSeat; }) {

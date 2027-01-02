@@ -6,10 +6,14 @@ import { decodeTemporaryRoomPolicy, type TemporaryRoomPolicy } from '@shared/api
 import { publicOrigins } from '../../../../scripts/public-apps/public-root.ts';
 import { cardsScope, publicDescription as hearts } from '../../../rallar-cards/public-description.ts';
 import { nightEventPolicy } from '../../../rallar-game-night/night-event-policy.ts';
+import {
+    beaconDescription as beacon,
+    beaconScope,
+    publicDescription as trivia,
+    triviaScope
+} from '../../../rallar-party/public-description.ts';
 import { sketchGame } from '../../../rallar-party/server/sketch-game.ts';
-import { triviaGame } from '../../../rallar-party/server/trivia-game.ts';
 import { sketchCapacity } from '../../../rallar-party/sketch.ts';
-import { capacity } from '../../../rallar-party/trivia.ts';
 import type { ConfiguredApi } from '../runtime/start-configured-api.ts';
 import { installTemporaryGame } from './serve-temporary-game.ts';
 import { temporaryPlayerRoomPolicy } from './temporary-game-environment.ts';
@@ -22,7 +26,7 @@ export interface HostedGame {
 const night = publicOrigins('rallar-game-night');
 const table = publicOrigins('rallar-table');
 const cards = publicOrigins(cardsScope.applicationId);
-const party = publicOrigins(triviaGame.binding.applicationId);
+const party = publicOrigins(triviaScope.applicationId);
 
 export const gameOrigins = [...night, ...table, ...cards, ...party];
 
@@ -32,12 +36,12 @@ export const gameNight = nightEventPolicy({ night: night[0], table: table[0], ca
 /** The rooms of every app whose players come with a temporary account, also where the players' pages judge the game. */
 export const hostedRooms: Readonly<Record<string, TemporaryRoomPolicy>> = Object.fromEntries([
     toHostedRoom(cardsScope, hearts.capacity),
-    toHostedRoom(triviaGame.binding, capacity),
-    toHostedRoom(sketchGame.binding, sketchCapacity),
-    toHostedRoom({ applicationId: 'rallar-party-beacon', workspaceId: 'default' }, 6)
+    toHostedRoom(triviaScope, trivia.capacity),
+    toHostedRoom(beaconScope, beacon.capacity),
+    toHostedRoom(sketchGame.binding, sketchCapacity)
 ]);
 
-export const hostedGames: readonly HostedGame[] = [toHostedGame(triviaGame), toHostedGame(sketchGame)];
+export const hostedGames: readonly HostedGame[] = [toHostedGame(sketchGame)];
 
 function toHostedRoom({ applicationId, workspaceId }: GroupScope, capacity: number): [string, TemporaryRoomPolicy] {
     return [applicationId, decodeTemporaryRoomPolicy({ ...temporaryPlayerRoomPolicy(capacity), workspaceId })];
