@@ -9,13 +9,14 @@ import {
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { ThrottledFlush } from '@shared/resilience/timing/throttled-flush.ts';
-import { toError } from '@shared/resilience/to-error.ts';
 import type { SessionViewObservers } from '@shared/services/ws-queue-box-server/session-view-observers.ts';
 
 import type { RoomViewingReader } from './room-viewing-reader.ts';
 
 /** The least time between two checks of one viewing, however often its room changes. */
 const MIN_CHECK_INTERVAL_MS = 250;
+
+const PAUSED_FRAME = toFrame({ kind: 'paused' });
 
 /** For a viewer that this process cannot serve now, which comes back later. */
 export const ROOM_VIEWING_UNAVAILABLE_CLOSE = { code: 1013, reason: 'viewing-unavailable' } as const;
@@ -57,14 +58,16 @@ export class WatchedRoomViewing {
     private roomRef: GroupRef | null = null;
     private standing: WatchedRoomViewing.Standing = 'unread';
     private close: WatchedRoomViewing.Close = ROOM_VIEWING_ENDED_CLOSE;
-    private newest: { readonly frame: string; readonly atMs: number; } | null = null;
-    private isCheckFailing = false;
+    private newestView: string | null = null;
+    /** When the viewers last got a view, or had the viewing paused or not followed yet. */
+    private quietSinceMs: number;
     private stopFollowing = (): void => {};
 
     constructor(viewingId: string, dependencies: WatchedRoomViewing.Dependencies, onEnded: () => void) {
         this.viewingId = viewingId;
         this.dependencies = dependencies;
         this.onEnded = onEnded;
+        this.quietSinceMs = dependencies.timers.nowMs();
         this.checks = new ThrottledFlush(
             { timers: dependencies.timers, write: () => this.check() },
             { minIntervalMs: MIN_CHECK_INTERVAL_MS, firstMarkDelayMs: 0 }
@@ -73,7 +76,7 @@ export class WatchedRoomViewing {
 
     async start(): Promise<void> {
         try {
-            const roomRef = await this.dependencies.reader.findRoom(this.viewingId);
+            const roomRef = await this.dependencies.reader.findRoom(this.viewingId, () => this.standing !== 'ended');
             if (this.standing === 'ended') {
                 return;
             }
@@ -83,8 +86,8 @@ export class WatchedRoomViewing {
             }
             await this.follow(roomRef);
         }
-        catch (error) {
-            this.reportFailedCheck(toError(error));
+        catch {
+            // The reader has reported it.
             this.end(ROOM_VIEWING_UNAVAILABLE_CLOSE);
         }
     }
@@ -95,12 +98,11 @@ export class WatchedRoomViewing {
             return;
         }
         this.viewers.add(viewer);
-        if (this.standing === 'paused') {
-            viewer.write(toFrame({ kind: 'paused' }));
+        if (this.hasNothingToShow()) {
+            viewer.write(PAUSED_FRAME);
         }
-        const { newest } = this;
-        if (newest !== null && newest.atMs + ROOM_VIEW_SILENCE_MS > this.dependencies.timers.nowMs()) {
-            viewer.offer(newest.frame);
+        else if (this.newestView !== null) {
+            viewer.offer(this.newestView);
         }
     }
 
@@ -113,7 +115,8 @@ export class WatchedRoomViewing {
             return;
         }
         const frame = toFrame({ kind: 'view', view });
-        this.newest = { frame, atMs: this.dependencies.timers.nowMs() };
+        this.newestView = frame;
+        this.quietSinceMs = this.dependencies.timers.nowMs();
         this.viewers.forEach((viewer) => viewer.offer(frame));
     }
 
@@ -124,7 +127,7 @@ export class WatchedRoomViewing {
         }
         this.standing = 'ended';
         this.close = close;
-        this.newest = null;
+        this.newestView = null;
         this.stopFollowing();
         this.onEnded();
         const viewers = [...this.viewers];
@@ -134,7 +137,8 @@ export class WatchedRoomViewing {
 
     private async follow(roomRef: GroupRef): Promise<void> {
         this.roomRef = roomRef;
-        const checkSoon = (): void => void this.checks.mark().catch((error) => this.reportFailedCheck(toError(error)));
+        // The reader reports a check that fails. The viewers see no view meanwhile: none passes at the sender either.
+        const checkSoon = (): void => void this.checks.mark().catch(() => {});
         const stopObserving = this.dependencies.observers.subscribe(roomRef, ['members', 'room-viewing'], checkSoon);
         const stopRepeating = startRepeating({
             timers: this.dependencies.timers,
@@ -155,7 +159,6 @@ export class WatchedRoomViewing {
             return;
         }
         const room = await this.dependencies.reader.readNow(this.roomRef);
-        this.isCheckFailing = false;
         if (room?.viewing?.viewingId !== this.viewingId) {
             this.end(ROOM_VIEWING_ENDED_CLOSE);
             return;
@@ -170,19 +173,19 @@ export class WatchedRoomViewing {
         const isRepeated = this.standing === standing;
         this.standing = standing;
         if (standing === 'paused') {
-            this.newest = null;
-            const frame = toFrame({ kind: 'paused' });
-            this.viewers.forEach((viewer) => isRepeated ? viewer.offer(frame) : viewer.write(frame));
+            this.quietSinceMs = this.dependencies.timers.nowMs();
+        }
+        if (this.hasNothingToShow()) {
+            this.newestView = null;
+            this.viewers.forEach((viewer) => isRepeated ? viewer.offer(PAUSED_FRAME) : viewer.write(PAUSED_FRAME));
         }
     }
 
-    /** One line for each time the checks begin to fail. The viewers see no view meanwhile: none passes at the sender either. */
-    private reportFailedCheck(error: Error): void {
-        if (!this.isCheckFailing) {
-            // Database errors may carry complete queries and their bound parameters.
-            console.error('Whether a room may be viewed cannot be read; it is read again:', { name: error.name });
-        }
-        this.isCheckFailing = true;
+    /** While the viewing is paused, and while it is open and no page sends. A viewer's page that is told so stays connected. */
+    private hasNothingToShow(): boolean {
+        return this.standing === 'paused' ||
+            (this.standing === 'open' &&
+                this.quietSinceMs + ROOM_VIEW_SILENCE_MS <= this.dependencies.timers.nowMs());
     }
 }
 

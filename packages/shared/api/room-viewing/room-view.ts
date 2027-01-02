@@ -12,12 +12,12 @@ export const ROOM_VIEW_MAX_BYTES = 16 * 1_024;
 export const ROOM_VIEW_REPEAT_MS = 3_000;
 
 /**
- * After this long without a view the picture is old: the next player takes over the sending, a new viewer gets no earlier
- * view, and a viewer's page shows none.
+ * After this long without a view the picture is old: a viewer's page shows none, a new viewer gets no earlier view, and
+ * the viewers are told that the viewing is paused.
  */
 export const ROOM_VIEW_SILENCE_MS = 10_000;
 
-/** How often a viewer is told again that the viewing is paused, so that a dead connection can be told from a quiet one. */
+/** How often a viewer is told again that there is nothing to show now, so that a dead connection can be told from a quiet one. */
 export const ROOM_VIEWING_PAUSED_REPEAT_MS = 10_000;
 
 /** How a viewer's connection ends when its viewing has ended or never was. Both read the same. */
@@ -45,7 +45,10 @@ export function decodeRoomView(value: unknown): RoomView {
     };
 }
 
-/** All that a viewer ever gets. Nothing in it says which room this is or who is in it, unless the app's view does. */
+/**
+ * All that a viewer ever gets. Nothing in it says which room this is or who is in it, unless the app's view does.
+ * `paused`: there is nothing to show now, because not every player agrees, no player is present, or no page sends.
+ */
 export type RoomViewingFrame =
     | { readonly kind: 'view'; readonly view: ApiJsonObject; }
     | { readonly kind: 'paused'; };

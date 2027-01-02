@@ -60,6 +60,15 @@ it('shows each view and clears it while the viewing is paused', () => {
     expect(states).toEqual([CONNECTING, live(1), live(2), PAUSED, live(3)]);
 });
 
+it('leaves no connection open when it is stopped as it starts', () => {
+    viewer.stop();
+    connections.length = 0;
+    const stopped = new RallarRoomViewer('id', () => stopped.stop(), { timers, random: () => 1 });
+    stopped.start();
+    expect(connections.filter(({ isClosedHere }) => !isClosedHere)).toEqual([]);
+    expect(timers.pendingCount()).toBe(0);
+});
+
 it('ends for good when the link is used up, and comes back to nothing', async () => {
     connections[0].receive(view(1));
     connections[0].end(4410);
@@ -77,12 +86,28 @@ it('keeps the picture over a short loss of the connection', async () => {
     expect(states).toEqual([CONNECTING, live(1), live(2)]);
 });
 
-it('clears a picture that nobody renews for ten seconds and connects again, though the connection looks alive', async () => {
+it('clears a picture that nobody renews for ten seconds, and keeps the connection for the next view', async () => {
     connections[0].receive(view(1));
     await timers.advance(9_999);
     expect(states.at(-1)).toEqual(live(1));
     await timers.advance(1);
     expect(states.at(-1)).toEqual(CONNECTING);
+    await timers.advance(10_000);
+    connections[0].receive({ kind: 'paused' });
+    connections[0].receive(view(2));
+    expect(states.slice(-2)).toEqual([PAUSED, live(2)]);
+    expect(connections).toHaveLength(1);
+});
+
+it('waits for the first word of a viewing as long as for any other', async () => {
+    await timers.advance(20_000);
+    connections[0].receive(view(1));
+    expect(states).toEqual([CONNECTING, live(1)]);
+});
+
+it('connects again after twenty-five seconds without a word, though the connection looks alive', async () => {
+    connections[0].receive(view(1));
+    await timers.advance(25_000);
     expect(connections[0].isClosedHere).toBe(true);
     connections[0].receive(view(9));
     await timers.advance(500);

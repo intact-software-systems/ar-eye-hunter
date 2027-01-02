@@ -36,7 +36,7 @@ import {
 import type { RoomWithSessions } from './read-room-with-sessions.ts';
 import type { RoomPlayerRequest } from './room-player-command.ts';
 
-export interface RoomPlayerMutation {
+interface RoomPlayerMutation {
     /**
      * Set when the room's own row fences the write: rows a concurrent room deletion has not read must lose to it.
      */
@@ -52,7 +52,7 @@ export interface RoomPlayerMutationConfig {
     readonly finishedRetentionMs: number;
 }
 
-export interface RoomPlayerMutationInput {
+interface RoomPlayerMutationInput {
     readonly command: RoomPlayerRequest;
     readonly traceId: string;
     readonly nowEpochMs: number;

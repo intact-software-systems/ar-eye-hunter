@@ -27,7 +27,7 @@ export namespace RoomViewingChange {
 /** A player decides only for itself. */
 export type RoomViewingChange = RoomViewingChange.Agree | RoomViewingChange.Withdraw;
 
-export const ROOM_VIEWING_REFUSALS = ['not-present-player', 'not-member', 'stale-choice', 'stale-subject'] as const;
+const ROOM_VIEWING_REFUSALS = ['not-present-player', 'not-member', 'stale-choice', 'stale-subject'] as const;
 
 export function decodeRoomViewingChange(value: unknown): RoomViewingChange {
     const change = requireRecord(value, 'Room viewing change');

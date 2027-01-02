@@ -5,6 +5,7 @@ import { isPresentRoomPlayer } from '@shared/api/group-presence/present-room-pla
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { decodeRoomView, type RoomView } from '@shared/api/room-viewing/room-view.ts';
 import { KeyedRateLimiter } from '@shared/cache/keyed-rate-limiter.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 
 import type { ReplicaLinkReceivedNotice } from '../replica-link/replica-link-frame.ts';
 import type { ReplicaLinkService } from '../replica-link/replica-link-service.ts';
@@ -14,7 +15,7 @@ import type { RoomViewingReader } from './room-viewing-reader.ts';
 /** How many views one viewing takes at one process: this many at once, and then this many a second. */
 const VIEWS_PER_SECOND = 10;
 
-/** The viewings whose views are counted at once. */
+/** The viewings whose views are counted, and whose newest one is known, at once. */
 const COUNTED_VIEWINGS = 4_096;
 
 const ROOM_VIEW_NOTICE = 'room-view';
@@ -36,6 +37,9 @@ export class RoomViewRelay {
         burst: VIEWS_PER_SECOND,
         maxKeys: COUNTED_VIEWINGS
     });
+    /** The arrival number of the newest view that each viewing showed. The viewing that is quiet longest is dropped first. */
+    private readonly shownArrivals = new LatestRepository<string, number>({ maxEntries: COUNTED_VIEWINGS });
+    private arrivals = 0;
 
     constructor(dependencies: RoomViewRelay.Dependencies) {
         this.dependencies = dependencies;
@@ -44,15 +48,26 @@ export class RoomViewRelay {
 
     /** A message of the room's view topic, which the server admitted as its sender's. What may not be shown is dropped. */
     async acceptSent(message: ALMessage, payload: object): Promise<void> {
+        const arrival = ++this.arrivals;
         const roomRef = readALTargetGroupRef(message);
         const roomView = toRoomView(payload);
         const viewingId = roomRef && roomView && await this.readViewingId(roomRef, message.id.senderId, roomView);
-        if (!roomView || !viewingId || !this.limiter.allowAt(viewingId, this.dependencies.nowEpochMs(), 1)) {
+        if (
+            !roomView || !viewingId || this.isOutrun(viewingId, arrival) ||
+            !this.limiter.allowAt(viewingId, this.dependencies.nowEpochMs(), 1)
+        ) {
             return;
         }
+        this.shownArrivals.delete(viewingId);
+        this.shownArrivals.set(viewingId, arrival);
         const { audience, links } = this.dependencies;
         audience.show(viewingId, roomView.view);
         links.sendReplaceableNotice({ kind: ROOM_VIEW_NOTICE, viewingId, view: roomView.view }, viewingId);
+    }
+
+    /** Whether a view that arrived later is shown already, because this one had to wait for a read of the room. */
+    private isOutrun(viewingId: string, arrival: number): boolean {
+        return (this.shownArrivals.read(viewingId) ?? 0) > arrival;
     }
 
     /** The id of the open viewing that this view belongs to, when a present player of the room sent it. */
@@ -62,7 +77,8 @@ export class RoomViewRelay {
         { subjectId }: RoomView
     ): Promise<string | undefined> {
         const { reader, nowEpochMs } = this.dependencies;
-        const room = await reader.readRecent(roomRef);
+        // The reader reports a read that fails. A view that cannot be checked is not shown.
+        const room = await reader.readRecent(roomRef).catch(() => null);
         const member = resolveActiveGroupSessionMember(room?.snapshot, sessionId, nowEpochMs());
         const isShown = room !== null && member !== undefined && room.viewing?.subjectId === subjectId &&
             isPresentRoomPlayer(room.snapshot, { roomRef, principalId: member.principalId, sessionId }, nowEpochMs()) &&

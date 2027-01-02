@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { startRoomViewProcesses, type RoomViewProcesses } from './room-view-processes.ts';
+import { createRoomViewingFixture, type RoomViewingFixture } from './room-viewing-fixture.ts';
+
+let room: RoomViewingFixture;
+let processes: RoomViewProcesses;
+beforeEach(async () => {
+    room = await createRoomViewingFixture({ ada: 'owner', ben: 'member' });
+    processes = await startRoomViewProcesses(room);
+    await room.agree('ada');
+    await room.agree('ben');
+});
+afterEach(async () => {
+    vi.restoreAllMocks();
+    processes.first.audience.stop();
+    processes.second.audience.stop();
+    await room.storage.close();
+});
+
+it('reads a room before it looks up viewing ids, and looks up none that nobody waits for', async () => {
+    const { first } = processes;
+    const reads: string[] = [];
+    const lookups = Promise.withResolvers<void>();
+    const { findViewedRoom, find } = room.viewings;
+    vi.spyOn(room.viewings, 'findViewedRoom').mockImplementation(async (viewingId) => {
+        reads.push(viewingId);
+        await lookups.promise;
+        return await findViewedRoom.call(room.viewings, viewingId);
+    });
+    vi.spyOn(room.viewings, 'find').mockImplementation(async (roomRef) => {
+        reads.push('room');
+        return await find.call(room.viewings, roomRef);
+    });
+    const underWay = ['a', 'b', 'c', 'd'].map((viewingId) => first.watch(viewingId));
+    first.watch('left').leave();
+    const waiting = first.watch('waiting');
+    const sent = first.send('ada', { n: 1 });
+    lookups.resolve();
+    await sent;
+    await processes.until(() => [...underWay, waiting].every(({ closed }) => closed !== null));
+    expect(reads).toEqual(['a', 'b', 'c', 'd', 'room', 'waiting']);
+});
+
+it('shows no view after one that arrived later', async () => {
+    const { first } = processes;
+    const viewer = first.watch('viewing-1');
+    await vi.waitUntil(async () => {
+        await first.send('ada', { n: 0 });
+        await processes.settle();
+        return viewer.frames.length > 0;
+    });
+    viewer.frames.length = 0;
+    await processes.advance(1_000);
+
+    const slowRead = Promise.withResolvers<void>();
+    const { find } = room.viewings;
+    const reads = vi.spyOn(room.viewings, 'find').mockImplementationOnce(async (roomRef) => {
+        await slowRead.promise;
+        return await find.call(room.viewings, roomRef);
+    });
+    const earlier = first.send('ada', { n: 1 });
+    await first.learnOfChanges();
+    await processes.until(() => reads.mock.calls.length > 1);
+    await vi.waitUntil(async () => {
+        await first.send('ada', { n: 2 });
+        return viewer.frames.length > 0;
+    });
+    slowRead.resolve();
+    await earlier;
+    expect(new Set(viewer.frames)).toEqual(new Set(['{"kind":"view","view":{"n":2}}']));
+});
+
+it('reports once for each outage that a room cannot be read, and nothing of what the database said', async () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reads = vi.spyOn(room.viewings, 'find');
+    for (let outage = 0; outage < 2; outage++) {
+        reads.mockRejectedValueOnce(new Error('secret of the database'));
+        reads.mockRejectedValueOnce(new Error('secret of the database'));
+        await processes.first.send('ada', { n: 1 });
+        await processes.first.send('ada', { n: 2 });
+        await processes.first.send('ada', { n: 3 });
+        await processes.advance(1_000);
+    }
+    expect(report.mock.calls).toEqual(Array.from({ length: 2 }, () => [
+        'Whether a room may be viewed cannot be read; it is read again:',
+        { name: 'Error' }
+    ]));
+});
+
+it('reports once that viewing ids cannot be looked up', async () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(room.viewings, 'findViewedRoom').mockRejectedValue(new Error('secret of the database'));
+    const viewers = ['viewing-1', 'viewing-2'].map((viewingId) => processes.first.watch(viewingId));
+    await processes.until(() => viewers.every(({ closed }) => closed?.code === 1013));
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(report.mock.calls)).not.toContain('secret');
+});
+
+it('reports once that a watched room cannot be read, keeps its viewers, and reads it again', async () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const viewer = processes.first.watch('viewing-1');
+    await vi.waitUntil(async () => {
+        await processes.first.send('ada', { n: 1 });
+        await processes.settle();
+        return viewer.frames.length > 0;
+    });
+    const reads = vi.spyOn(room.viewings, 'find');
+    reads.mockRejectedValueOnce(new Error('unreachable')).mockRejectedValueOnce(new Error('unreachable'));
+    for (let check = 1; check <= 3; check++) {
+        await processes.advance(10_000);
+        await processes.until(() => reads.mock.calls.length >= check);
+    }
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(viewer.closed).toBeNull();
+});

@@ -15,12 +15,13 @@ import { readApiBaseUrl } from '../../api-client-config.ts';
 const RECONNECT_BASE_MS = 500;
 const RECONNECT_MAX_MS = 30_000;
 
-/** Two repetitions may be lost before a paused viewing counts as out of reach. */
-const PAUSED_SILENCE_MS = 2.5 * ROOM_VIEWING_PAUSED_REPEAT_MS;
+/** The server speaks at least this often, so two words may be lost before the connection counts as dead. */
+const CONNECTION_SILENCE_MS = 2.5 * ROOM_VIEWING_PAUSED_REPEAT_MS;
 
 export namespace RallarRoomViewer {
     /**
-     * `live` has the players' newest view. While `paused` the players have not all agreed, and it can go on by itself.
+     * `live` has the players' newest view. While `paused` there is nothing to show now: not every player agrees, no
+     * player is present, or no page sends. It can go on by itself.
      * `ended` is for good: the link is used up, or it never was one. `connecting` is everything else.
      */
     export type State =
@@ -42,6 +43,7 @@ export class RallarRoomViewer {
     private state: RallarRoomViewer.State = { status: 'connecting', view: null };
     private connection: AbortController | null = null;
     private failures = 0;
+    private cancelExpiry = (): void => {};
     private cancelSilence = (): void => {};
     private cancelReconnect = (): void => {};
 
@@ -56,11 +58,12 @@ export class RallarRoomViewer {
     }
 
     start(): void {
-        this.onChange(this.state);
         this.connect();
+        this.onChange(this.state);
     }
 
     stop(): void {
+        this.cancelExpiry();
         this.cancelSilence();
         this.cancelReconnect();
         this.connection?.abort();
@@ -75,10 +78,7 @@ export class RallarRoomViewer {
         socket.addEventListener('message', ({ data }) => this.take(String(data)), { signal });
         socket.addEventListener('close', ({ code }) => this.closed(code), { signal });
         signal.addEventListener('abort', () => socket.close());
-        // A picture that is still shown keeps its own time.
-        if (this.state.status === 'connecting') {
-            this.awaitFrame(ROOM_VIEW_SILENCE_MS);
-        }
+        this.awaitFrame();
     }
 
     private take(text: string): void {
@@ -87,13 +87,12 @@ export class RallarRoomViewer {
             return;
         }
         this.failures = 0;
+        this.awaitFrame();
         if (frame.kind === 'view') {
-            this.awaitFrame(ROOM_VIEW_SILENCE_MS);
-            this.show({ status: 'live', view: frame.view });
+            this.showFor(ROOM_VIEW_SILENCE_MS, { status: 'live', view: frame.view });
         }
         else {
-            this.awaitFrame(PAUSED_SILENCE_MS);
-            this.show({ status: 'paused', view: null });
+            this.showFor(CONNECTION_SILENCE_MS, { status: 'paused', view: null });
         }
     }
 
@@ -104,22 +103,30 @@ export class RallarRoomViewer {
             this.show({ status: 'ended', view: null });
             return;
         }
+        this.cancelSilence();
         this.connection = null;
         this.reconnect();
     }
 
-    private awaitFrame(silenceMs: number): void {
+    private awaitFrame(): void {
         this.cancelSilence();
-        this.cancelSilence = this.dependencies.timers.schedule(() => this.silent(), silenceMs);
+        this.cancelSilence = this.dependencies.timers.schedule(() => this.silent(), CONNECTION_SILENCE_MS);
     }
 
     private silent(): void {
-        this.show({ status: 'connecting', view: null });
-        if (this.connection !== null) {
-            this.connection.abort();
-            this.connection = null;
-            this.reconnect();
-        }
+        this.connection?.abort();
+        this.connection = null;
+        this.reconnect();
+    }
+
+    /** What is shown keeps its own time, also over a new connection. */
+    private showFor(lifetimeMs: number, state: RallarRoomViewer.State): void {
+        this.cancelExpiry();
+        this.cancelExpiry = this.dependencies.timers.schedule(
+            () => this.show({ status: 'connecting', view: null }),
+            lifetimeMs
+        );
+        this.show(state);
     }
 
     private reconnect(): void {

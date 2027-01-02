@@ -1690,8 +1690,9 @@ paths:
       description: |
         Upgrades to a read-only WebSocket for somebody outside the room. The viewing id is all it takes: no sign-in, no
         seat and no database row. Every frame is a RoomViewingFrame, either the players' newest view or the word that
-        the viewing is paused. While views arrive, silence of 10 seconds means that the picture is out of date. A paused
-        viewing says so again about every 10 seconds.
+        the viewing is paused. Paused means that there is nothing to show now: not every player agrees, no player is
+        present, or no page has sent a view for 10 seconds. The server says so again about every 10 seconds, and the
+        next view follows on the same connection. A picture that no frame renewed for 10 seconds is out of date.
 
         The connection closes with code 4410 and reason `viewing-ended` when the viewing has ended and when the id is
         unknown. The two look the same. Code 1013 means that the server cannot check the viewing now and the viewer
@@ -11408,6 +11409,7 @@ components:
             kind:
               type: string
               const: paused
+              description: There is nothing to show now. Not every player agrees, no player is present, or no page sends.
     RoomViewing:
       type: object
       additionalProperties: false

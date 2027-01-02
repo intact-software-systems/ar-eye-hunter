@@ -49,7 +49,31 @@ it('gives a viewer who comes later the newest view at once, and nothing once it 
         expect(process.watch('viewing-1').frames).toEqual(['{"kind":"view","view":{"score":"1-1"}}']);
     }
     await processes.advance(10_000);
-    expect(processes.first.watch('viewing-1').frames).toEqual([]);
+    expect(processes.first.watch('viewing-1').frames).toEqual([PAUSED]);
+});
+
+it('says every ten seconds that an open viewing is paused while nobody sends, and shows the next view at once', async () => {
+    const viewers = await watchAtBoth();
+    for (let word = 1; word <= 3; word++) {
+        await processes.advance(10_000);
+        await processes.until(() => viewers.every(({ frames }) => frames.length === word));
+    }
+    await processes.first.send('ada', { score: '1-0' });
+    await processes.settle();
+    expect(viewers.map(({ frames, closed }) => ({ frames, closed }))).toEqual(
+        viewers.map(() => ({ frames: [PAUSED, PAUSED, PAUSED, '{"kind":"view","view":{"score":"1-0"}}'], closed: null }))
+    );
+});
+
+it('says nothing of a pause while views arrive', async () => {
+    const [viewer] = await watchAtBoth();
+    for (let second = 0; second < 30; second += 3) {
+        await processes.first.send('ada', { second });
+        await processes.advance(3_000);
+        await processes.settle();
+    }
+    expect(viewer.frames).toHaveLength(10);
+    expect(viewer.frames).not.toContain(PAUSED);
 });
 
 describe('no view reaches a viewer', () => {

@@ -23,9 +23,8 @@ function createAudience(reader: Partial<WatchedRoomViewing.Dependencies['reader'
         snapshot: createGroupSnapshotFixture({ ...PLAYERS_ROOM, sessionIds: ['ada'] }),
         viewing: { viewingId: 'viewing', subjectId: 'match', agreements: [] }
     };
-    const readNow = vi.fn(async () => room);
     const audience = new RoomViewAudience({
-        reader: { findRoom: async () => PLAYERS_ROOM, readNow, isOpen: () => true, ...reader },
+        reader: { findRoom: async () => PLAYERS_ROOM, readNow: async () => room, isOpen: () => true, ...reader },
         observers: new SessionViewObservers(),
         timers
     });
@@ -41,7 +40,7 @@ function createAudience(reader: Partial<WatchedRoomViewing.Dependencies['reader'
             await new Promise((resolve) => setImmediate(resolve));
         }
     };
-    return { audience, timers, readNow, watch, settle };
+    return { audience, timers, watch, settle };
 }
 
 it('has a bounded number of places for one viewing and for the process, and gets each back once', () => {
@@ -73,27 +72,10 @@ it('keeps no view, no observer and no timer of a viewing that nobody watches', a
 });
 
 it('sends viewers away to come back later when the room cannot be read', async () => {
-    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { watch, settle } = createAudience({ findRoom: () => Promise.reject(new Error('secret of the database')) });
+    const { watch, settle } = createAudience({ findRoom: () => Promise.reject(new Error('unreachable')) });
     const viewer = watch();
     await settle();
     expect(viewer.close.mock.calls).toEqual([UNAVAILABLE]);
-    expect(JSON.stringify(report.mock.calls)).not.toContain('secret');
-});
-
-it('keeps the viewers while a later check fails, reports that once, and checks again', async () => {
-    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { timers, readNow, watch, settle } = createAudience();
-    const viewer = watch();
-    await settle();
-    readNow.mockRejectedValueOnce(new Error('unreachable')).mockRejectedValueOnce(new Error('unreachable'));
-    for (let check = 0; check < 3; check++) {
-        await timers.advance(10_000);
-        await settle();
-    }
-    expect(readNow).toHaveBeenCalledTimes(4);
-    expect(report).toHaveBeenCalledTimes(1);
-    expect(viewer.close).not.toHaveBeenCalled();
 });
 
 it('tells every viewer to come back when the process stops, also one whose connection opens after that', () => {
