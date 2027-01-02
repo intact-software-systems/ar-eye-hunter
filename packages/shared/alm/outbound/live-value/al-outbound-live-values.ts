@@ -18,7 +18,9 @@ import {
     type ALOutboundSettledSendResult,
     type ALOutboundSettlementEmitter
 } from '../al-outbound-message-runtime.ts';
+import { controlTargetMsgId, type ALOutboundControlSource } from '../compute-al-outbound-control-admission.ts';
 import { toALOutboundAdmissionVerdict } from '../compute-al-outbound-dispatch.ts';
+import type { ALOutboundControlAdmissionResult } from '../control/read-al-outbound-recipient-proof.ts';
 import {
     isALOutboundRelayRejectionReason,
     toALOutboundRelayRejectedFact
@@ -42,7 +44,16 @@ interface UnsentCopy<TPrepared> {
     cancelRetry: (() => void) | undefined;
 }
 
-const NEWER_VALUE = toUnsentResult('superseded', 'A newer value of its stream took its place before it was sent.');
+/** What orders two values of a stream: when each was made, then the order they were given to this page in. */
+interface OfferedValue {
+    readonly createdAtMs: number;
+    readonly sendOrder: number;
+}
+
+/** Past it the stream offered first is forgotten, and a late older value of it could then leave. */
+const MAX_STREAMS = 4_096;
+const NEWER_VALUE_DETAIL = 'A newer value of its stream took its place before it was sent.';
+const NEWER_VALUE = toUnsentResult('superseded', NEWER_VALUE_DETAIL);
 const ENDED_MESSAGE = toUnsentResult('cancelled', 'Its message or its page ended before it was sent.');
 const TOO_MANY_UNSENT = toUnsentResult('failed', 'The page holds too many values its channels did not take.');
 
@@ -75,10 +86,13 @@ export namespace ALOutboundLiveValues {
 export class ALOutboundLiveValues<TPrepared> {
     private readonly dependencies: ALOutboundLiveValues.Dependencies<TPrepared>;
     private readonly unsentCopies = new Map<string, UnsentCopy<TPrepared>>();
-    /** The values given to this page to send, until their deadline: a server may still refuse one. */
-    private readonly takenMsgIds = new LatestRepository<string, true>({
+    /** The page's own values it took, until their deadline: one given again is not sent twice, and a server may refuse one. */
+    private readonly ownMsgIds = new LatestRepository<string, true>({
         maxEntries: AL_VOLATILE_SESSION_LIMITS.maxAdmissions
     });
+    /** The newest value offered of each stream, until its deadline. */
+    private readonly newestOffered = new LatestRepository<string, OfferedValue>({ maxEntries: MAX_STREAMS });
+    private sendCount = 0;
     private unsentBytes = 0;
     private disposed = false;
 
@@ -86,19 +100,36 @@ export class ALOutboundLiveValues<TPrepared> {
         this.dependencies = dependencies;
     }
 
+    /** Sends a value of the page itself; the same one given again is a duplicate unless it was not taken. */
+    async sendOwn(
+        msg: ALMessage,
+        readPlan: () => ALOutboundDispatchPlan<TPrepared>
+    ): Promise<ALOutboundEnqueueResult> {
+        const { msgId } = msg.id;
+        if (this.isOwn(msgId)) {
+            return toResult(msg, { kind: 'duplicate' }, undefined);
+        }
+        this.ownMsgIds.acceptAt({
+            key: msgId,
+            value: true,
+            nowEpochMs: this.dependencies.clock.nowMs(),
+            expireAtEpochMs: toExpiresAtMs(msg)
+        });
+        const result = await this.send(msg, readPlan);
+        if (result.verdict.kind !== 'admitted') {
+            this.ownMsgIds.delete(msgId);
+        }
+        return result;
+    }
+
     /** Answers once each copy was offered to its channel. */
     async send(
         msg: ALMessage,
         readPlan: () => ALOutboundDispatchPlan<TPrepared>
     ): Promise<ALOutboundEnqueueResult> {
-        this.takenMsgIds.acceptAt({
-            key: msg.id.msgId,
-            value: true,
-            nowEpochMs: this.dependencies.clock.nowMs(),
-            expireAtEpochMs: toExpiresAtMs(msg)
-        });
+        this.sendCount += 1;
         try {
-            return await this.sendPlanned(msg, readPlan());
+            return await this.sendPlanned(msg, readPlan(), this.sendCount);
         }
         catch (caught) {
             return toResult(msg, { kind: 'failed', detail: toError(caught).message }, undefined);
@@ -107,7 +138,8 @@ export class ALOutboundLiveValues<TPrepared> {
 
     private async sendPlanned(
         msg: ALMessage,
-        plan: ALOutboundDispatchPlan<TPrepared>
+        plan: ALOutboundDispatchPlan<TPrepared>,
+        sendOrder: number
     ): Promise<ALOutboundEnqueueResult> {
         const refusal = toPlanRefusal(plan);
         if (refusal !== undefined) {
@@ -121,10 +153,34 @@ export class ALOutboundLiveValues<TPrepared> {
             return toResult(msg, { kind: 'skipped', reason: 'disposed', detail: 'The page closed.' }, undefined);
         }
         const message = signed?.right ?? plan.msg;
+        if (!this.acceptAsNewest(message, sendOrder)) {
+            return toResult(message, { kind: 'superseded', detail: NEWER_VALUE_DETAIL }, plan);
+        }
         const copies = this.dependencies.isEnded(message.id.msgId) ? [] : this.toCopies(message, plan);
         await Promise.all(copies.map(async (copy) => await this.take(copy)));
         const queuedAttempts = copies.filter((copy) => this.unsentCopies.get(copy.key) === copy).length;
         return toResult(message, { kind: 'admitted', durable: false, queuedAttempts }, plan);
+    }
+
+    /** `false` for a value made, or of the same millisecond and given, before one of its stream that was offered already. */
+    private acceptAsNewest(message: ALMessage, sendOrder: number): boolean {
+        const key = toLiveStreamKey(message);
+        const nowEpochMs = this.dependencies.clock.nowMs();
+        const createdAtMs = toALMessageCreatedAtMs(message);
+        const newest = this.newestOffered.readAt(key, nowEpochMs);
+        if (
+            newest !== undefined && (createdAtMs < newest.createdAtMs ||
+                (createdAtMs === newest.createdAtMs && sendOrder < newest.sendOrder))
+        ) {
+            return false;
+        }
+        this.newestOffered.acceptAt({
+            key,
+            value: { createdAtMs, sendOrder },
+            nowEpochMs,
+            expireAtEpochMs: toExpiresAtMs(message)
+        });
+        return true;
     }
 
     /** Ends the copies of a value that still wait; `false` for a message that is no live value of this page. */
@@ -134,23 +190,29 @@ export class ALOutboundLiveValues<TPrepared> {
                 this.endUnsent(copy, ENDED_MESSAGE);
             }
         }
-        return this.isTaken(msgId);
+        return this.isOwn(msgId);
     }
 
-    /** States the server's refusal of a value sent from here; `false` for any other control. */
-    acceptServerControl(control: ALMessage): boolean {
+    /**
+     * Answers a control about one of the page's own values in memory; `undefined` for any other control. The trusted
+     * server's refusal of the value is stated. Nothing else changes: a live value has no receipt and is never repaired.
+     */
+    acceptControl(control: ALMessage, source: ALOutboundControlSource): ALOutboundControlAdmissionResult | undefined {
         const decoded = decodeALControlMessage(control).right;
+        if (decoded === undefined || !this.isOwn(controlTargetMsgId(decoded))) {
+            return undefined;
+        }
         if (
-            decoded?.type !== 'nack' || !isALOutboundRelayRejectionReason(decoded.payload.reason) ||
-            !this.isTaken(decoded.payload.msgId)
+            source !== 'trusted-server' || decoded.type !== 'nack' ||
+            !isALOutboundRelayRejectionReason(decoded.payload.reason)
         ) {
-            return false;
+            return { kind: 'not-handled' };
         }
         const rejection = { relay: 'trusted-server', reason: decoded.payload.reason } as const;
         this.dependencies.settlements(
             toALOutboundRelayRejectedFact(decoded.payload.msgId, control.id.traceId, rejection)
         );
-        return true;
+        return { kind: 'committed' };
     }
 
     dispose(): void {
@@ -175,15 +237,8 @@ export class ALOutboundLiveValues<TPrepared> {
         }));
     }
 
-    /** A value signed or passed on later than a newer one of its stream is not sent after it. */
     private async take(copy: UnsentCopy<TPrepared>): Promise<void> {
         const waiting = this.unsentCopies.get(copy.key);
-        if (
-            waiting !== undefined && toALMessageCreatedAtMs(waiting.message) > toALMessageCreatedAtMs(copy.message)
-        ) {
-            this.stateAttempt(copy, NEWER_VALUE, false);
-            return;
-        }
         if (waiting !== undefined) {
             this.endUnsent(waiting, NEWER_VALUE);
         }
@@ -270,8 +325,8 @@ export class ALOutboundLiveValues<TPrepared> {
         }
     }
 
-    private isTaken(msgId: string): boolean {
-        return this.takenMsgIds.readAt(msgId, this.dependencies.clock.nowMs()) !== undefined;
+    private isOwn(msgId: string): boolean {
+        return this.ownMsgIds.readAt(msgId, this.dependencies.clock.nowMs()) !== undefined;
     }
 
     private remove(copy: UnsentCopy<TPrepared>): void {

@@ -425,7 +425,7 @@ describe('post-admission fallback within the deadline (D56)', () => {
             options: { reliability: 'at-least-once', ack: 'receiver', ttlMs: 30_000 }
         });
         const own = { message, context, readmit: async () => {} };
-        fallback.watch(own);
+        fallback.watch(own, []);
         fallback.resume({ message, context, readmit: async () => {} });
 
         const recorded = fallback.recordSettlement(toExhausted(message.id.msgId, 'rtc'));

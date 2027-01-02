@@ -1,6 +1,7 @@
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import type {
     ALDeliveryAdmissionVerdict,
+    ALDeliveryAttempt,
     ALDeliveryAttemptOutcome,
     ALDeliveryFallbackReason,
     ALDeliveryRefusalReason,
@@ -76,6 +77,20 @@ export function resolveALDeliveryFallbackTrigger(
         default:
             return { kind: 'continue', notReadyRun };
     }
+}
+
+/** What the attempts a leg settled before it was watched come to, as if each had been counted when it settled. */
+export function resolveALDeliveryAttemptsFallbackTrigger(
+    attempts: readonly ALDeliveryAttempt[],
+    leg: ALDeliveryCarrier
+): ALDeliveryFallbackTrigger {
+    return attempts.reduce<ALDeliveryFallbackTrigger>(
+        (trigger, { carrier, outcome }) =>
+            trigger.kind === 'fall-back' || carrier !== leg || outcome === undefined
+                ? trigger
+                : toAttemptTrigger(outcome, trigger.notReadyRun),
+        { kind: 'continue', notReadyRun: 0 }
+    );
 }
 
 function toAttemptTrigger(

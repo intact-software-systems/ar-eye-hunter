@@ -1,18 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALNackControlMessage, type ALNackReason } from '@shared/al-contracts/al-control.ts';
 import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type {
     ALOutboundDispatchPlan,
     ALOutboundMessageRuntime,
+    ALOutboundRuntimeStores,
     ALOutboundSettledSendResult
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AL_VOLATILE_SESSION_LIMITS, ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
-import { createDefaultOutboundTestRuntime } from '../../outbound-runtime-test-fixture.ts';
+import { toTestALNackPayload } from '../../../../al-control-test-payloads.ts';
+import { createDefaultOutboundTestRuntime, createDefaultOutboundTestStores } from '../../outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../../outbound-test-payload.ts';
 
 const START_MS = Date.parse('2026-01-01T00:00:00Z');
@@ -37,6 +41,8 @@ interface Page {
     /** The neighbours whose channel takes nothing. */
     readonly closed: Set<string>;
     readonly settlements: ALDeliverySettlement[];
+    /** How often the page read its stored messages. */
+    readonly durableReads: () => number;
 }
 
 beforeEach(() => {
@@ -100,12 +106,87 @@ describe('a live value a page sends', () => {
         signed.get('2')!();
         await sends[1];
         signed.get('1')!();
-        await sends[0];
+        expect((await sends[0]!).verdict.kind).toBe('superseded');
         page.closed.clear();
         await vi.advanceTimersByTimeAsync(RETRIED_MS);
 
         expect(page.sent).toEqual(['b 2']);
-        expect(readEnds(page)).toEqual(['1 superseded', '2 sent']);
+        expect(readEnds(page)).toEqual(['2 sent']);
+    });
+
+    it.each([
+        { made: 'later', values: [createValue(1), createValue(2)] },
+        { made: 'in the same millisecond', values: [createValue(1), { ...createValue(1), route: createValue(2).route }] }
+    ])('is not sent after one made $made that was signed first and has left', async ({ values }) => {
+        const signed = new Map<string, () => void>();
+        const page = openPage({
+            neighbours: ['b'],
+            sign: async (message) => {
+                await new Promise<void>((resolve) => signed.set(message.route.resourceId, resolve));
+                return Either.ofRight(message);
+            }
+        });
+        const sends = values.map((value) => page.runtime.enqueueIfAbsent(value));
+        signed.get('2')!();
+        await sends[1];
+        signed.get('1')!();
+
+        expect((await sends[0]!).verdict.kind).toBe('superseded');
+        expect(page.sent).toEqual(['b 2']);
+    });
+
+    it('is sent once when it is given twice, and again when it was not taken', async () => {
+        const page = openPage({ neighbours: ['b'] });
+        const unrouted: string[] = [];
+        const alone = openPage({ neighbours: unrouted });
+        const value = createValue(1);
+
+        const given = [await page.runtime.enqueueIfAbsent(value), await page.runtime.enqueueIfAbsent(value)];
+        const refused = await alone.runtime.enqueueIfAbsent(value);
+        unrouted.push('b');
+        const repeated = await alone.runtime.enqueueIfAbsent(value);
+
+        expect(given.map(({ verdict }) => verdict.kind)).toEqual(['admitted', 'duplicate']);
+        expect(page.sent).toEqual(['b 1']);
+        expect([refused, repeated].map(({ verdict }) => verdict.kind)).toEqual(['unroutable', 'admitted']);
+    });
+
+    it('takes no lane in a batch with other messages, and each keeps its place in the answer', async () => {
+        const page = openPage({ neighbours: ['b'] });
+        const command = toReceipted(createValue(2));
+        const values = [createValue(1), createValue(3, 'other')];
+
+        const results = await page.runtime.enqueueAllIfAbsent([values[0]!, command, values[1]!], null);
+
+        expect(results.map(({ message }) => message.route.resourceId)).toEqual(['1', '2', '3']);
+        expect(page.sent).toEqual(['b 1', 'b 3']);
+        expect(
+            await Promise.all([values[0]!, command].map(({ id }, index) => page.runtime.hasAdmitted(id.msgId, toPlan(command, [`${index}`]))))
+        ).toEqual([false, true]);
+    });
+
+    it.each(
+        [
+            { source: 'trusted-server', reason: 'no-route', kind: 'not-handled' },
+            { source: 'trusted-server', reason: 'overloaded', kind: 'not-handled' },
+            { source: 'trusted-server', reason: 'unsupported', kind: 'committed' },
+            { source: 'peer', reason: 'no-route', kind: 'not-handled' }
+        ] as const
+    )('has the $reason of a $source answered in memory, also after many values passed on', async ({ source, reason, kind }) => {
+        const page = openPage({ neighbours: ['b'] });
+        const value = createValue(1);
+        await page.runtime.enqueueIfAbsent(value);
+        for (let n = 2; n <= AL_VOLATILE_SESSION_LIMITS.maxAdmissions + 2; n += 1) {
+            await page.runtime.enqueueIfAbsent(createValue(n, `stream-${n}`), toPlan(createValue(n), ['d']));
+        }
+        const refusal = createRefusal(value, reason);
+        const readsBefore = page.durableReads();
+
+        const answers = [await page.runtime.acceptControlMessage(refusal, source), await page.runtime.acceptServerControl(refusal)];
+
+        expect(answers[0]).toEqual({ kind });
+        expect(page.durableReads()).toBe(readsBefore);
+        expect(page.settlements.filter((settled) => settled.kind === 'relay-rejected')).toHaveLength(kind === 'committed' ? 2 : 0);
     });
 
     it('reads sent, not superseded, when a newer one comes while its channel takes it', async () => {
@@ -190,7 +271,7 @@ describe('a live value a page sends', () => {
     it('takes a lane when it asks for a receipt', async () => {
         const page = openPage({ neighbours: ['b'] });
         const value = createValue(1);
-        const receipted: ALMessage = { ...value, qos: { ...value.qos, ack: { algo: 'hop' } } };
+        const receipted = toReceipted(value);
 
         await page.runtime.enqueueIfAbsent(receipted);
 
@@ -200,8 +281,10 @@ describe('a live value a page sends', () => {
 
 function openPage({ neighbours, sign, budget }: PageInput): Page {
     const page = { sent: [] as string[], closed: new Set<string>(), settlements: [] as ALDeliverySettlement[] };
+    const { stores, readCount } = createCountedStores();
     const runtime = createDefaultOutboundTestRuntime({
         carrier: 'rtc',
+        stores,
         volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({}, budget)),
         settlements: (settlement) => page.settlements.push(settlement),
         planOutgoingMessage: (message) => toPlan(message, neighbours),
@@ -215,7 +298,31 @@ function openPage({ neighbours, sign, budget }: PageInput): Page {
             return { status: 'sent', submissionAttempted: true };
         }
     });
-    return { ...page, runtime };
+    return { ...page, runtime, durableReads: readCount };
+}
+
+function createCountedStores(): { readonly stores: ALOutboundRuntimeStores<OutboundTestPayload>; readonly readCount: () => number; } {
+    const stores = createDefaultOutboundTestStores(new InMemoryQueueBox(new Map()));
+    let reads = 0;
+    const admissionStore = new Proxy(stores.admissionStore, {
+        get: (store, name) => {
+            const member: unknown = Reflect.get(store, name, store);
+            reads += String(name).startsWith('read') ? 1 : 0;
+            return typeof member === 'function' ? member.bind(store) : member;
+        }
+    });
+    return { stores: { ...stores, admissionStore }, readCount: () => reads };
+}
+
+function createRefusal({ id }: ALMessage, reason: ALNackReason): ALMessage {
+    return newALNackControlMessage(
+        { v: 4, msgId: `refusal-${id.msgId}`, ts: Date.now(), senderId: 'b', traceId: id.traceId },
+        toTestALNackPayload({ msgId: id.msgId, fromPeerId: 'b', toPeerId: 'a', reason })
+    );
+}
+
+function toReceipted(value: ALMessage): ALMessage {
+    return { ...value, qos: { ...value.qos, ack: { algo: 'hop' } } };
 }
 
 function toPlan(msg: ALMessage, hops: readonly string[]): ALOutboundDispatchPlan<OutboundTestPayload> {

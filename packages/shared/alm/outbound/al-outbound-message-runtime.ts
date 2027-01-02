@@ -956,7 +956,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
             return ALOutboundMessageRuntime.toDisposedEnqueueResult(msg);
         }
         if (this.liveValues !== undefined && isALDirectLiveValue(msg)) {
-            return await this.liveValues.send(msg, () => dispatchPlan ?? this.sendPlanner.planLiveValue(msg, null));
+            return dispatchPlan === undefined
+                ? await this.liveValues.sendOwn(msg, () => this.sendPlanner.planLiveValue(msg, null))
+                : await this.liveValues.send(msg, () => dispatchPlan);
         }
         const admission = dispatchPlan === undefined
             ? this.sendPlanner.planAdmission(msg, null)
@@ -1011,7 +1013,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return ALOutboundMessageRuntime.toEnqueueResult(computed, retransmission.msg);
     }
 
-    /** One sender's logical group; each message is planned once, commits may split by lane or member, and results keep input order. */
+    /** One sender's logical group: each message is planned once, commits may split by lane or member, and results keep input order. */
     async enqueueAllIfAbsent(
         msgs: readonly ALMessage[],
         fallbackCarrier: 'ws' | null
@@ -1019,13 +1021,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
         if (this.disposed) {
             return msgs.map((msg) => ALOutboundMessageRuntime.toDisposedEnqueueResult(msg));
         }
-        const { liveValues } = this;
-        if (liveValues !== undefined && msgs.length > 0 && msgs.every(isALDirectLiveValue)) {
-            return await Promise.all(
-                msgs.map(async (msg) =>
-                    await liveValues.send(msg, () => this.sendPlanner.planLiveValue(msg, fallbackCarrier))
-                )
-            );
+        if (this.liveValues !== undefined && msgs.some(isALDirectLiveValue)) {
+            return await this.enqueueAllWithLiveValues(msgs, this.liveValues, fallbackCarrier);
         }
         const planned = msgs.map((msg) => {
             const { lane, planner } = this.sendPlanner.planAdmission(msg, fallbackCarrier);
@@ -1061,6 +1058,22 @@ export class ALOutboundMessageRuntime<TPrepared> {
         );
     }
 
+    private async enqueueAllWithLiveValues(
+        msgs: readonly ALMessage[],
+        liveValues: ALOutboundLiveValues<TPrepared>,
+        fallbackCarrier: 'ws' | null
+    ): Promise<readonly ALOutboundEnqueueResult[]> {
+        const sending = Promise.all(
+            msgs.filter(isALDirectLiveValue).map(async (msg) =>
+                await liveValues.sendOwn(msg, () => this.sendPlanner.planLiveValue(msg, fallbackCarrier))
+            )
+        );
+        const others = msgs.filter((msg) => !isALDirectLiveValue(msg));
+        const queued = (others.length === 0 ? [] : await this.enqueueAllIfAbsent(others, fallbackCarrier)).values();
+        const sent = (await sending).values();
+        return msgs.map((msg) => (isALDirectLiveValue(msg) ? sent : queued).next().value!);
+    }
+
     /** The source decides trust: only the trusted server of a WS client speaks for a relay it does not name. */
     async acceptControlMessage(
         msg: ALMessage,
@@ -1069,8 +1082,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
         if (this.disposed) {
             return { kind: 'not-handled' };
         }
-        if (source === 'trusted-server' && this.liveValues?.acceptServerControl(msg) === true) {
-            return { kind: 'committed' };
+        const answered = this.liveValues?.acceptControl(msg, source);
+        if (answered !== undefined) {
+            return answered;
         }
         await this.ready();
         if (this.disposed) {
@@ -1083,6 +1097,10 @@ export class ALOutboundMessageRuntime<TPrepared> {
     async acceptServerControl(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
         if (this.disposed) {
             return { kind: 'not-handled' };
+        }
+        const answered = this.liveValues?.acceptControl(control, 'trusted-server');
+        if (answered !== undefined) {
+            return answered;
         }
         await this.ready();
         if (this.disposed) {

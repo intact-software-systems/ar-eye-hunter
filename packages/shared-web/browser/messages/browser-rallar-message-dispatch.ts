@@ -368,7 +368,6 @@ export class BrowserRallarMessageDispatch {
         this.input.deliveries.updateDeadline(result.message);
         const sink = lifetime.settlements[delivery.carrier];
         const admission = this.toCarrierAdmission(delivery, result);
-        this.watchFallbackLeg(delivery, result, lifetime);
         if (result.durabilityDowngrade !== undefined) {
             sink(
                 toDurabilityDowngradeSettlement(
@@ -379,6 +378,7 @@ export class BrowserRallarMessageDispatch {
             );
         }
         writeCarrierAdmissionSettlements(sink, admission, delivery.context.serverTime.readWorkEpochMs());
+        this.watchFallbackLeg(delivery, result, lifetime);
         wakeQueueBoxEngineIfQueued(delivery.context.middleware.qboxEngine, result);
         if (admission.fallback === 'retry') {
             writeCongestionHandOverDiagnostic(delivery, result, delivery.context.serverTime.readWorkEpochMs());

@@ -282,7 +282,9 @@ every server message keeps its one backend.
   channel before the send answers; it writes no row. A copy the channel does not take waits in memory as the newest of its stream
   for that neighbour, and is offered again after the delay the carrier names, until a newer one takes its place, its
   deadline passes, or its message or the page ends. Attempts, replacements and expiries are stated as a lane states them, so a fallback
-  carrier is chosen as before (D56). A refusal of the WS server is matched to the values sent here until their deadline (D482). Which messages are live values is
+  carrier is chosen as before (D56). The page's own
+  values are known until their deadline: one given again is a duplicate, and a control about one is answered in memory, which states the WS server's refusal (D482). A value made, or given, before
+  one of its stream that was offered already does not leave. Which messages are live values is
   [`isALDirectLiveValue`](../../al-contracts/publication/is-al-direct-live-value.ts). The carrier of a page opts in with
   `liveValueCarrier`; the WS server does not, so there every message takes its lane.
 - **Routing by durability.** ([`ALOutboundSendPlanner`](./send-plan/al-outbound-send-planner.ts)) Any other admission goes to the lane its plan's `lane` names, and every

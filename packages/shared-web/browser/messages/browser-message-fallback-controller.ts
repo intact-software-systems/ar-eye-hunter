@@ -2,9 +2,14 @@ import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
-import type { ALDeliveryFallbackReason, ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type {
+    ALDeliveryAttempt,
+    ALDeliveryFallbackReason,
+    ALDeliverySettlement
+} from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import {
     isALDeliveryFallbackPastDeadline,
+    resolveALDeliveryAttemptsFallbackTrigger,
     resolveALDeliveryFallbackTrigger
 } from '@shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
@@ -100,12 +105,23 @@ export class BrowserMessageFallbackController {
         this.trackRuns = new KeyedSerialRuns({ timers, maxHoldMs: TRACK_TASK_MAX_HOLD_MS });
     }
 
-    /** The first registration of a msgId wins: a fallback re-sends the same message. */
-    watch(candidate: BrowserMessageFallbackCandidate): void {
+    /**
+     * The first registration of a msgId wins: a fallback re-sends the same message. Answers the leg to hand over when
+     * the attempts it already `settled` are enough.
+     */
+    watch(
+        candidate: BrowserMessageFallbackCandidate,
+        settled: readonly ALDeliveryAttempt[]
+    ): BrowserMessageFallbackCandidate | undefined {
         const msgId = candidate.message.id.msgId;
-        if (!this.watches.has(msgId)) {
-            this.watches.set(msgId, { state: 'watching', candidate, notReadyRun: 0 });
+        if (this.watches.has(msgId)) {
+            return undefined;
         }
+        const trigger = resolveALDeliveryAttemptsFallbackTrigger(settled, 'rtc');
+        const notReadyRun = trigger.kind === 'continue' ? trigger.notReadyRun : 0;
+        const watch = { state: 'watching', candidate, notReadyRun } as const;
+        this.watches.set(msgId, watch);
+        return trigger.kind === 'fall-back' ? this.startHandOver(watch, trigger) : undefined;
     }
 
     /**
@@ -242,17 +258,27 @@ export class BrowserMessageFallbackController {
             this.watches.set(settlement.msgId, { ...watch, notReadyRun: trigger.notReadyRun });
             return { settlements: [settlement], handOver: undefined };
         }
+        const handOver = this.startHandOver(watch, trigger);
+        return {
+            settlements: handOver !== undefined && settlement.kind === 'receipt-exhausted' ? [] : [settlement],
+            handOver
+        };
+    }
+
+    /** Marks a watched leg handing over inside its deadline; past it, the leg is watched no more. */
+    private startHandOver(
+        { candidate }: BrowserMessageFallbackWatch,
+        cause: BrowserMessageFallbackCause
+    ): BrowserMessageFallbackCandidate | undefined {
+        const msgId = candidate.message.id.msgId;
         const atMs = readFallbackAtMs(candidate.context);
         if (atMs === undefined || !isInsideDeadline(candidate, atMs)) {
-            this.watches.delete(settlement.msgId);
-            return { settlements: [settlement], handOver: undefined };
+            this.watches.delete(msgId);
+            return undefined;
         }
-        const fallback = toCarrierFallback(candidate, atMs, trigger);
-        this.watches.set(settlement.msgId, { state: 'handing-over', candidate, fallback });
-        return {
-            settlements: settlement.kind === 'receipt-exhausted' ? [] : [settlement],
-            handOver: candidate
-        };
+        const fallback = toCarrierFallback(candidate, atMs, cause);
+        this.watches.set(msgId, { state: 'handing-over', candidate, fallback });
+        return candidate;
     }
 }
 
