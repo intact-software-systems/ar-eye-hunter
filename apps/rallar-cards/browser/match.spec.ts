@@ -93,6 +93,9 @@ async function passThroughRestart(players: readonly Page[]) {
     await api.restart();
     await Promise.all(players.map((player, index) => player.goto(urls[index])));
     await expect(first.getByText(/Pass confirmed/)).toBeVisible({ timeout: 25000 });
+    for (const player of others) {
+        await expect(handButtons(player)).toHaveCount(13, { timeout: 25000 });
+    }
     await Promise.all(others.map(selectPass));
     await Promise.all(others.map((player) => player.getByRole('button', { name: 'Confirm pass' }).click()));
     for (const player of players) {
@@ -114,7 +117,7 @@ async function playThroughLostAnswer(players: readonly Page[]) {
     for (let play = 1; play < 4; play++) {
         await playCard(await waitForTurn(players));
     }
-    await expect(opener.getByText('Last trick')).toBeVisible();
+    await expect(opener.getByText('Last trick', { exact: true })).toBeVisible();
     await expect(opener.getByRole('alert')).toHaveCount(0);
 }
 
