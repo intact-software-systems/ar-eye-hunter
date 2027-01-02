@@ -9,7 +9,7 @@ const BUDGET: WireBudget = {
     ruling: 'RW0',
     workload: 'game',
     unit: { kind: 'message', role: 'guest', topicId: 'game.move' },
-    maximumBytes: { wire: 100, plain: undefined },
+    maximumBytes: { wire: 100, plain: 1_000 },
     plausibleUnitsPerSecond: { minimum: 7, maximum: 15 }
 };
 const NO_HTTP = { count: 0, receivedBytes: 0, sentBytes: 0 };

@@ -21,7 +21,7 @@ function toVerdict(verdict: Pick<WireBudgetVerdict, 'outcome' | 'runs'>): WireBu
             ruling: 'RW0',
             workload: 'game',
             unit: { kind: 'message', role: 'guest', topicId: 'game.move' },
-            maximumBytes: { wire: 100, plain: undefined },
+            maximumBytes: { wire: 100, plain: 512 },
             plausibleUnitsPerSecond: { minimum: 7, maximum: 15 }
         },
         ...verdict
@@ -37,15 +37,15 @@ const EXCEEDED = toVerdict({
     ]
 });
 
-it('names the verdict and the limit, and gives every run its figures', () => {
+it('names the verdict and the limits, and gives every run its figures, never rounded down to a limit', () => {
     const report = toWireBudgetReport([EXCEEDED]);
 
     expect(report).toContain('## EXCEEDED: What a guest receives, for each move');
-    expect(report).toContain('At most 100 B on the wire for each in every run (RW0).');
+    expect(report).toContain('At most 100 B on the wire and 512 B before compression for each in every run (RW0).');
     expect(report).toContain(
         '- Run 1: within; 99.4 B on the wire for each; 10.3 a second; 1019 B a second in all; ' +
             'compressed, 61 B for one alone and 392 B a second for everything else; ' +
-            '512 B for each before compression; compression server-default.'
+            '512.4 B for each before compression; compression server-default.'
     );
     expect(report).toContain('- Run 3: NOT MEASURED; it failed.');
 });
@@ -75,23 +75,9 @@ it('gives each verdict an annotation of its own level, so that the run page tell
 
     expect(toAnnotation('exceeded')).toEqual([
         '::error title=Wire budget EXCEEDED::What a guest receives, for each move: ' +
-        '99.4 B, 100.1 B, not measured of at most 100 B (RW0).'
+        '99.4 B (512.4 B before compression), 100.1 B (512.4 B before compression), ' +
+        'not measured of at most 100 B (512 B before compression) (RW0).'
     ]);
     expect(toAnnotation('not-measured')[0]).toMatch(/^::warning title=Wire budget NOT MEASURED::/u);
     expect(toAnnotation('within')[0]).toMatch(/^::notice title=Wire budget within::/u);
-});
-
-it('states a limit before compression and holds every run beside it, never rounded down to the limit', () => {
-    const verdict: WireBudgetVerdict = {
-        ...EXCEEDED,
-        budget: { ...EXCEEDED.budget, maximumBytes: { wire: 100, plain: 512 } }
-    };
-
-    const report = toWireBudgetReport([verdict]);
-    expect(report).toContain('At most 100 B on the wire and 512 B before compression for each in every run (RW0).');
-    expect(report).toContain('512.4 B for each before compression');
-    expect(toWireBudgetAnnotations([verdict])).toEqual([
-        '::error title=Wire budget EXCEEDED::What a guest receives, for each move: 99.4 B (512.4 B before compression), ' +
-        '100.1 B (512.4 B before compression), not measured of at most 100 B (512 B before compression) (RW0).'
-    ]);
 });

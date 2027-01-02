@@ -18,8 +18,8 @@ export interface WireBudget {
     readonly ruling: string;
     readonly workload: string;
     readonly unit: MessageBudgetUnit | RoomRenewalBudgetUnit;
-    /** On the wire, and before compression where a limit is accepted for it. */
-    readonly maximumBytes: Readonly<{ wire: number; plain: number | undefined; }>;
+    /** On the wire and before compression. */
+    readonly maximumBytes: Readonly<{ wire: number; plain: number; }>;
     /** No run is judged outside them: another pace means other traffic. */
     readonly plausibleUnitsPerSecond: Readonly<{ minimum: number; maximum: number; }>;
 }
@@ -31,10 +31,12 @@ export const IDLE_ROOM_MEMBER_COUNT = 2;
 
 const TOWN_MATCH_FRAME_BUDGET: WireBudget = {
     subject: 'All that a moving Grumpy Town guest receives over the WebSocket, for each match frame',
-    ruling: 'RW28',
+    ruling: 'RW28, RW32',
     workload: TOWN_WORKLOAD,
     unit: { kind: 'message', role: 'guest', topicId: TOWN_MATCH_TOPIC_ID },
-    maximumBytes: { wire: 460, plain: undefined },
+    // Before compression, nine runs of the slim form had 5,625 to 5,687 B: at most 5,564 B a frame alone and 1,366 B a second of other
+    // traffic, so about 5,760 B at 7 a second. The JSON form it replaced had 8,346 to 8,451 B.
+    maximumBytes: { wire: 460, plain: 6_000 },
     // Recorded since PR 1474 and 1574 made this traffic smaller, 33 runs here and on GitHub's machines: 8.1 to 12.9 a second and 410
     // to 437 B. A frame alone is 375 to 392 B and all other traffic 380 to 436 B a second at any pace. So the dearest of both make
     // 454 B at 7 a second, or 463 B with a frame at the window's edge: any slower and this traffic can pass the limit by itself. A

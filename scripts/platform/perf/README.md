@@ -126,12 +126,12 @@ first: to compare before and after a change, copy that folder away before the se
 ### The wire budgets
 
 `npm run perf:wire:budgets` checks the accepted limits in `packages/shared-test/wire-meter/wire-budgets.ts` (RW26,
-RW28). It measures each budget's workload three times on servers of its own, takes about eight minutes, writes
+RW28, RW32). It measures each budget's workload three times on servers of its own, takes about eight minutes, writes
 `tmp/perf/wire-meter/budget-report.md`, and exits with 0 only when every budget is **within**:
 
 | Budget                                                                                                  | Limit for each                                     |
 | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| All that a moving Grumpy Town guest receives over the WebSocket, for each match frame                   | 460 B on the wire                                  |
+| All that a moving Grumpy Town guest receives over the WebSocket, for each match frame                   | 460 B on the wire and 6,000 B before compression   |
 | All that a member of an idle room of two receives, WebSocket and HTTP, for each renewal of its presence | 2,250 B on the wire and 7,500 B before compression |
 
 - **Exceeded**: at least one run was above a limit. A median would hide it, and the limits already stand above the highest
@@ -160,6 +160,8 @@ RW28). It measures each budget's workload three times on servers of its own, tak
   459.5 to 470 B without PR 1574. Seven of those last nine runs, at least two of each check's three, were above the limit; the two
   others had 11.1 and 12.3 frames a second. So one run can miss a setback that small from about 11 a second on. At the slower
   paces of GitHub's machines it should show better, which was not measured.
+- Before compression the same runs had 5,625 to 5,687 B since every message is in its slim form (nine runs, 2027-01-01 and 02), and 8,346 to
+  8,451 B before that. The pace hardly moves it: everything else is at most 1,366 B a second, so about 5,760 B at 7 a second (Derived).
 - Without the 20 s of standing still first, the window lies earlier in the round, and the same traffic read about 20 B a frame
   lower on 2026-12-28, before PR 1474 and 1574 (six runs: 601 to 625 B, against 608 to 662 B). Do not compare its figures with those of `npm run perf:wire`.
 
