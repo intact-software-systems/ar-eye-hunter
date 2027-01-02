@@ -1,4 +1,5 @@
 import {
+    requireEpoch,
     requireExactKeys,
     requirePositiveInteger,
     requireRecord,
@@ -15,12 +16,20 @@ export interface RoomPassRule {
 /** A deal as everyone may see it: the texts in the order the player named them, never the order they were dealt in. */
 export interface RoomDeal {
     readonly values: readonly string[];
+    /** How many values each seat gets. The rest is the pile, which nobody sees and every seat may take from. */
+    readonly handSize: number;
     readonly pass: RoomPassRule | null;
 }
 
 /** A seat passed in the deal with this entry number. What it passed is not public. */
 export interface RoomPass {
     readonly deal: number;
+}
+
+/** The seat takes `count` values from the pile of the deal with this entry number. What it gets is not public. */
+export interface RoomTake {
+    readonly deal: number;
+    readonly count: number;
 }
 
 /**
@@ -35,9 +44,11 @@ export interface RoomShareProof {
 
 export function decodeRoomDeal(value: unknown): RoomDeal {
     const deal = requireRecord(value, 'Room deal');
-    requireExactKeys(deal, ['values', 'pass'], 'Room deal');
+    requireExactKeys(deal, ['values', 'handSize', 'pass'], 'Room deal');
+    requireEpoch(deal.handSize, 'Number of values in a dealt hand');
     return {
         values: decodeRoomDealTexts(deal.values, 'Dealt values'),
+        handSize: deal.handSize,
         pass: deal.pass === null ? null : decodeRoomPassRule(deal.pass)
     };
 }
@@ -47,6 +58,14 @@ export function decodeRoomPass(value: unknown): RoomPass {
     requireExactKeys(pass, ['deal'], 'Room pass');
     requirePositiveInteger(pass.deal, 'Room deal number');
     return { deal: pass.deal };
+}
+
+export function decodeRoomTake(value: unknown): RoomTake {
+    const take = requireRecord(value, 'Room take');
+    requireExactKeys(take, ['deal', 'count'], 'Room take');
+    requirePositiveInteger(take.deal, 'Room deal number');
+    requirePositiveInteger(take.count, 'Number of taken values');
+    return { deal: take.deal, count: take.count };
 }
 
 export function decodeRoomShareProof(value: unknown): RoomShareProof {

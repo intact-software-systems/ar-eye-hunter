@@ -94,7 +94,8 @@ test('a malformed change, page or request id is refused before the service', asy
             '{}',
             JSON.stringify({ ...append, seat: 1 }),
             JSON.stringify({ ...append, expectedNumber: 0 }),
-            JSON.stringify({ ...rolling, rolled: [6, 6] })
+            JSON.stringify({ ...rolling, rolled: [6, 6] }),
+            JSON.stringify({ ...append, take: { deal: 1, count: 1, values: ['a'] } })
         ]
     ) {
         assert.equal((await routes.send(body)).status, 400);

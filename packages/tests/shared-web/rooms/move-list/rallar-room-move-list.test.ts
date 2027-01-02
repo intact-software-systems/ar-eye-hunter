@@ -141,7 +141,7 @@ it('needs a session, and drops the answer to a session that was replaced meanwhi
     await expect(moveList.append(append)).rejects.toThrow(/auth session/);
 });
 
-it('sends a deal, a pass and a proof, and reads this seat’s own share', async () => {
+it('sends a deal, a pass, a proof and a take, and reads this seat’s own share', async () => {
     const share = { deal: 1, values: ['a'], passed: null };
     const requests: object[] = [];
     vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
@@ -150,14 +150,14 @@ it('sends a deal, a pass and a proof, and reads this seat’s own share', async 
     });
     const moveList = createMoveList();
     const proof = { deal: 1, holds: ['a'], lacks: ['b'] };
-    await moveList.deal({ listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], pass: { count: 1, offset: 1 }, requestId });
+    await moveList.deal({ listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], handSize: 1, pass: { count: 1, offset: 1 }, requestId });
     await moveList.pass({ listId: 'list-1', deal: 1, values: ['a'], requestId });
-    await moveList.append({ listId: 'list-1', expectedNumber: 3, value: 'x', proof, requestId });
+    await moveList.append({ listId: 'list-1', expectedNumber: 3, value: 'x', proof, take: { deal: 1, count: 2 }, requestId });
     await expect(moveList.readShare(1)).resolves.toEqual(share);
     expect(requests).toEqual([
-        { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], pass: { count: 1, offset: 1 } },
+        { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], handSize: 1, pass: { count: 1, offset: 1 } },
         { action: 'pass', listId: 'list-1', deal: 1, values: ['a'] },
-        { action: 'append', listId: 'list-1', expectedNumber: 3, value: 'x', proof },
+        { action: 'append', listId: 'list-1', expectedNumber: 3, value: 'x', proof, take: { deal: 1, count: 2 } },
         { path: `${moveListPath}/shares/1` }
     ]);
     await expect(moveList.readShare(2)).rejects.toThrow(/another deal/);

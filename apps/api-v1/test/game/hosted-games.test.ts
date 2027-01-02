@@ -67,7 +67,7 @@ describe('private games on the controller API', () => {
                 launchUrl: 'https://cards.rallar.app/',
                 returnUrl,
                 capacity: 4,
-                protocol: 'hearts.v2',
+                protocol: 'hearts.v3',
                 result: { from: 'player-agreement' }
             },
             {

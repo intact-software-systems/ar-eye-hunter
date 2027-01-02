@@ -155,7 +155,7 @@ function computeAlerts(
     return move === null ? [] : computeRoomTurnAlertSignals({ list, move, consents, serviceId, traceId });
 }
 
-/** A deal inserts its shares and a pass rewrites them. */
+/** A deal inserts its shares, and a pass or a take rewrites them. */
 function computeSharesEffect(
     shares: RoomSharesRecord,
     stored: RoomMoveListRead['shares']

@@ -14,9 +14,11 @@ import {
     decodeRoomDeal,
     decodeRoomPass,
     decodeRoomShareProof,
+    decodeRoomTake,
     type RoomDeal,
     type RoomPass,
-    type RoomShareProof
+    type RoomShareProof,
+    type RoomTake
 } from './room-deal.ts';
 import { decodeRolledValues, decodeRoomRoll, type RoomRoll } from './room-roll.ts';
 
@@ -50,8 +52,8 @@ export namespace RoomMoveList {
     }
 
     /**
-     * One entry of the list. An ordinary move has none of `dealt`, `passed` and `proof`, and no entry has two of them. A
-     * move can have a `roll`, also beside its `proof`; a deal and a pass have none.
+     * One entry of the list: a deal with `dealt`, a pass with `passed`, or a move. Only a move can have a `proof`, a `take`
+     * and a `roll`, in any combination.
      */
     export interface Move {
         readonly number: number;
@@ -61,7 +63,10 @@ export namespace RoomMoveList {
         readonly value: ApiJsonValue;
         readonly dealt?: RoomDeal;
         readonly passed?: RoomPass;
+        /** Speaks about the seat's share as it was before the `take` of the same move. */
         readonly proof?: RoomShareProof;
+        /** What the seat took from a pile with this move, also when the rules do not allow it. */
+        readonly take?: RoomTake;
         /** The dice that the player asked for. A page checks them against its rules. */
         readonly roll?: RoomRoll;
         /** What the server rolled for `roll`, one value for each of the dice. Present exactly when `roll` is. */
@@ -140,7 +145,7 @@ export function decodeRoomMove(value: unknown): RoomMoveList.Move {
     requireExactOptionalKeys({
         value: move,
         required: ['number', 'seat', 'acceptedAtEpochMs', 'value'],
-        optional: ['dealt', 'passed', 'proof', 'roll', 'rolled'],
+        optional: ['dealt', 'passed', 'proof', 'take', 'roll', 'rolled'],
         label: 'Room move'
     });
     requirePositiveInteger(move.number, 'Room move number');
@@ -156,15 +161,16 @@ export function decodeRoomMove(value: unknown): RoomMoveList.Move {
     };
 }
 
-function decodeRoomMoveShareFacts(value: unknown): Pick<RoomMoveList.Move, 'dealt' | 'passed' | 'proof'> {
-    const { dealt, passed, proof } = requireRecord(value, 'Room move');
-    if ([dealt, passed, proof].filter((fact) => fact !== undefined).length > 1) {
-        throw new TypeError('Room move is a deal, a pass or a move with a proof');
+function decodeRoomMoveShareFacts(value: unknown): Pick<RoomMoveList.Move, 'dealt' | 'passed' | 'proof' | 'take'> {
+    const { dealt, passed, proof, take } = requireRecord(value, 'Room move');
+    if ([dealt, passed, proof ?? take].filter((fact) => fact !== undefined).length > 1) {
+        throw new TypeError('Room move is a deal, a pass or a move with a proof or a take');
     }
     return {
         ...(dealt === undefined ? {} : { dealt: decodeRoomDeal(dealt) }),
         ...(passed === undefined ? {} : { passed: decodeRoomPass(passed) }),
-        ...(proof === undefined ? {} : { proof: decodeRoomShareProof(proof) })
+        ...(proof === undefined ? {} : { proof: decodeRoomShareProof(proof) }),
+        ...(take === undefined ? {} : { take: decodeRoomTake(take) })
     };
 }
 

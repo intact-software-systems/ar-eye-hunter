@@ -13,9 +13,11 @@ import {
     decodeRoomDeal,
     decodeRoomDealTexts,
     decodeRoomShareProof,
+    decodeRoomTake,
     type RoomDeal,
     type RoomPass,
-    type RoomShareProof
+    type RoomShareProof,
+    type RoomTake
 } from './room-deal.ts';
 import {
     decodeRoomMove,
@@ -42,6 +44,11 @@ export namespace RoomMoveListChange {
         readonly value: ApiJsonValue;
         readonly proof?: RoomShareProof;
         /**
+         * Takes values from the pile of a deal into this seat's share, all of them or none. A `proof` beside it names the
+         * same deal and speaks about the share before. Only a list on the server has a pile.
+         */
+        readonly take?: RoomTake;
+        /**
          * Asks the server to roll dice for this move. It draws the values once the move is fixed, and everyone reads them
          * in the accepted move. Only a list on the server rolls.
          */
@@ -53,7 +60,7 @@ export namespace RoomMoveListChange {
         readonly alertSeats?: readonly RoomMoveList.Seat['seat'][];
     }
 
-    /** Shuffles the values and gives every seat the same number of them. */
+    /** Shuffles the values and gives every seat `handSize` of them. The rest is the pile. */
     export interface Deal extends RoomDeal {
         readonly action: 'deal';
         readonly listId: string;
@@ -126,12 +133,13 @@ export const ROOM_MOVE_LIST_REFUSALS = [
     'alert-seat-invalid',
     'alerts-need-server',
     'server-only',
-    'uneven-deal',
+    'deal-too-small',
     'deal-unavailable',
     'pass-open',
     'pass-closed',
     'values-not-held',
-    'values-held'
+    'values-held',
+    'pile-empty'
 ] as const;
 
 export function decodeRoomMoveListChange(value: unknown): RoomMoveListChange {
@@ -180,14 +188,20 @@ function decodeAppend(value: unknown): Omit<RoomMoveListChange.Append, 'action' 
     requireExactOptionalKeys({
         value: change,
         required: ['action', 'listId', 'expectedNumber', 'value'],
-        optional: ['proof', 'roll', 'alertSeats'],
+        optional: ['proof', 'take', 'roll', 'alertSeats'],
         label: 'Room move'
     });
     requirePositiveInteger(change.expectedNumber, 'Expected room move number');
+    const proof = change.proof === undefined ? undefined : decodeRoomShareProof(change.proof);
+    const take = change.take === undefined ? undefined : decodeRoomTake(change.take);
+    if (proof !== undefined && take !== undefined && proof.deal !== take.deal) {
+        throw new TypeError('Room move names two deals');
+    }
     return {
         expectedNumber: change.expectedNumber,
         value: decodeJsonPayload(change.value, 'move'),
-        ...(change.proof === undefined ? {} : { proof: decodeRoomShareProof(change.proof) }),
+        ...(proof && { proof }),
+        ...(take && { take }),
         ...(change.roll === undefined ? {} : { roll: decodeAskedRoll(change.roll) }),
         ...(change.alertSeats === undefined ? {} : { alertSeats: decodeAlertSeats(change.alertSeats) })
     };

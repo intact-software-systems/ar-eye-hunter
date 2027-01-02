@@ -40,6 +40,13 @@ it('reads a stored list with its move', async () => {
     expect(await moveLists.readPage(roomRef, 1)).toMatchObject({ list: { listId: 'list-1', lastNumber: 1, result: null }, moves: [move.move] });
 });
 
+it('fails closed for a read of a move that no longer decodes, and deletes it with its room', async () => {
+    const { moveLists, groups } = await createStoredList({ head, move: { ...move, move: { ...move.move, seat: 0 } } });
+    await expect(moveLists.readPage(roomRef, 1)).rejects.toThrow();
+    const entries = await groups.readRetirementEntries(roomRef);
+    expect(entries.map(({ namespace }) => namespace).sort()).toEqual([ROOM_MOVE_LISTS_NAMESPACE, ROOM_MOVES_NAMESPACE]);
+});
+
 it('fails closed for the room\'s deletion on turn alerts that name another player', async () => {
     const { runtimeRepository: runtime, repository } = await createAuthorityHarness([]);
     const subscription = { endpoint: 'https://web.push.apple.com/ada', p256dh: 'B' + 'A'.repeat(86), auth: 'A'.repeat(22) };
@@ -61,8 +68,7 @@ it.each([
     { head: { ...head, extra: true }, move },
     { head: { ...head, lastNumber: -1 }, move },
     { head: { ...head, reports: [{ seat: 0, value: 0 }] }, move },
-    { head, move: { ...move, roomRef: { ...roomRef, workspaceId: 'other' } } },
-    { head, move: { ...move, move: { ...move.move, seat: 0 } } }
+    { head, move: { ...move, roomRef: { ...roomRef, workspaceId: 'other' } } }
 ])('fails closed for a read and for the room\'s deletion on the stored rows %j', async (rows) => {
     const { moveLists, groups } = await createStoredList(rows);
     await expect(moveLists.readPage(roomRef, 1)).rejects.toThrow();

@@ -53,7 +53,7 @@ export interface RoomMoveListRead {
     readonly nowEpochMs: number;
     readonly room: RoomPresenceRead | null;
     readonly list: RuntimeStateEntryValue<RoomMoveListRecord> | null;
-    /** The shares of the deal that a pass or a proof names. */
+    /** The shares of the deal that a pass, a proof or a take names. */
     readonly shares: RuntimeStateEntryValue<RoomSharesRecord> | null;
     /** The consents of the seats that this move alerts. */
     readonly alertConsents: readonly StoredRoomTurnAlerts[];
@@ -152,7 +152,7 @@ function resolveNamedDeal(change: RoomMoveListChange): number | null {
         case 'pass':
             return change.deal;
         case 'append':
-            return change.proof?.deal ?? null;
+            return (change.proof ?? change.take)?.deal ?? null;
         default:
             return null;
     }

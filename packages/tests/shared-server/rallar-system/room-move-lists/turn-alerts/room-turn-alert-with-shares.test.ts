@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MOVE_LIST_ROOM } from '../room-move-list-fixture.ts';
 import { createRoomTurnAlertFixture, toDevice, type RoomTurnAlertFixture } from './room-turn-alert-fixture.ts';
 
-const DEAL = { values: ['a', 'b', 'c', 'd'], pass: null };
+const DEAL = { values: ['a', 'b', 'c', 'd'], handSize: 2, pass: null };
 
 let alerts: RoomTurnAlertFixture;
 let passedMs = 0;

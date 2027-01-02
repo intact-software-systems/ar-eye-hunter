@@ -1,6 +1,6 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import type { RoomDeal, RoomShareProof } from '@shared/api/room-move-lists/room-deal.ts';
+import type { RoomDeal, RoomShareProof, RoomTake } from '@shared/api/room-move-lists/room-deal.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import type { RoomRoll } from '@shared/api/room-move-lists/room-roll.ts';
@@ -50,6 +50,11 @@ export namespace RallarRoomMoveList {
         /** What the move says about this seat's own share of a deal. Every member can read it. */
         readonly proof?: RoomShareProof;
         /**
+         * What this seat takes from the pile of a deal, into its own share. Every member reads how many it took and from
+         * which deal, and nobody else what. A list in the host's browser refuses it with `server-only`.
+         */
+        readonly take?: RoomTake;
+        /**
          * Dice for this move. The server draws their values once it has the move, and every member reads them in `rolled`
          * of the accepted one. A list in the host's browser refuses them with `server-only`.
          */
@@ -61,7 +66,7 @@ export namespace RallarRoomMoveList {
         readonly alertSeats?: readonly RoomMoveList.Seat['seat'][];
     }
 
-    /** The server shuffles the values and gives every seat the same number of them. */
+    /** The server shuffles the values and gives every seat `handSize` of them. The rest is the pile of this deal. */
     export interface DealInput extends ChangeInput, RoomDeal {
         readonly expectedNumber: number;
     }
@@ -126,7 +131,10 @@ export class RallarRoomMoveList {
         return this.place.read(fromNumber, signal);
     }
 
-    /** Reads what this seat holds of the deal with this entry number. It changes once, when the last seat has passed. */
+    /**
+     * Reads what this seat holds of the deal with this entry number. It changes when the last seat has passed and when this
+     * seat takes from the pile.
+     */
     readShare(deal: number, { signal }: { readonly signal?: AbortSignal; } = {}): Promise<RoomShare> {
         return this.place.readShare(deal, signal);
     }

@@ -2,6 +2,7 @@ import {
     computeRoomMoveListChange,
     type ComputedRoomMoveListChange
 } from '@shared/api/room-move-lists/compute-room-move-list-change.ts';
+import type { RoomDeal, RoomShareProof } from '@shared/api/room-move-lists/room-deal.ts';
 import {
     decodeRoomMoveListChange,
     decodeRoomMoveListOutcome,
@@ -19,6 +20,7 @@ const snapshot = createGroupSnapshotFixture({ applicationId: 'app', workspaceId:
 const ASKED = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 /** Ada gets h and c, Ben a and f, Cy d and b, Dot g and e. */
 const SHUFFLED = ['h', 'c', 'a', 'f', 'd', 'b', 'g', 'e'];
+const HAND_SIZE = 2;
 const PASS_ONE_LEFT = { count: 1, offset: 1 };
 
 /** A list with four seats and its shares, kept in memory as the one who runs it keeps them. */
@@ -36,7 +38,7 @@ class DealtList {
     readonly shares = new Map<number, RoomSharesRecord>();
 
     change(principalId: string, change: RoomMoveListChange, shuffled = SHUFFLED): ComputedRoomMoveListChange {
-        const deal = change.action === 'pass' ? change.deal : change.action === 'append' ? change.proof?.deal : undefined;
+        const deal = change.action === 'pass' ? change.deal : change.action === 'append' ? (change.proof ?? change.take)?.deal : undefined;
         return this.changeWith(principalId, change, {
             shuffled: change.action === 'deal' ? shuffled : null,
             rolled: null,
@@ -57,13 +59,15 @@ class DealtList {
         return computed;
     }
 
-    deal(principalId: string, pass: RoomMoveListChange.Deal['pass'] = null, values = ASKED): RoomMoveListChange.Outcome {
+    deal(principalId: string, dealt: Partial<RoomDeal> = {}): RoomMoveListChange.Outcome {
         return this.change(principalId, {
             action: 'deal',
             listId: 'list-1',
             expectedNumber: this.record.lastNumber + 1,
-            values,
-            pass
+            values: ASKED,
+            handSize: HAND_SIZE,
+            pass: null,
+            ...dealt
         }).outcome;
     }
 
@@ -71,14 +75,22 @@ class DealtList {
         return this.change(principalId, { action: 'pass', listId: 'list-1', deal, values }).outcome;
     }
 
-    prove(principalId: string, proof: RoomMoveListChange.Append['proof']): RoomMoveListChange.Outcome {
+    move(principalId: string, facts: Pick<RoomMoveListChange.Append, 'proof' | 'take'>): RoomMoveListChange.Outcome {
         return this.change(principalId, {
             action: 'append',
             listId: 'list-1',
             expectedNumber: this.record.lastNumber + 1,
             value: 'shown',
-            proof
+            ...facts
         }).outcome;
+    }
+
+    prove(principalId: string, proof: RoomShareProof): RoomMoveListChange.Outcome {
+        return this.move(principalId, { proof });
+    }
+
+    take(principalId: string, count: number, deal = 1): RoomMoveListChange.Outcome {
+        return this.move(principalId, { take: { deal, count } });
     }
 
     readShare(seat: number, deal = 1) {
@@ -91,11 +103,11 @@ function refused(code: RoomMoveListChange.Refusal) {
 }
 
 describe('a deal', () => {
-    it('gives every seat the same number of values and shows everyone only the order they were asked in', () => {
+    it('gives every seat its hand and shows everyone only the order they were asked in', () => {
         const list = new DealtList();
         expect(list.deal('ben')).toEqual({
             status: 'appended',
-            move: { number: 1, seat: 2, acceptedAtEpochMs: 7, value: null, dealt: { values: ASKED, pass: null } }
+            move: { number: 1, seat: 2, acceptedAtEpochMs: 7, value: null, dealt: { values: ASKED, handSize: 2, pass: null } }
         });
         expect([1, 2, 3, 4].map((seat) => list.readShare(seat))).toEqual([
             { deal: 1, values: ['h', 'c'], passed: null },
@@ -107,27 +119,27 @@ describe('a deal', () => {
 
     it.each(
         [
-            ['values that do not divide evenly', ASKED.slice(1), null],
-            ['no values', [], null],
-            ['a pass of more values than a share has', ASKED, { count: 3, offset: 1 }],
-            ['a pass to the seat itself', ASKED, { count: 1, offset: 4 }]
+            ['fewer values than the hands need', { values: ASKED.slice(1) }],
+            ['hands larger than the values', { handSize: 3 }],
+            ['a pass of more values than a hand has', { pass: { count: 3, offset: 1 } }],
+            ['a pass to the seat itself', { pass: { count: 1, offset: 4 } }]
         ] as const
-    )('is refused for %s', (_name, values, pass) => {
+    )('is refused for %s', (_name, dealt) => {
         const list = new DealtList();
-        expect(list.deal('ada', pass, [...values])).toEqual(refused('uneven-deal'));
+        expect(list.deal('ada', dealt)).toEqual(refused('deal-too-small'));
         expect([list.record.lastNumber, list.shares.size]).toEqual([0, 0]);
     });
 
     it('takes one number of the list, so the second of two deals at once is refused', () => {
         const list = new DealtList();
         list.deal('ada');
-        const late = { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ASKED, pass: null } as const;
+        const late = { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ASKED, handSize: 2, pass: null } as const;
         expect(list.change('ben', late).outcome).toEqual(refused('number-conflict'));
     });
 
     it('leaves the shares of an earlier deal as they are', () => {
         const list = new DealtList();
-        list.deal('ada', PASS_ONE_LEFT);
+        list.deal('ada', { pass: PASS_ONE_LEFT });
         list.pass('ada', ['c']);
         const first = list.shares.get(1);
         list.deal('ben');
@@ -139,9 +151,9 @@ describe('a deal', () => {
     it('is bounded as a move is, and counts in the size of its list', () => {
         const list = new DealtList();
         const longest = 'x'.repeat(ROOM_MOVE_LIST_LIMITS.moveBytes);
-        expect(list.deal('ada', null, [longest, 'b', 'c', 'd'])).toEqual(refused('move-too-large'));
+        expect(list.deal('ada', { values: [longest, 'b', 'c', 'd'], handSize: 1 })).toEqual(refused('move-too-large'));
         list.deal('ada');
-        expect(list.record.listBytes).toBe('null'.length + JSON.stringify({ values: ASKED, pass: null }).length);
+        expect(list.record.listBytes).toBe('null'.length + JSON.stringify({ values: ASKED, handSize: 2, pass: null }).length);
         list.record = { ...list.record, lastNumber: ROOM_MOVE_LIST_LIMITS.moves };
         expect(list.deal('ada')).toEqual(refused('move-limit'));
         list.record = { ...list.record, lastNumber: 1, listBytes: ROOM_MOVE_LIST_LIMITS.listBytes };
@@ -152,7 +164,7 @@ describe('a deal', () => {
 describe('a pass', () => {
     it('gives nobody anything before the last seat passed, and then each seat what it is due', () => {
         const list = new DealtList();
-        list.deal('ada', PASS_ONE_LEFT);
+        list.deal('ada', { pass: PASS_ONE_LEFT });
         expect(list.pass('dot', ['e'])).toEqual({
             status: 'appended',
             move: { number: 2, seat: 4, acceptedAtEpochMs: 7, value: null, passed: { deal: 1 } }
@@ -171,14 +183,14 @@ describe('a pass', () => {
 
     it('goes as many seats further as the deal says', () => {
         const list = new DealtList();
-        list.deal('ada', { count: 2, offset: 3 });
+        list.deal('ada', { pass: { count: 2, offset: 3 } });
         PLAYERS.forEach((player, index) => list.pass(player, list.readShare(index + 1).values));
         expect([1, 2, 3, 4].map((seat) => list.readShare(seat).values)).toEqual([['a', 'f'], ['d', 'b'], ['g', 'e'], ['h', 'c']]);
     });
 
     it('is refused a second time, without a deal, and when the deal has no passing', () => {
         const list = new DealtList();
-        list.deal('ada', PASS_ONE_LEFT);
+        list.deal('ada', { pass: PASS_ONE_LEFT });
         list.pass('ada', ['h']);
         expect(list.pass('ada', ['c'])).toEqual(refused('pass-closed'));
         expect(list.pass('ben', ['a'], 2)).toEqual(refused('deal-unavailable'));
@@ -188,7 +200,7 @@ describe('a pass', () => {
 
     it.each([[['d']], [['a', 'f']], [[]], [['a', 'd']]])('of %j is refused to a seat that must pass one of a and f', (values) => {
         const list = new DealtList();
-        list.deal('ada', PASS_ONE_LEFT);
+        list.deal('ada', { pass: PASS_ONE_LEFT });
         expect(list.pass('ben', values)).toEqual(refused('values-not-held'));
         expect(list.readShare(2).passed).toBeNull();
     });
@@ -206,7 +218,7 @@ describe('a move with a proof', () => {
         expect(list.readShare(2).values).toEqual(['a', 'f']);
         expect(list.prove('ben', proof)).toMatchObject({ status: 'appended', move: { number: 3 } });
         expect(list.record.listBytes).toBe(
-            'null'.length + JSON.stringify({ values: ASKED, pass: null }).length + 2 * ('"shown"'.length + JSON.stringify(proof).length)
+            'null'.length + JSON.stringify({ values: ASKED, handSize: 2, pass: null }).length + 2 * ('"shown"'.length + JSON.stringify(proof).length)
         );
     });
 
@@ -221,12 +233,76 @@ describe('a move with a proof', () => {
 
     it('waits for the last pass and then speaks about the share after it', () => {
         const list = new DealtList();
-        list.deal('ada', PASS_ONE_LEFT);
+        list.deal('ada', { pass: PASS_ONE_LEFT });
         const proof = { deal: 1, holds: ['h'], lacks: ['a'] };
         ['h', 'a', 'd'].forEach((value, index) => list.pass(PLAYERS[index], [value]));
         expect(list.prove('ben', proof)).toEqual(refused('pass-open'));
         list.pass('dot', ['e']);
         expect(list.prove('ben', proof)).toMatchObject({ status: 'appended' });
+    });
+});
+
+describe('a take', () => {
+    /** Each seat is dealt one value: Ada h, Ben c, Cy a and Dot f. The pile is d, b, g, e. */
+    function dealWithPile(pass: RoomDeal['pass'] = null): DealtList {
+        const list = new DealtList();
+        list.deal('ada', { handSize: 1, pass });
+        return list;
+    }
+
+    it('moves the next values of the pile into the share of its seat, and shows only how many', () => {
+        const list = dealWithPile();
+        expect(list.take('ben', 2)).toStrictEqual({
+            status: 'appended',
+            move: { number: 2, seat: 2, acceptedAtEpochMs: 7, value: 'shown', take: { deal: 1, count: 2 } }
+        });
+        list.take('ben', 1);
+        list.take('dot', 1);
+        expect([1, 2, 3, 4].map((seat) => list.readShare(seat).values)).toEqual([['h'], ['c', 'd', 'b', 'g'], ['a'], ['f', 'e']]);
+    });
+
+    it('is all or nothing: more than the pile has is refused and leaves the pile as it was', () => {
+        const list = dealWithPile();
+        list.take('ada', 3);
+        expect(list.take('ben', 2)).toEqual(refused('pile-empty'));
+        expect(list.take('ben', 1)).toMatchObject({ status: 'appended' });
+        expect(list.take('ben', 1)).toEqual(refused('pile-empty'));
+        expect(list.readShare(2).values).toEqual(['c', 'e']);
+    });
+
+    it('of a deal without hands starts an empty share', () => {
+        const list = new DealtList();
+        list.deal('ada', { handSize: 0 });
+        expect(list.readShare(3)).toEqual({ deal: 1, values: [], passed: null });
+        list.take('cy', 1);
+        expect(list.readShare(3).values).toEqual(['h']);
+    });
+
+    it('comes after the proof of the same move, which speaks about the share before it', () => {
+        const list = dealWithPile();
+        const take = { deal: 1, count: 1 };
+        expect(list.move('ben', { proof: { deal: 1, holds: ['d'], lacks: [] }, take })).toEqual(refused('values-not-held'));
+        const proof = { deal: 1, holds: ['c'], lacks: ['d'] };
+        expect(list.move('ben', { proof, take })).toMatchObject({ status: 'appended', move: { proof, take } });
+        expect(list.move('ben', { proof, take })).toEqual(refused('values-held'));
+        expect(list.readShare(2).values).toEqual(['c', 'd']);
+    });
+
+    it('needs its deal, and waits for the last pass', () => {
+        const list = dealWithPile(PASS_ONE_LEFT);
+        expect(list.take('ada', 1, 2)).toEqual(refused('deal-unavailable'));
+        ['h', 'c', 'a'].forEach((value, index) => list.pass(PLAYERS[index], [value]));
+        expect(list.take('ada', 1)).toEqual(refused('pass-open'));
+        list.pass('dot', ['f']);
+        list.take('ada', 1);
+        expect(list.readShare(1)).toEqual({ deal: 1, values: ['d', 'f'], passed: ['h'] });
+    });
+
+    it('counts in the size of its move', () => {
+        const list = dealWithPile();
+        const { listBytes } = list.record;
+        list.take('ada', 1);
+        expect(list.record.listBytes - listBytes).toBe('"shown"'.length + '{"deal":1,"count":1}'.length);
     });
 });
 
@@ -239,21 +315,24 @@ describe('a list with dealt values', () => {
         expect(computed.write).toEqual({ list: { ...list.record, lastNumber: 1, listBytes: 10 }, move, shares: null });
     });
 
-    it('takes no deal, pass or proof from a person without a seat or after an agreed result', () => {
+    it('takes no deal, pass, proof or take from a person without a seat or after an agreed result', () => {
         const list = new DealtList();
-        list.deal('ada', PASS_ONE_LEFT);
-        const ask = (player: string) => [list.deal(player), list.pass(player, ['h']), list.prove(player, { deal: 1, holds: [], lacks: [] })];
-        expect(ask('eve')).toEqual(Array(3).fill(refused('not-seated')));
+        list.deal('ada', { pass: PASS_ONE_LEFT });
+        const ask = (
+            player: string
+        ) => [list.deal(player), list.pass(player, ['h']), list.prove(player, { deal: 1, holds: [], lacks: [] }), list.take(player, 1)];
+        expect(ask('eve')).toEqual(Array(4).fill(refused('not-seated')));
         list.record = { ...list.record, reports: PLAYERS.map((_player, index) => ({ seat: index + 1, value: 'done' })) };
-        expect(ask('ada')).toEqual(Array(3).fill(refused('result-final')));
+        expect(ask('ada')).toEqual(Array(4).fill(refused('result-final')));
     });
 
-    it('deals, passes and proves only where hidden values have a place', () => {
+    it('deals, passes, proves and takes only where hidden values have a place', () => {
         const list = new DealtList();
         const changes: readonly RoomMoveListChange[] = [
-            { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ASKED, pass: null },
+            { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ASKED, handSize: 2, pass: null },
             { action: 'pass', listId: 'list-1', deal: 1, values: ['a'] },
-            { action: 'append', listId: 'list-1', expectedNumber: 1, value: 0, proof: { deal: 1, holds: [], lacks: [] } }
+            { action: 'append', listId: 'list-1', expectedNumber: 1, value: 0, proof: { deal: 1, holds: [], lacks: [] } },
+            { action: 'append', listId: 'list-1', expectedNumber: 1, value: 0, take: { deal: 1, count: 1 } }
         ];
         for (const change of changes) {
             expect(list.changeWith('ada', change, null)).toEqual({ outcome: refused('server-only'), write: null });
@@ -262,11 +341,12 @@ describe('a list with dealt values', () => {
 });
 
 describe('the wire form of dealt values', () => {
-    const deal = { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], pass: PASS_ONE_LEFT };
+    const deal = { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], handSize: 1, pass: PASS_ONE_LEFT };
     const pass = { action: 'pass', listId: 'list-1', deal: 1, values: ['a'] };
     const append = { action: 'append', listId: 'list-1', expectedNumber: 2, value: 0, proof: { deal: 1, holds: ['a'], lacks: [] } };
+    const take = { deal: 1, count: 2 };
 
-    it.each([deal, { ...deal, pass: null }, pass, append])('reads the change %j as it is', (change) => {
+    it.each([deal, { ...deal, handSize: 0, pass: null }, pass, append, { ...append, take }])('reads the change %j as it is', (change) => {
         expect(decodeRoomMoveListChange(change)).toEqual(change);
     });
 
@@ -274,11 +354,19 @@ describe('the wire form of dealt values', () => {
         { ...deal, values: ['a', 'a'] },
         { ...deal, values: ['a', 1] },
         { ...deal, values: ['a', ''] },
+        { ...deal, handSize: undefined },
+        { ...deal, handSize: -1 },
+        { ...deal, handSize: 0.5 },
+        { ...deal, take },
         { ...deal, pass: { count: 0, offset: 1 } },
         { ...deal, pass: { count: 1, offset: 1, seat: 2 } },
         { ...deal, shuffled: ['b', 'a'] },
         { ...pass, values: ['a', 'a'] },
         { ...pass, expectedNumber: 2 },
+        { ...pass, take },
+        { ...append, take: { ...take, count: 0 } },
+        { ...append, take: { ...take, values: ['a'] } },
+        { ...append, take: { ...take, deal: 2 } },
         { ...append, proof: { deal: 1, holds: ['a'] } }
     ])('refuses the change %j', (change) => {
         expect(() => decodeRoomMoveListChange(change)).toThrow(TypeError);
@@ -290,13 +378,18 @@ describe('the wire form of dealt values', () => {
         }
     });
 
-    it('reads an entry that is a deal, a pass or a move with a proof, and refuses one that is two of them', () => {
+    it('reads an entry that is a deal, a pass or a move with a proof and a take, and refuses one that is two of them', () => {
         const move: RoomMoveList.Move = { number: 1, seat: 1, acceptedAtEpochMs: 2, value: null };
-        const [dealt, passed, proof] = [{ values: ['a'], pass: null }, { deal: 1 }, { deal: 1, holds: [], lacks: ['a'] }];
-        for (const entry of [{ ...move, dealt }, { ...move, passed }, { ...move, proof }]) {
+        const [dealt, passed, proof] = [{ values: ['a'], handSize: 1, pass: null }, { deal: 1 }, { deal: 1, holds: [], lacks: ['a'] }];
+        for (const entry of [{ ...move, dealt }, { ...move, passed }, { ...move, proof }, { ...move, take }, { ...move, proof, take }]) {
             expect(decodeRoomMoveListOutcome({ status: 'appended', move: entry })).toEqual({ status: 'appended', move: entry });
         }
-        for (const entry of [{ ...move, dealt, passed }, { ...move, passed, proof }, { ...move, share: ['a'] }]) {
+        for (
+            const entry of [{ ...move, dealt, passed }, { ...move, passed, proof }, { ...move, dealt, take }, { ...move, passed, take }, {
+                ...move,
+                share: ['a']
+            }]
+        ) {
             expect(() => decodeRoomMoveListOutcome({ status: 'appended', move: entry })).toThrow(TypeError);
         }
     });

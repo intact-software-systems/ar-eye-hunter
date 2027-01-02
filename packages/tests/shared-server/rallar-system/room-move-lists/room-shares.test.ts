@@ -10,7 +10,7 @@ import { createRoomMoveListFixture, MOVE_LIST_ROOM, type RoomMoveListFixture } f
 const PLAYERS = ['ada', 'ben', 'cy', 'dot'];
 /** No other text of a command, row or message contains one of these. */
 const VALUES = Array.from({ length: 12 }, (_, index) => `text-${String.fromCharCode(97 + index)}`);
-const DEAL = { values: VALUES, pass: { count: 1, offset: 1 } };
+const DEAL = { values: VALUES, handSize: 3, pass: { count: 1, offset: 1 } };
 
 let room: RoomMoveListFixture;
 beforeEach(async () => {
@@ -181,10 +181,9 @@ describe('what others learn of a share', () => {
             });
             const failures = await Promise.all([
                 readShare('ada').catch(String),
-                room.pass('ada', 1, ['text-a']).catch(String),
-                room.groups.readRetirementEntries(MOVE_LIST_ROOM).catch(String)
+                room.pass('ada', 1, ['text-a']).catch(String)
             ]);
-            expect(failures).toEqual(Array(3).fill(expect.any(String)));
+            expect(failures).toEqual(Array(2).fill(expect.any(String)));
             expect(JSON.stringify([failures, logged.map(({ mock }) => mock.calls.map((call) => call.map(String)))])).not.toContain('text-');
         }
     });

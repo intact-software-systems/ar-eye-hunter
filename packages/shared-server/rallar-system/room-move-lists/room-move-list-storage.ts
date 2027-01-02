@@ -33,7 +33,10 @@ import type { JsonWireValue } from '../protocol/json-wire-identity.ts';
 export const ROOM_MOVE_LISTS_NAMESPACE = 'group-state:room-move-lists';
 /** One row per move of the room's current list, never rewritten. */
 export const ROOM_MOVES_NAMESPACE = 'group-state:room-moves';
-/** One row per deal of the room's current list, with what every seat holds. Only the read of a seat's own share answers from it. */
+/**
+ * One row per deal of the room's current list, with what every seat holds and what is left in the pile. Only the read of a
+ * seat's own share answers from it.
+ */
 export const ROOM_SHARES_NAMESPACE = 'group-state:room-shares';
 
 export interface StoredRoomMove {
@@ -135,7 +138,7 @@ function decodeStoredRoomMove(value: JsonWireValue): StoredRoomMove {
 
 function decodeStoredRoomShares(value: JsonWireValue): RoomSharesRecord {
     const stored = requireRecord(value, 'Stored room shares');
-    requireExactKeys(stored, ['roomRef', 'deal', 'pass', 'dealt', 'passed'], 'Stored room shares');
+    requireExactKeys(stored, ['roomRef', 'deal', 'pass', 'dealt', 'passed', 'pile'], 'Stored room shares');
     requirePositiveInteger(stored.deal, 'Stored room deal number');
     const { dealt, passed } = stored;
     if (!Array.isArray(dealt) || !Array.isArray(passed) || dealt.length !== passed.length) {
@@ -146,6 +149,7 @@ function decodeStoredRoomShares(value: JsonWireValue): RoomSharesRecord {
         deal: stored.deal,
         pass: stored.pass === null ? null : decodeRoomPassRule(stored.pass),
         dealt: dealt.map((values) => decodeRoomDealTexts(values, 'Stored dealt values')),
-        passed: passed.map((values) => values === null ? null : decodeRoomDealTexts(values, 'Stored passed values'))
+        passed: passed.map((values) => values === null ? null : decodeRoomDealTexts(values, 'Stored passed values')),
+        pile: decodeRoomDealTexts(stored.pile, 'Stored pile')
     };
 }

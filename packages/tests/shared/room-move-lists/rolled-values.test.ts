@@ -62,13 +62,15 @@ describe('a move that asks for a roll', () => {
         expect(computeRolled({ change: { alertSeats: [1] } })).toEqual(refused('alert-seat-invalid'));
     });
 
-    it('may also prove something about its seat’s share, and is refused when that is false', () => {
-        const shares = { roomRef, deal: 1, pass: null, dealt: [['a'], ['b']], passed: [null, null] };
+    it('may also prove something about its seat’s share and take from a pile, and is refused when it may not', () => {
+        const shares = { roomRef, deal: 1, pass: null, dealt: [['a'], ['b']], passed: [null, null], pile: ['c'] };
         const proof = { deal: 1, holds: ['a'], lacks: ['b'] };
-        const proved = { ...move, proof };
-        expect(computeRolled({ change: { proof }, hidden: { shares } }).outcome).toEqual({ status: 'appended', move: proved });
+        const take = { deal: 1, count: 1 };
+        const proved = { ...move, proof, take };
+        expect(computeRolled({ change: { proof, take }, hidden: { shares } }).outcome).toEqual({ status: 'appended', move: proved });
         expect(decodeRoomMove(proved)).toEqual(proved);
         expect(computeRolled({ change: { proof: { ...proof, holds: ['b'] } }, hidden: { shares } })).toEqual(refused('values-not-held'));
+        expect(computeRolled({ change: { take: { ...take, count: 2 } }, hidden: { shares } })).toEqual(refused('pile-empty'));
         expect(computeRolled({ change: { proof } })).toEqual(refused('deal-unavailable'));
     });
 
@@ -119,7 +121,7 @@ describe('what a player asks for', () => {
     });
 
     it.each([
-        { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], pass: null },
+        { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], handSize: 1, pass: null },
         { action: 'pass', listId: 'list-1', deal: 1, values: ['a'] }
     ])('is not part of a $action', (change) => {
         expect(decodeRoomMoveListChange(change)).toStrictEqual(change);
@@ -141,7 +143,7 @@ describe('an entry with a roll', () => {
             ['too few values', { roll: TWO_DICE, rolled: [1] }],
             ['a value above the sides', { roll: TWO_DICE, rolled: [1, 7] }],
             ['a value below one', { roll: TWO_DICE, rolled: [0, 1] }],
-            ['a deal', { roll: TWO_DICE, rolled: [1, 2], dealt: { values: ['a'], pass: null } }],
+            ['a deal', { roll: TWO_DICE, rolled: [1, 2], dealt: { values: ['a'], handSize: 1, pass: null } }],
             ['a pass', { roll: TWO_DICE, rolled: [1, 2], passed: { deal: 1 } }]
         ] as const
     )('is invalid with %s', (_name, facts) => {

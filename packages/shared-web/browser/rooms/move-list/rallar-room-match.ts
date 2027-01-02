@@ -41,7 +41,7 @@ export namespace RallarRoomMatch {
     }
 
     /** What the list learns of a move besides its value. */
-    export type MoveFacts = Pick<RoomMoveListChange.Append, 'proof' | 'roll'>;
+    export type MoveFacts = Pick<RoomMoveListChange.Append, 'proof' | 'take' | 'roll'>;
 
     export type Options = RallarRoomMoveList.Options & RoomMatchRules;
 }
@@ -96,8 +96,9 @@ export class RallarRoomMatch {
 
     /**
      * Plays this player's move after the moves shown now. `proof` says what it claims about this player's own share, and
-     * the server refuses a false one. `roll` asks the server for dice, whose values come with the move as `rolled`. Like
-     * `deal` and `pass`, it does nothing while an earlier one is on its way.
+     * the server refuses a false one. `take` moves values from a deal's pile into that share. `roll` asks the server for
+     * dice, whose values come with the move as `rolled`. Like `deal` and `pass`, it does nothing while an earlier one is on
+     * its way.
      */
     play(value: ApiJsonValue, facts: RallarRoomMatch.MoveFacts = {}): void {
         this.send((list) => ({ action: 'append', ...toNextPlace(list), value, ...facts }));

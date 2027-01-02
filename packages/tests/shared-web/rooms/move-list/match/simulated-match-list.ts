@@ -280,5 +280,5 @@ export class SimulatedCourt {
 }
 
 function resolveNamedDeal(change: RoomMoveListChange): number {
-    return change.action === 'pass' ? change.deal : change.action === 'append' ? change.proof?.deal ?? 0 : 0;
+    return change.action === 'pass' ? change.deal : change.action === 'append' ? (change.proof ?? change.take)?.deal ?? 0 : 0;
 }
