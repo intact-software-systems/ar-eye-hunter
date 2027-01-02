@@ -48,24 +48,8 @@ export function useRound({ game, lobbyId, groupId, occurrence, watch, event, lin
     useEffect(() => {
         // The table serves only a player who is present in its room, so each return of the page opens the round again.
         setStatus('joining');
-        const opening = startRejoinAfterSuspension({
-            // The room's connection has its own way back, and its return opens the round anew.
-            ws: { onLifecycle: () => () => {} },
-            suspended: () => {},
-            rejoin: () => {
-                closeRound(socket);
-                const ws = new WebSocket('/table-round');
-                socket.current = ws;
-                const ticket = { game, lobbyId, groupId, occurrence, watch };
-                return connectRound(ws, { ...ticket, event, setInterrupted }, { update, setStatus });
-            },
-            failed: () => setStatus('offline')
-        });
-        opening.resume();
-        return () => {
-            opening.stop();
-            closeRound(socket);
-        };
+        const round = { game, lobbyId, groupId, occurrence, watch, event, setInterrupted };
+        return openRound(socket, round, { update, setStatus });
     }, [game, lobbyId, groupId, occurrence, watch, event, setInterrupted, attempt]);
 
     function send(action?: readonly string[] | Action | string | number) {
@@ -84,12 +68,43 @@ export function useRound({ game, lobbyId, groupId, occurrence, watch, event, lin
             })
         );
     }
-    const retry = () => reconnect((n) => n + 1);
+    function retry() {
+        // A refused player's board stays out of view until the table has answered.
+        if (status === 'denied') {
+            update(undefined);
+        }
+        reconnect((n) => n + 1);
+    }
     // The table refuses an absent player's moves. The board stays in view until the page is back at the table.
     if (link.isReturning) {
         return { view, status: 'offline' as const, send, retry };
     }
     return { view: status === 'denied' ? undefined : view, status, send, retry };
+}
+
+/** Opens the round, again while an opening gets no answer, and returns what ends it. */
+function openRound(
+    socket: RefObject<WebSocket | null>,
+    round: Omit<RoundConnection, 'link'>,
+    display: RoundDisplay
+): () => void {
+    const opening = startRejoinAfterSuspension({
+        // The room's connection has its own way back, and its return opens the round anew.
+        ws: { onLifecycle: () => () => {} },
+        suspended: () => {},
+        rejoin: () => {
+            closeRound(socket);
+            const ws = new WebSocket('/table-round');
+            socket.current = ws;
+            return connectRound(ws, round, display);
+        },
+        failed: () => display.setStatus('offline')
+    });
+    opening.resume();
+    return () => {
+        opening.stop();
+        closeRound(socket);
+    };
 }
 
 function closeRound(socket: RefObject<WebSocket | null>) {

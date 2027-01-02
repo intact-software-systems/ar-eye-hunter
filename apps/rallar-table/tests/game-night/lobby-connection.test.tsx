@@ -501,6 +501,20 @@ it('leaves the press to the player when only the table refuses while the room co
     expect(read()).toContain('Your turn');
 });
 
+it('shows no old board to a refused player who asks again, until the table has answered', async () => {
+    const { read, hasBoard, press } = await openRound();
+    await act(async () => RoundSocket.opened.at(-1)!.close(4001));
+    expect(hasBoard()).toBe(false);
+    RoundSocket.isNextSilent = true;
+    await press('Reconnect');
+    await passTime(500);
+    expect(read()).toContain('Connecting…');
+    expect(hasBoard()).toBe(false);
+    await passTime(31_000);
+    expect(read()).toContain('Your turn');
+    expect(hasBoard()).toBe(true);
+});
+
 it('leads back to the round through the lobby, in the page, after the table server started anew', async () => {
     const { read, hasBoard, press } = await openRound();
     const reload = vi.spyOn(location, 'reload').mockImplementation(() => {});
