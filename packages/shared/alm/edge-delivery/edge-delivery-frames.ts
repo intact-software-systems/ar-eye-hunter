@@ -6,14 +6,12 @@ import {
     type ALMessage
 } from '../../al-contracts/al-contract.ts';
 import { isALControlTypeId } from '../../al-contracts/al-control-type-ids.ts';
-import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import {
     AL_EDGE_CONFIRMATION_TYPE_ID,
     AL_EDGE_COPY_TYPE_ID,
     AL_EDGE_EVERY_WAY_COPY_TYPE_ID,
-    AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID,
-    isALEdgeCopy
+    AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID
 } from '../../al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import {
     isPageMadeALMessageId,
@@ -22,7 +20,6 @@ import {
 } from '../../al-contracts/message-id/al-message-id.ts';
 import type { GroupRef } from '../../api/group-types.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
-import type { RtcNeighbourTurns } from '../../services/rtc-neighbour-turns.ts';
 import type { EdgeReceiverLedger } from './edge-receiver-ledger.ts';
 import type { EdgeSenderLedger } from './edge-sender-ledger.ts';
 import type { JsonObject, JsonValue } from './edge-wire-json.ts';
@@ -192,16 +189,6 @@ export function decodeEdgeCopyHead({ payload }: ALMessage): EdgeCopyHead | undef
     }
     const [stream, position, lowestOpenPosition, number] = wire.at;
     return { stamp: { stream, position, lowestOpenPosition, number }, typeId: wire.type };
-}
-
-/**
- * Which message a copy carries, by which ways and to whom: an earlier copy of it may still wait at the page. Undefined for
- * any other frame, and for one that no page makes.
- */
-export function toEdgeCopyRepeat(frame: ALMessage): RtcNeighbourTurns.Repeat | undefined {
-    const stamp = isALEdgeCopy(frame) ? decodeEdgeCopyHead(frame)?.stamp : undefined;
-    const recipients = resolveALFrozenMulticastAudience(frame.targets)?.recipientPeerIds;
-    return stamp && recipients && { key: `${frame.payload.typeId}/${stamp.stream}/${stamp.position}`, recipients };
 }
 
 /** The message as its sender gave it, under its own id. Undefined for a frame that no page makes. */

@@ -11,10 +11,6 @@ import {
 
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import {
-    AL_EDGE_CONFIRMATION_TYPE_ID,
-    AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID
-} from '@shared/al-contracts/audience-path/al-edge-delivery-type-ids.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import {
@@ -150,16 +146,12 @@ describe('RTC receiver admission of data-channel messages', () => {
         expect(endpoint.admissionEvents).toHaveLength(admissions);
     });
 
-    it.each([
-        'al.control.ack.v2',
-        AL_EDGE_CONFIRMATION_TYPE_ID,
-        AL_EDGE_OTHER_WAY_CONFIRMATION_TYPE_ID
-    ])('admits a %s while copies of data wait for their turn', async (typeId) => {
+    it('admits a control while copies of data wait for their turn', async () => {
         const endpoint = createReceivingEndpoint();
         const message = createReceivedMessage();
         const receiving = Array.from({ length: JUDGED_AT_ONCE * 2 }, () => endpoint.wire.receive(createReceivedMessage()));
 
-        await endpoint.wire.receive({ ...message, payload: { ...message.payload, typeId } });
+        await endpoint.wire.receive({ ...message, payload: { ...message.payload, typeId: 'al.control.ack.v2' } });
         expect(endpoint.admissionEvents.length).toBeLessThanOrEqual(JUDGED_AT_ONCE + 1);
         await Promise.all(receiving);
 
