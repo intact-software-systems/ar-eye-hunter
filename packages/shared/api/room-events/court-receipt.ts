@@ -15,7 +15,6 @@ export interface CourtReceipt {
 
 export function decodeCourtReceipt(value: unknown): CourtReceipt {
     const row = requireRecord(value, 'Result receipt');
-    requireExactKeys(row, ['destination', 'digest', 'awards'], 'Result receipt');
     if (!isGuestInvitationVerifier(row.digest) || !Array.isArray(row.awards) || !row.awards.length) {
         throw new TypeError('Missing match result.');
     }

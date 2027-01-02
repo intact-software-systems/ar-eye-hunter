@@ -197,7 +197,6 @@ separate **Deploy Hetzner Games** workflow still owns the other game servers.
 Game Night needs the API and the Workers of Table, Cards and Game Night from the same release. Publish the release that
 moved Checkers and Hearts to the room's move list (RM16, RM20) while no evening and no match of Hearts runs:
 
-- An evening that already collected a result, of any game, can no longer be opened after the API is updated.
 - While the pages and the API are of different releases, an evening with a collected result does not load, and
   Checkers and Hearts may not open.
 - A match of Hearts that runs during the update is lost.

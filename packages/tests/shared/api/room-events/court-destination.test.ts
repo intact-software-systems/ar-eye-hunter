@@ -137,7 +137,7 @@ it('keeps redeemed players until release by abandonment or accepted result and p
     };
     const accepted = decodeRoomEvent({ ...event, receipts: [receipt] });
     expect(() => decodeRoomEvent({ ...event, receipts: [receipt, receipt] })).toThrow();
-    expect(() => decodeRoomEvent({ ...event, receipts: [{ ...receipt, trust: 'player-agreed' }] })).toThrow();
+    expect(decodeRoomEvent({ ...event, receipts: [{ ...receipt, note: 'one more field' }] })).toEqual(accepted);
     const collected = decodeRoomEventView(projectRoomEvent(accepted, 'host'));
     expect(collected.courts[0]?.accepted).toBe(true);
     for (const accepted of [false, 'player-agreed']) {
