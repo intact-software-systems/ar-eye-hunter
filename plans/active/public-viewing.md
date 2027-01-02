@@ -41,9 +41,9 @@ invitation. The platform cannot know what an app hides. So:
 4. **Page parts.** Shared React parts for the agreement and for the viewer. Any app places them; they name none.
 
 Whether the view also goes straight between browsers was put to the maintainer, who wrote: "I believe it is in Rallar's best
-interest to build both. Analyse my claim". The analysis was given. In which order to build them is asked and open. Slices 1
-and 2 are needed either way.
-For the question: a Bun server that hands a 257-byte view to 50 sockets once a second used 0.35% of one core and about
+interest to build both. Analyse my claim". The analysis was given. On 2027-01-02 the maintainer chose the
+order: "Server first, direct for friends later".
+What the question was asked with: a Bun server that hands a 257-byte view to 50 sockets once a second used 0.35% of one core and about
 46 MB an hour; 500 sockets used 1.7%. One run of 8 s each, one machine, without the platform's own checks. Straight between browsers, a
 viewer learns the player's network address.
 
@@ -51,18 +51,19 @@ viewer learns the player's network address.
 
 1. Agreement: contract, service, routes, browser class, black-box recipe. Built (RM22).
 2. The view: sending, the viewers' sockets, several API processes, an end-to-end test of what a viewer receives. Built (RM23).
-3. Page parts: the players' hook and panel, the viewer's part, and the link. Built (RM24). Then propose the apps to the
-   maintainer before any app changes.
-4. A public list of rooms to watch, if the maintainer wants it. It lets strangers find a room, so it needs its own separate
-   choice by every player, and its own limits. The question goes to the maintainer together with the choice of apps.
-5. Remove the old publication code once no game uses it. Hearts and Trivia leave the API in their own pull requests.
-
-Without a place in the order: direct viewing between browsers, if and when chosen. It needs its own connection route and its
-own agreement text, because a direct connection shows network addresses.
+3. Page parts: the players' hook and panel, the viewer's part, and the link. Built (RM24).
+4. Checkers and Hearts, which the maintainer chose on 2027-01-02. Built (RM25). Both play their court rooms and Hearts its private
+   rooms. Each has a public view, the agreement on the players' page and a viewer's page of its own.
+5. A public list of rooms to watch, if the maintainer wants it. It lets strangers find a room, so it needs its own separate
+   choice by every player, and its own limits. No answer is recorded yet.
+6. Direct viewing between browsers, for friends. It needs its own connection route and its own agreement text, because a
+   direct connection shows network addresses.
+7. Remove the old publication code. Only Trivia in Party uses it now. It goes after Trivia has moved to the viewing by link.
 
 State: slices 1 and 2 had a review on 2027-01-02. Its findings on timing, order, reads, logging and documents are repaired,
 each code fault with a test that failed before. So are those of the review of slice 3 on the same day: a device's wrong clock, taking back an
 agreement under way or without an answer, a view that cannot be drawn, the viewer's address and the keyboard's place. Slice 3 changes no app.
+Slice 4 has had no review yet. The browser tests of both apps are run by hand and by no CI lane (`tests/manual-suites.json`).
 
 ## Needs the maintainer's yes
 
