@@ -139,14 +139,18 @@ async function playThroughLostAnswer(players: readonly Page[]) {
 
 /** A phone is locked for longer than its connection lasts. The others play on until it is that player's turn. */
 async function playBesideLockedPhone(players: readonly Page[]) {
-    const phone = players[3];
-    const others = players.slice(0, 3);
+    const onTurn = await waitForTurn(players);
+    const phone = players.findLast((player) => player !== onTurn)!;
+    const others = players.filter((player) => player !== phone);
     await setPageVisibility(phone, 'hidden');
     const lockedAtMs = Date.now();
     await expect(others[0].getByText(/Another player is away/)).toBeVisible({ timeout: 30000 });
+    let cardsPlayed = 0;
     for (let player = await waitForOther(others); player; player = await waitForOther(others)) {
         await playCard(player);
+        cardsPlayed++;
     }
+    expect(cardsPlayed).toBeGreaterThan(0);
     await phone.waitForTimeout(lockedPhoneMs - (Date.now() - lockedAtMs));
     await setPageVisibility(phone, 'visible');
     await expect(phone.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 20000 });

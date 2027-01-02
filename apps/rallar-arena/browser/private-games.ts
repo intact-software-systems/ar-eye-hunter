@@ -2,7 +2,7 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 
 export const triviaOrigin = 'http://127.0.0.1:5282';
 
-export interface PrivateTrivia {
+interface PrivateTrivia {
     readonly players: readonly Page[];
     readonly screen: Page;
 }
