@@ -1,0 +1,339 @@
+import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { decodeALControlMessage } from '../../../al-contracts/al-control.ts';
+import { toALMessageEnvelopeBytes } from '../../../al-contracts/al-message-resource-limits.ts';
+import { resolveALMessageEffectiveExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+import { toALMessageCreatedAtMs } from '../../../al-contracts/expiry/to-al-message-created-at-ms.ts';
+import { LatestRepository } from '../../../cache/LatestRepository.ts';
+import type { Timers } from '../../../resilience/timers.ts';
+import { toError } from '../../../resilience/to-error.ts';
+import type { ALDeliveryAdmissionVerdict } from '../../delivery/al-delivery-lifecycle.ts';
+import { toLiveStreamKey } from '../../inbound/live-value/al-newest-live-values.ts';
+import { AL_VOLATILE_SESSION_LIMITS } from '../../volatile-budget/al-volatile-session-budget.ts';
+import {
+    AL_SUBMISSION_NOT_READY_RETRY_MS,
+    type ALOutboundDispatchPlan,
+    type ALOutboundEnqueueResult,
+    type ALOutboundMessageRuntime,
+    type ALOutboundPreparedSendResult,
+    type ALOutboundSettledSendResult,
+    type ALOutboundSettlementEmitter
+} from '../al-outbound-message-runtime.ts';
+import { toALOutboundAdmissionVerdict } from '../compute-al-outbound-dispatch.ts';
+import {
+    isALOutboundRelayRejectionReason,
+    toALOutboundRelayRejectedFact
+} from '../control/resolve-al-outbound-relay-rejection.ts';
+import { computeALOutboundDefaultExpiresAtMs } from '../to-al-outbound-message.ts';
+
+/** A copy of a value to one neighbour that no channel took yet. */
+interface UnsentCopy<TPrepared> {
+    /** The stream and the neighbour: one copy waits per key. */
+    readonly key: string;
+    readonly prepared: TPrepared;
+    readonly message: ALMessage;
+    readonly bytes: number;
+    readonly plannedAtMs: number;
+    readonly expiresAtMs: number;
+    /** Aborts once the copy ends unsent. */
+    readonly ending: AbortController;
+    /** What ended the copy before its channel took it. */
+    endedBy: ALOutboundSettledSendResult | undefined;
+    /** Set while the copy waits to be offered again; unset while its channel has it. */
+    cancelRetry: (() => void) | undefined;
+}
+
+const NEWER_VALUE = toUnsentResult('superseded', 'A newer value of its stream took its place before it was sent.');
+const ENDED_MESSAGE = toUnsentResult('cancelled', 'Its message or its page ended before it was sent.');
+const TOO_MANY_UNSENT = toUnsentResult('failed', 'The page holds too many values its channels did not take.');
+
+export namespace ALOutboundLiveValues {
+    /** What a page's carrier names to send its live values itself. */
+    export interface Carrier<TPrepared> {
+        readonly timers: Timers;
+        /** The neighbour a copy goes to. */
+        toHopPeerId(prepared: TPrepared): string;
+    }
+
+    export interface Dependencies<TPrepared>
+        extends
+            Carrier<TPrepared>,
+            Pick<
+                ALOutboundMessageRuntime.Dependencies<TPrepared>,
+                'clock' | 'sendPreparedMessage' | 'signAdmittedMessage'
+            > {
+        readonly settlements: ALOutboundSettlementEmitter;
+        /** Whether the page cancelled the message or handed it to another carrier. */
+        readonly isEnded: (msgId: string) => boolean;
+    }
+}
+
+/**
+ * Sends each live value as it comes, a page's own and one it passes on: it goes through no store and no lane, so it
+ * waits for no other message. While a neighbour's channel is full, closed or still opening, the newest value of each
+ * stream waits for that neighbour, in memory: a newer one takes its place, and it ends at its deadline.
+ */
+export class ALOutboundLiveValues<TPrepared> {
+    private readonly dependencies: ALOutboundLiveValues.Dependencies<TPrepared>;
+    private readonly unsentCopies = new Map<string, UnsentCopy<TPrepared>>();
+    /** The values sent from here until their deadline: a server may still refuse one. */
+    private readonly sentMsgIds = new LatestRepository<string, true>({
+        maxEntries: AL_VOLATILE_SESSION_LIMITS.maxAdmissions
+    });
+    private unsentBytes = 0;
+    private disposed = false;
+
+    constructor(dependencies: ALOutboundLiveValues.Dependencies<TPrepared>) {
+        this.dependencies = dependencies;
+    }
+
+    /** Answers once each copy was offered to its channel. */
+    async send(
+        msg: ALMessage,
+        readPlan: () => ALOutboundDispatchPlan<TPrepared>
+    ): Promise<ALOutboundEnqueueResult> {
+        try {
+            return await this.sendPlanned(msg, readPlan());
+        }
+        catch (caught) {
+            return toResult(msg, { kind: 'failed', detail: toError(caught).message }, undefined);
+        }
+    }
+
+    private async sendPlanned(
+        msg: ALMessage,
+        plan: ALOutboundDispatchPlan<TPrepared>
+    ): Promise<ALOutboundEnqueueResult> {
+        const refusal = toPlanRefusal(plan);
+        if (refusal !== undefined) {
+            return toResult(msg, refusal, plan);
+        }
+        const signed = await this.dependencies.signAdmittedMessage?.(plan.msg);
+        if (signed?.left !== undefined) {
+            return toResult(msg, { kind: 'refused', reason: 'unsupported', detail: signed.left }, undefined);
+        }
+        if (this.disposed) {
+            return toResult(msg, { kind: 'skipped', reason: 'disposed', detail: 'The page closed.' }, undefined);
+        }
+        const message = signed?.right ?? plan.msg;
+        const copies = this.dependencies.isEnded(message.id.msgId) ? [] : this.toCopies(message, plan);
+        await Promise.all(copies.map(async (copy) => await this.take(copy)));
+        const queuedAttempts = copies.filter((copy) => this.unsentCopies.get(copy.key) === copy).length;
+        return toResult(message, { kind: 'admitted', durable: false, queuedAttempts }, plan);
+    }
+
+    /** Ends the copies of a message that still wait; `false` when none does. */
+    endMessage(msgId: string): boolean {
+        const ended = [...this.unsentCopies.values()].filter((copy) => copy.message.id.msgId === msgId);
+        ended.forEach((copy) => this.endUnsent(copy, ENDED_MESSAGE));
+        return ended.length > 0;
+    }
+
+    /** States the server's refusal of a value sent from here; `false` for any other control. */
+    acceptServerControl(control: ALMessage): boolean {
+        const decoded = decodeALControlMessage(control).right;
+        if (
+            decoded?.type !== 'nack' || !isALOutboundRelayRejectionReason(decoded.payload.reason) ||
+            this.sentMsgIds.readAt(decoded.payload.msgId, this.dependencies.clock.nowMs()) === undefined
+        ) {
+            return false;
+        }
+        const rejection = { relay: 'trusted-server', reason: decoded.payload.reason } as const;
+        this.dependencies.settlements(
+            toALOutboundRelayRejectedFact(decoded.payload.msgId, control.id.traceId, rejection)
+        );
+        return true;
+    }
+
+    dispose(): void {
+        this.disposed = true;
+        [...this.unsentCopies.values()].forEach((copy) => this.endUnsent(copy, ENDED_MESSAGE));
+    }
+
+    private toCopies(message: ALMessage, plan: ALOutboundDispatchPlan<TPrepared>): readonly UnsentCopy<TPrepared>[] {
+        const plannedAtMs = this.dependencies.clock.nowMs();
+        const bytes = toALMessageEnvelopeBytes(message);
+        const expiresAtMs = resolveALMessageEffectiveExpireAtMs(message) ??
+            computeALOutboundDefaultExpiresAtMs(message);
+        this.sentMsgIds.acceptAt({
+            key: message.id.msgId,
+            value: true,
+            nowEpochMs: plannedAtMs,
+            expireAtEpochMs: expiresAtMs
+        });
+        return plan.preparedMessages.map((prepared) => ({
+            key: JSON.stringify([toLiveStreamKey(message), this.dependencies.toHopPeerId(prepared)]),
+            prepared,
+            message,
+            bytes,
+            plannedAtMs,
+            expiresAtMs,
+            ending: new AbortController(),
+            endedBy: undefined,
+            cancelRetry: undefined
+        }));
+    }
+
+    /** A value signed or passed on later than a newer one of its stream is not sent after it. */
+    private async take(copy: UnsentCopy<TPrepared>): Promise<void> {
+        const waiting = this.unsentCopies.get(copy.key);
+        if (
+            waiting !== undefined && toALMessageCreatedAtMs(waiting.message) > toALMessageCreatedAtMs(copy.message)
+        ) {
+            this.stateAttempt(copy, NEWER_VALUE, false);
+            return;
+        }
+        if (waiting !== undefined) {
+            this.endUnsent(waiting, NEWER_VALUE);
+        }
+        this.unsentCopies.set(copy.key, copy);
+        this.unsentBytes += copy.bytes;
+        this.endOldestPastLimits();
+        await this.offer(copy);
+    }
+
+    private endOldestPastLimits(): void {
+        const { maxAdmissions, maxBytes } = AL_VOLATILE_SESSION_LIMITS;
+        for (const oldest of this.unsentCopies.values()) {
+            if (this.unsentCopies.size <= maxAdmissions && this.unsentBytes <= maxBytes) {
+                return;
+            }
+            this.endUnsent(oldest, TOO_MANY_UNSENT);
+        }
+    }
+
+    private async offer(copy: UnsentCopy<TPrepared>): Promise<void> {
+        if (copy.expiresAtMs <= this.dependencies.clock.nowMs()) {
+            this.remove(copy);
+            this.stateExpired(copy);
+            return;
+        }
+        this.dependencies.settlements({
+            kind: 'attempt-started',
+            ...toSettlementIdentity(copy),
+            attemptId: toAttemptId(copy)
+        });
+        const result = await this.submit(copy);
+        if (result.status === 'queued') {
+            void result.settled.then((settled) => this.settleOffer(copy, settled));
+            return;
+        }
+        this.settleOffer(copy, result);
+    }
+
+    private async submit(copy: UnsentCopy<TPrepared>): Promise<ALOutboundPreparedSendResult> {
+        try {
+            return await this.dependencies.sendPreparedMessage(copy.prepared, 'immediate', {
+                canonicalMessage: copy.message,
+                sentPositions: null,
+                signal: copy.ending.signal,
+                expiresAtMs: copy.expiresAtMs,
+                plannedAtMs: copy.plannedAtMs,
+                getLeaseUntilMs: () => Infinity
+            });
+        }
+        catch (caught) {
+            return { status: 'failed', submissionAttempted: false, reason: toError(caught).message };
+        }
+    }
+
+    /** A copy its channel did not take is offered again until a newer one takes its place or it expires. */
+    private settleOffer(copy: UnsentCopy<TPrepared>, result: ALOutboundSettledSendResult): void {
+        if (copy.endedBy !== undefined) {
+            this.stateAttempt(copy, result.status === 'sent' ? result : copy.endedBy, false);
+            return;
+        }
+        const willRetry = result.status === 'not-ready' || result.status === 'failed';
+        this.stateAttempt(copy, result, willRetry);
+        if (willRetry) {
+            copy.cancelRetry = this.dependencies.timers.schedule(async () => {
+                copy.cancelRetry = undefined;
+                await this.offer(copy);
+            }, result.retryAfterMs ?? AL_SUBMISSION_NOT_READY_RETRY_MS);
+            return;
+        }
+        this.remove(copy);
+        if (result.status === 'expired') {
+            this.stateExpired(copy);
+        }
+    }
+
+    /** A copy its channel has states its end with the channel's answer. */
+    private endUnsent(copy: UnsentCopy<TPrepared>, endedBy: ALOutboundSettledSendResult): void {
+        this.remove(copy);
+        copy.endedBy = endedBy;
+        copy.ending.abort();
+        if (copy.cancelRetry !== undefined) {
+            copy.cancelRetry();
+            this.stateAttempt(copy, endedBy, false);
+        }
+    }
+
+    private remove(copy: UnsentCopy<TPrepared>): void {
+        this.unsentCopies.delete(copy.key);
+        this.unsentBytes -= copy.bytes;
+    }
+
+    private stateAttempt(
+        copy: UnsentCopy<TPrepared>,
+        result: ALOutboundSettledSendResult,
+        willRetry: boolean
+    ): void {
+        this.dependencies.settlements({
+            kind: 'attempt-settled',
+            ...toSettlementIdentity(copy),
+            attemptId: toAttemptId(copy),
+            outcome: result.status,
+            submissionAttempted: result.submissionAttempted,
+            detail: result.reason,
+            willRetry
+        });
+    }
+
+    private stateExpired(copy: UnsentCopy<TPrepared>): void {
+        this.dependencies.settlements({
+            kind: 'expired',
+            ...toSettlementIdentity(copy),
+            detail: 'The message deadline passed before its carrier took it.'
+        });
+    }
+}
+
+function toUnsentResult(
+    status: ALOutboundSettledSendResult['status'],
+    reason: string
+): ALOutboundSettledSendResult {
+    return { status, submissionAttempted: false, reason };
+}
+
+function toPlanRefusal<TPrepared>(plan: ALOutboundDispatchPlan<TPrepared>): ALDeliveryAdmissionVerdict | undefined {
+    if (plan.dropReason !== undefined) {
+        return toALOutboundAdmissionVerdict(plan);
+    }
+    const detail = `No outbound transport route for message ${plan.msg.id.msgId}`;
+    return plan.preparedMessages.length > 0 ? undefined : { kind: 'unroutable', reason: 'no-route', detail };
+}
+
+function toResult<TPrepared>(
+    message: ALMessage,
+    verdict: ALDeliveryAdmissionVerdict,
+    plan: ALOutboundDispatchPlan<TPrepared> | undefined
+): ALOutboundEnqueueResult {
+    return {
+        verdict,
+        message,
+        entries: [],
+        reason: 'detail' in verdict ? verdict.detail : undefined,
+        trackedReceiptAlgo: 'none',
+        hopAcceptance: plan?.hopAcceptance
+    };
+}
+
+function toSettlementIdentity<TPrepared>(
+    { message }: UnsentCopy<TPrepared>
+): Pick<ALMessage['id'], 'msgId' | 'traceId'> {
+    return { msgId: message.id.msgId, traceId: message.id.traceId };
+}
+
+function toAttemptId<TPrepared>({ key, message }: UnsentCopy<TPrepared>): string {
+    return `live:${message.id.msgId}:${key}`;
+}

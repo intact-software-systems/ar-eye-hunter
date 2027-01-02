@@ -5,6 +5,7 @@ import { type ALControlAcceptance, type ALNackPayload } from '../../al-contracts
 import { decodeALMessageValue, type ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import { type ALMessageDropReasonCode, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
+import { isALDirectLiveValue } from '../../al-contracts/publication/is-al-direct-live-value.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-types.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
@@ -41,7 +42,6 @@ import { ALInboundStoreLane } from './lane/al-inbound-store-lane.ts';
 import { resolveALInboundStoreDurability } from './lane/resolve-al-inbound-store-durability.ts';
 import { ALInboundLiveValues } from './live-value/al-inbound-live-values.ts';
 import type { ALNewestLiveValues } from './live-value/al-newest-live-values.ts';
-import { isALDirectLiveValue } from './live-value/is-al-direct-live-value.ts';
 import {
     type ALInboundEffectPreparationDependencies
 } from './prepare-al-inbound-commit-bundle.ts';

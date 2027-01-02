@@ -429,7 +429,7 @@ describe('a WS relay rejection at the origin (R-S2c-ii-5)', () => {
             kind: 'relay-rejected',
             msgId: 'live-on-outbox',
             carrier: 'ws',
-            lane: 'durable',
+            lane: 'volatile',
             atMs: expect.any(Number),
             relayRejection: { relay: 'trusted-server', reason: 'unsupported' },
             detail: 'The server relay refused the message: unsupported.',

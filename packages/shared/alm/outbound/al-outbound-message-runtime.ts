@@ -10,6 +10,7 @@ import {
 } from '../../al-contracts/al-policy.ts';
 import type { ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import type { ALPublicationStageLimit } from '../../al-contracts/publication/al-publication-stage-limits.ts';
+import { isALDirectLiveValue } from '../../al-contracts/publication/is-al-direct-live-value.ts';
 import type { ALReceiptProofKeys, ALReceiptProofRefusal } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { toALMessageTrace, type ALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.ts';
 import type { StateScope } from '../../api/state-types.ts';
@@ -72,6 +73,7 @@ import type { ALOutboundStoreLane } from './lane/al-outbound-store-lane.ts';
 import type { ALOrderingBatchSequences } from './lane/compute-al-outbound-group-sent-positions.ts';
 import { createALOutboundStoreLanes } from './lane/create-al-outbound-store-lanes.ts';
 import type { ALOutboundEffectDrainDiagnostic } from './lane/to-al-outbound-work-diagnostic.ts';
+import { ALOutboundLiveValues } from './live-value/al-outbound-live-values.ts';
 import { ALOutboundPageMessageEnds } from './message-end/al-outbound-page-message-ends.ts';
 
 export type { ALOutboundControlAdmission } from './control/al-outbound-control-admission.ts';
@@ -778,6 +780,8 @@ export namespace ALOutboundMessageRuntime {
         readonly recipientAuthentication: ALOutboundRecipientAuthentication;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
         readonly settlements: ALDeliverySettlementSink | undefined;
+        /** How a page's carrier sends a live value itself (D1529); absent (WS server), one takes its lane as any message. */
+        readonly liveValueCarrier?: ALOutboundLiveValues.Carrier<TPrepared>;
     }
 }
 
@@ -791,6 +795,7 @@ export namespace ALOutboundMessageRuntime {
  *   server's planner never names `checkpoint`). The plan is computed once and handed to that lane's admission of the
  *   same message, so the admission never plans the message twice. The volatile lane states no admission durable; the
  *   checkpoint lane states one durable only in the runtime that owns the session's work, which saves it.
+ * - A live value of a page takes no lane: it is sent at once (`ALOutboundLiveValues`, D1529).
  * - Members with different durability plans stay in one logical enqueue group but route to separate store lanes.
  *   Each lane may commit its members together or individually; there is no cross-store atomicity.
  * - A control, a receipt and a retransmission go to the memory lane that owns the target message (a
@@ -819,6 +824,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
     private readonly checkpoint: ALOutboundStoreLane<TPrepared> | undefined;
     private readonly messageEnds: ALOutboundPageMessageEnds;
     private readonly resumedFallbacks: ALOutboundResumedFallbackWatch;
+    private readonly liveValues: ALOutboundLiveValues<TPrepared> | undefined;
     private disposed = false;
     private readonly dependencies: ALOutboundMessageRuntime.Dependencies<TPrepared>;
 
@@ -845,6 +851,14 @@ export class ALOutboundMessageRuntime<TPrepared> {
             ready: () => this.ready(),
             readLaneForMessageEnd: (msgId) => this.readMemoryLaneOrDurable((lane) => lane.holdsMessageForEnd(msgId))
         });
+        this.liveValues = dependencies.liveValueCarrier && new ALOutboundLiveValues({
+            ...dependencies.liveValueCarrier,
+            clock: dependencies.clock,
+            sendPreparedMessage: dependencies.sendPreparedMessage,
+            signAdmittedMessage: dependencies.signAdmittedMessage,
+            settlements: (fact) => this.emitSettlement(fact, 'volatile'),
+            isEnded: (msgId) => this.sendControls.isEnded(msgId)
+        });
     }
 
     /**
@@ -863,6 +877,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
     async dispose(): Promise<void> {
         this.disposed = true;
         this.sendControls.dispose();
+        this.liveValues?.dispose();
         // The lanes abort synchronously unless an end is still on its way to its lane's store.
         const joined = this.messageEnds.join();
         const ended = joined === undefined ? [] : await joined;
@@ -905,7 +920,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
         const outcome = this.sendControls.cancel(msgId);
         if (outcome === 'cancelled') {
             this.emitSettlement({ kind: 'cancelled', msgId, traceId }, undefined);
-            void this.messageEnds.start(msgId, 'cancelled');
+            if (this.liveValues?.endMessage(msgId) !== true) {
+                void this.messageEnds.start(msgId, 'cancelled');
+            }
         }
         return outcome;
     }
@@ -919,11 +936,13 @@ export class ALOutboundMessageRuntime<TPrepared> {
         if (this.disposed || this.sendControls.handOver(msgId) === 'already-ended') {
             return;
         }
-        await this.messageEnds.start(msgId, 'handed-over');
+        if (this.liveValues?.endMessage(msgId) !== true) {
+            await this.messageEnds.start(msgId, 'handed-over');
+        }
     }
 
     /**
-     * Only a plan made here (`planAdmission`) states a congestion `drop`: an explicit `dispatchPlan` writes none, and
+     * Only a plan made here (`planOutgoing`) states a congestion `drop`: an explicit `dispatchPlan` writes none, and
      * its callers, the relay forwards and the WS server queue box, never set `congestionDrop`.
      */
     async enqueueIfAbsent(
@@ -932,6 +951,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
     ): Promise<ALOutboundEnqueueResult> {
         if (this.disposed) {
             return ALOutboundMessageRuntime.toDisposedEnqueueResult(msg);
+        }
+        if (this.liveValues !== undefined && isALDirectLiveValue(msg)) {
+            return await this.liveValues.send(msg, () => dispatchPlan ?? this.planVolatile(msg, null));
         }
         const admission = dispatchPlan === undefined
             ? this.planAdmission(msg, null)
@@ -963,6 +985,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
         if (this.disposed) {
             return ALOutboundMessageRuntime.toDisposedEnqueueResult(retransmission.msg);
         }
+        if (this.liveValues !== undefined && isALDirectLiveValue(retransmission.msg)) {
+            return await this.liveValues.send(retransmission.msg, () => retransmission.plan);
+        }
         await this.ready();
         if (this.disposed) {
             return ALOutboundMessageRuntime.toDisposedEnqueueResult(retransmission.msg);
@@ -990,6 +1015,12 @@ export class ALOutboundMessageRuntime<TPrepared> {
     ): Promise<readonly ALOutboundEnqueueResult[]> {
         if (this.disposed) {
             return msgs.map((msg) => ALOutboundMessageRuntime.toDisposedEnqueueResult(msg));
+        }
+        const { liveValues } = this;
+        if (liveValues !== undefined && msgs.length > 0 && msgs.every(isALDirectLiveValue)) {
+            return await Promise.all(
+                msgs.map(async (msg) => await liveValues.send(msg, () => this.planVolatile(msg, fallbackCarrier)))
+            );
         }
         const planned = msgs.map((msg) => {
             const { lane, planner } = this.planAdmission(msg, fallbackCarrier);
@@ -1033,6 +1064,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
         if (this.disposed) {
             return { kind: 'not-handled' };
         }
+        if (source === 'trusted-server' && this.liveValues?.acceptServerControl(msg) === true) {
+            return { kind: 'committed' };
+        }
         await this.ready();
         if (this.disposed) {
             return { kind: 'not-handled' };
@@ -1052,21 +1086,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return await (await this.readLaneForControl(control)).acceptServerControl(control);
     }
 
-    /**
-     * Plans the message once, charges it to its ordered track's rate before the lane is chosen, so a refused send
-     * commits nowhere, and states a congestion drop of that plan. A planner that throws is left to the durable lane's
-     * admission, which plans it again and states that failure where a single send always has.
-     */
-    private planAdmission(msg: ALMessage, fallbackCarrier: 'ws' | null): ALOutboundPlannedAdmission<TPrepared> {
-        const planOutgoingMessage: ALOutboundPlanner<TPrepared> = (planned, authority) =>
-            this.dependencies.planOutgoingMessage(planned, authority, fallbackCarrier ?? undefined);
-        let plan: ALOutboundDispatchPlan<TPrepared>;
-        try {
-            plan = planOutgoingMessage(msg, undefined);
-        }
-        catch {
-            return { lane: this.durable, planner: planOutgoingMessage };
-        }
+    /** Plans the message and states a congestion drop of that plan. */
+    private planOutgoing(msg: ALMessage, fallbackCarrier: 'ws' | null): ALOutboundDispatchPlan<TPrepared> {
+        const plan = this.dependencies.planOutgoingMessage(msg, undefined, fallbackCarrier ?? undefined);
         if (plan.congestionDrop !== undefined) {
             writeALOutboundRuntimeDiagnostic(this.dependencies.diagnostics, {
                 kind: 'congestion',
@@ -1079,6 +1101,37 @@ export class ALOutboundMessageRuntime<TPrepared> {
                 ...toALMessageTrace(msg)
             });
         }
+        return plan;
+    }
+
+    /** The plan of a live value, which counts against the session's volatile budget as a message in memory does. */
+    private planVolatile(msg: ALMessage, fallbackCarrier: 'ws' | null): ALOutboundDispatchPlan<TPrepared> {
+        return this.chargeVolatileBudget(this.planOutgoing(msg, fallbackCarrier));
+    }
+
+    private chargeVolatileBudget(plan: ALOutboundDispatchPlan<TPrepared>): ALOutboundDispatchPlan<TPrepared> {
+        return admitALOutboundVolatileBudget({
+            plan,
+            budget: this.dependencies.volatileStores?.budget,
+            nowMs: this.dependencies.clock.nowMs()
+        });
+    }
+
+    /**
+     * Plans the message once and charges it to its ordered track's rate before the lane is chosen, so a refused send
+     * commits nowhere. A planner that throws is left to the durable lane's admission, which plans it again and states
+     * that failure where a single send always has.
+     */
+    private planAdmission(msg: ALMessage, fallbackCarrier: 'ws' | null): ALOutboundPlannedAdmission<TPrepared> {
+        const planOutgoingMessage: ALOutboundPlanner<TPrepared> = (planned, authority) =>
+            this.dependencies.planOutgoingMessage(planned, authority, fallbackCarrier ?? undefined);
+        let plan: ALOutboundDispatchPlan<TPrepared>;
+        try {
+            plan = this.planOutgoing(msg, fallbackCarrier);
+        }
+        catch {
+            return { lane: this.durable, planner: planOutgoingMessage };
+        }
         const charged = admitALOutboundOrderedTrackRate({
             plan,
             orderedTrackRate: this.dependencies.orderedTrackRate,
@@ -1086,11 +1139,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
         });
         const lane = this.resolveLaneForPlan(charged);
         const bounded = lane === this.volatile
-            ? admitALOutboundVolatileBudget({
-                plan: charged,
-                budget: this.dependencies.volatileStores?.budget,
-                nowMs: this.dependencies.clock.nowMs()
-            })
+            ? this.chargeVolatileBudget(charged)
             : charged;
         return { lane, planner: toPlannedOnce(msg, bounded, planOutgoingMessage) };
     }

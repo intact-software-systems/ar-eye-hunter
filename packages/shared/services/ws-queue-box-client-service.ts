@@ -72,6 +72,7 @@ import { NonRetryableException } from '../queuebox/resource-inbox/create-default
 import type { ResourceInboxResilience } from '../queuebox/resource-inbox/resource-inbox-resilience.ts';
 import type { ResourceEntry } from '../queuebox/ResourceEntry.ts';
 import { Either } from '../resilience/Either.ts';
+import { createDefaultTimers } from '../resilience/timers.ts';
 import {
     createPassThroughWebSocketSubmissionReadinessFaultPort,
     type WebSocketSubmissionReadinessFaultPort
@@ -325,7 +326,8 @@ export class WsQueueBoxClientService {
                 planRepairMessage: undefined,
                 hopPeerIds: this.serverPeerId === undefined ? undefined : [this.serverPeerId],
                 sendPreparedMessage: async (prepared, _phase, lifecycle) =>
-                    await this.sendPreparedMessage(prepared, lifecycle)
+                    await this.sendPreparedMessage(prepared, lifecycle),
+                liveValueCarrier: { timers: createDefaultTimers(), toHopPeerId: () => this.serverPeerId ?? '' }
             }
         );
     }

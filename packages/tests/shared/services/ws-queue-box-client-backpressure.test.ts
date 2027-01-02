@@ -30,6 +30,7 @@ import {
 } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
@@ -111,6 +112,16 @@ function acknowledgementOf(ackedMsgId: string, qos: ALQosPolicyRequest): ALMessa
         })
     );
     return { ...acknowledgement, qos };
+}
+
+/** As a live channel sends each of its values. */
+const LATEST_WINS: ALQosPolicyRequest = {
+    durability: { algo: 'volatile' },
+    supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'pose' } }
+};
+
+function readSentNames(client: BackpressureClient): readonly string[] {
+    return client.native.sent.map((frame) => decodeSentALMessage(frame).route.resourceId);
 }
 
 function readCongestion(client: BackpressureClient) {
@@ -264,5 +275,25 @@ describe('the WS client under its socket\'s backpressure (D184, D185)', () => {
 
         expect(readNotReadyAttempts(client, message.id.msgId).length).toBeGreaterThanOrEqual(3);
         expect(readNotReadyAttempts(client, message.id.msgId).length).toBeLessThanOrEqual(5);
+    });
+
+    it('has a live value in its socket when its send answers', async () => {
+        const client = await openBackpressureClient(createPassThroughTransportFaultPort());
+
+        await client.service.enqueueOutboxIfAbsent(roomSend('live', 'best-effort', LATEST_WINS));
+
+        expect(readSentNames(client)).toEqual(['live']);
+    });
+
+    it('writes only the newest of the live values its socket could not take yet', async () => {
+        const reasons = { current: 'room not ready' as string | undefined };
+        const client = await openBackpressureClient(createPassThroughTransportFaultPort(), () => reasons.current);
+
+        for (const name of ['first', 'second', 'third']) {
+            await client.service.enqueueOutboxIfAbsent(roomSend(name, 'best-effort', LATEST_WINS));
+        }
+        reasons.current = undefined;
+
+        await expect.poll(() => readSentNames(client)).toEqual(['third']);
     });
 });

@@ -385,6 +385,10 @@ export class WebRtcOverlayMulticastManager {
             settlements: (settlement) => {
                 this.lateChildCopies.acceptSettlement(settlement);
                 dependencies.outboundSettlements?.(settlement);
+            },
+            liveValueCarrier: {
+                timers: dependencies.timers,
+                toHopPeerId: (prepared) => prepared.forwarding?.nextHopPeerIds?.[0] ?? ''
             }
         });
     }
