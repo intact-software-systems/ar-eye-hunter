@@ -9,19 +9,29 @@ import sharp from 'sharp';
 
 import type { Invitation } from '../src/table-room.ts';
 
-export const checkersTitle = /(?<!Chinese )Checkers\b/;
+export const checkersTitle = /(?<!Chinese |Continue )Checkers\b/;
 
-export async function register(page: Page, signedInWithinMs = 15_000) {
+export interface Account {
+    readonly name: string;
+    readonly password: string;
+}
+
+export async function register(page: Page, signedInWithinMs = 15_000): Promise<Account> {
+    const account = {
+        name: 'table' + randomUUID().replaceAll('-', '').slice(0, 12),
+        password: randomUUID() + 'Ab7!'
+    };
     const username = page.getByLabel('Username');
     await username.waitFor({ state: 'attached', timeout: 30000 });
     // An address with an invitation code opens the account form by itself.
     if (!await username.isVisible()) {
         await page.getByText('Use a Rallar account', { exact: true }).click();
     }
-    await username.fill('table' + randomUUID().replaceAll('-', '').slice(0, 12));
-    await page.getByLabel('Password').fill(randomUUID() + 'Ab7!');
+    await username.fill(account.name);
+    await page.getByLabel('Password').fill(account.password);
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByText(/Signed in as/)).toBeVisible({ timeout: signedInWithinMs });
+    return account;
 }
 
 const turns =
@@ -49,6 +59,10 @@ export async function readBoard(page: Page, name = 'Checkers board', cellCount =
     );
 }
 
+interface HostedTable extends Invitation {
+    readonly host: Account;
+}
+
 interface InvitationOptions {
     readonly path?: string;
     readonly count?: number;
@@ -60,11 +74,11 @@ export async function createInvitation(
     host: Page,
     title: RegExp,
     { path = '/', count = 2, shownWithinMs }: InvitationOptions = {}
-): Promise<Invitation> {
+): Promise<HostedTable> {
     await host.goto(path);
     await host.getByRole('button', { name: title }).click();
     await host.getByRole('button', { name: 'Friend' }).click();
-    await register(host, shownWithinMs);
+    const account = await register(host, shownWithinMs);
     await expect(host.getByRole('heading', { name: title })).toBeVisible({ timeout: shownWithinMs });
     if (count > 2) {
         await host.getByRole('button', { name: count + ' players' }).click();
@@ -81,7 +95,7 @@ export async function createInvitation(
     const code = await host.getByLabel('Join code').inputValue();
     expect(code.length).toBeGreaterThan(0);
     expect(decodeURIComponent(link).includes(code)).toBe(false);
-    return { link, code };
+    return { link, code, host: account };
 }
 
 export async function readInvitationQr(host: Page): Promise<string> {
@@ -108,27 +122,34 @@ export async function readInvitationQr(host: Page): Promise<string> {
     return decoded.data;
 }
 
-export async function startTable(host: Page, guest: Page, title = checkersTitle): Promise<Invitation> {
-    const { link, code } = await createInvitation(host, title);
-    await host.getByRole('button', { name: 'Ready' }).click();
+export async function startTable(host: Page, guest: Page, title = checkersTitle): Promise<HostedTable> {
+    const { link, code, host: account } = await createInvitation(host, title);
+    // The room keeps a game of Checkers, which starts by itself once both players are there.
+    const isKept = title === checkersTitle;
+    if (!isKept) {
+        await host.getByRole('button', { name: 'Ready' }).click();
+    }
     await guest.goto(link);
     await register(guest);
     const address = new URL(guest.url());
     expect(address.hash === '' && address.search === '', 'The address bar is clear of invitation details').toBe(true);
     expect(await guest.getByLabel('Table link').inputValue() === link).toBe(true);
-    await expect.soft(guest.getByText(/host.*cheat/i)).toBeVisible({ timeout: 1000 });
+    const trust = isKept ? /Your game is kept for both of you/ : /host.*cheat/i;
+    await expect.soft(guest.getByText(trust)).toBeVisible({ timeout: 1000 });
     const join = guest.getByRole('button', { name: 'Join table' });
     await guest.getByLabel('Join code').fill('wrongcode');
     await join.click();
     await expect(guest.getByRole('alert')).toBeVisible();
     await guest.getByLabel('Join code').fill(code);
     await join.click();
-    await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled();
-    await expect.soft(guest.getByRole('heading', { name: title })).toBeVisible({ timeout: 1000 });
-    await expect.soft(guest.getByText('How to play')).toBeVisible({ timeout: 1000 });
-    await guest.getByRole('button', { name: 'Ready' }).click();
+    if (!isKept) {
+        await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled();
+        await expect.soft(guest.getByRole('heading', { name: title })).toBeVisible({ timeout: 1000 });
+        await expect.soft(guest.getByText('How to play')).toBeVisible({ timeout: 1000 });
+        await guest.getByRole('button', { name: 'Ready' }).click();
+    }
     await expect(host.getByText(/^(Your turn|Friend’s turn)$/)).toBeVisible({ timeout: 20000 });
-    return { link, code };
+    return { link, code, host: account };
 }
 
 export async function reconnect(page: Page) {

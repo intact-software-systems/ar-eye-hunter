@@ -17,12 +17,15 @@ interface Proposal {
     readonly votes: Set<string>;
 }
 
+/** Checkers is missing: its moves are in the room, and a table of this server ends a minute after a player goes away. */
+const playerHosted = Object.values(classics).filter((game) => game !== classics.checkersGame);
+
 function selectTitle(player: VerifiedPlayer): Title | undefined {
     const referee = createReferee(player);
     if (
         referee ||
         (player.count === 2 &&
-            Object.values(classics).some((game) => game.id === player.gameId && game.version === player.version))
+            playerHosted.some((game) => game.id === player.gameId && game.version === player.version))
     ) {
         return { game: player.gameId, version: player.version, referee };
     }

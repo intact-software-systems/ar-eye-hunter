@@ -38,9 +38,13 @@ test('Keep two friends together across director and private boards without scann
     test.setTimeout(130000);
     const host = await browser.newPage();
     const guest = await browser.newPage();
-    await startTable(host, guest);
+    await startTable(host, guest, /Reversi/);
     await finish(guest);
-    await suggest(guest, 'Reversi');
+    // A game of Checkers stays with the room it started in.
+    await guest.getByRole('button', { name: 'Choose another game' }).click();
+    await expect(guest.getByRole('button', { name: 'Suggest Checkers', exact: true })).toHaveCount(0);
+    await guest.getByRole('button', { name: 'Cancel' }).click();
+    await suggest(guest, 'Chess');
     await host.getByRole('button', { name: 'Decline game' }).click();
     await change([host, guest], 'Battleship');
     await host.getByRole('button', { name: 'Deploy fleet' }).click();
@@ -50,9 +54,9 @@ test('Keep two friends together across director and private boards without scann
     await host.getByRole('button', { name: /^Tile / }).first().click();
     await expect(guest.getByRole('listitem')).toHaveCount(1);
     await finish(host);
-    await change([guest, host], 'Checkers');
-    await play(host, ['a3', 'b4']);
-    await expect(guest.getByRole('listitem')).toHaveText('a3–b4');
+    await change([guest, host], 'Reversi');
+    await play(host, ['d3']);
+    await expect(guest.getByRole('listitem')).toHaveText('d3');
     await finish(host);
     await change([host, guest], '9×9 Go');
     await host.getByRole('button', { name: 'A9, empty' }).click();

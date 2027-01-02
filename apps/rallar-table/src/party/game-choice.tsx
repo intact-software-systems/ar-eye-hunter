@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { catalogue, playerCounts } from '../catalogue.ts';
+import { resolveKeptBoard } from '../kept-table/kept-table.ts';
 import type { FriendMatchProps } from '../online/online-match.tsx';
 import type { Match, TurnState } from '../table-match.ts';
 
@@ -9,7 +10,9 @@ interface ChoiceProps extends Pick<FriendMatchProps, 'connection' | 'table'> {
 export function GameChoice({ table, connection, match }: ChoiceProps) {
     const [choosing, setChoosing] = useState(false);
     const { state, offline, pending, submit } = connection;
-    const options = catalogue.filter((game) => game.id !== table.game.id && playerCounts(game).includes(table.count));
+    const options = catalogue.filter((game) =>
+        game.id !== table.game.id && playerCounts(game).includes(table.count) && !resolveKeptBoard(game)
+    );
     if (!options.length || !state || offline || state.paused) {
         return null;
     }

@@ -21,7 +21,12 @@ export function RememberOpponent({ principals, colours }: Names) {
     );
 }
 
-function SaveOpponent({ principal, colour }: { readonly principal: string; readonly colour: string; }) {
+interface SaveOpponentProps {
+    readonly principal: string;
+    readonly colour: string;
+}
+
+function SaveOpponent({ principal, colour }: SaveOpponentProps) {
     const [saved, setSaved] = useState('');
     const [error, setError] = useState(false);
     if (saved) {

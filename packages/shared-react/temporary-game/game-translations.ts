@@ -1,4 +1,4 @@
-import { englishGameMessages } from './game-messages.ts';
+import { englishGameMessages, type GameMessages } from './game-messages.ts';
 
 export const gameTranslations = {
     en: englishGameMessages,
@@ -90,4 +90,4 @@ export const gameTranslations = {
         privateLink: '参加リンク',
         invitePlayers: 'プレイヤーを招待'
     }
-} satisfies Record<'en' | 'nb' | 'ja', typeof englishGameMessages>;
+} satisfies Record<'en' | 'nb' | 'ja', GameMessages>;

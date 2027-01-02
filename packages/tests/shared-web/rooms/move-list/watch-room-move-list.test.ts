@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import { RallarRoomMoveList } from '@shared-web/browser/rooms/move-list/rallar-room-move-list.ts';
 import type { RoomMoveListPlace } from '@shared-web/browser/rooms/move-list/room-move-list-place.ts';
 import { ServerRoomMoveList } from '@shared-web/browser/rooms/move-list/server-room-move-list.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -66,15 +67,15 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function watch(signal?: AbortSignal): () => void {
+function watch(): () => void {
     const browser = Object.assign(push, { auth: { onChange: () => () => undefined } });
-    return new ServerRoomMoveList(browser, room).watch((update) => updates.push(update), signal);
+    return new ServerRoomMoveList(browser, room).watch((update) => updates.push(update));
 }
 
 /** Watches the list and then misses the notice of a change that this page asks for. */
-async function changeUnnoticed(change: RoomMoveListChange, answer: () => RoomMoveListChange.Outcome, signal?: AbortSignal): Promise<() => void> {
+async function changeUnnoticed(change: RoomMoveListChange, answer: () => RoomMoveListChange.Outcome): Promise<() => void> {
     const moveList = new ServerRoomMoveList(Object.assign(push, { auth: { onChange: () => () => undefined } }), room);
-    const stop = moveList.watch((update) => updates.push(update), signal);
+    const stop = moveList.watch((update) => updates.push(update));
     await vi.waitFor(() => expect(updates).toHaveLength(1));
     vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => init?.method === 'POST' ? Response.json(answer()) : stored.fetch(path));
     vi.useFakeTimers();
@@ -195,22 +196,35 @@ it('turns stale after a failed read and continues with the first move not delive
     stop();
 });
 
-it('sends no request while nothing happens or another room changes, and stops with its signal', async () => {
-    const controller = new AbortController();
-    watch(controller.signal);
+it('sends no request while nothing happens or another room changes, and nothing once it stopped', async () => {
+    const stop = watch();
     await vi.waitFor(() => expect(updates).toHaveLength(1));
     vi.useFakeTimers();
     notify('room-2');
     await vi.advanceTimersByTimeAsync(600_000);
     vi.useRealTimers();
     expect(stored.reads).toEqual([1]);
-    controller.abort();
+    stop();
     stored.append(1);
     notify();
     push.reopen();
     await settle();
     expect(stored.reads).toEqual([1]);
     expect(updates).toHaveLength(1);
+});
+
+it('stops with its signal, and does not start under one that was aborted', async () => {
+    const browser = Object.assign(push, { auth: { onChange: () => () => undefined } }) as object as RallarRoomMoveList.Browser;
+    const moveList = new RallarRoomMoveList(browser, room, { place: 'server' });
+    const controller = new AbortController();
+    moveList.watch((update) => updates.push(update), { signal: controller.signal });
+    await vi.waitFor(() => expect(updates).toHaveLength(1));
+    controller.abort();
+    stored.append(1);
+    notify();
+    await settle();
+    expect(stored.reads).toEqual([1]);
+    expect(() => moveList.watch(() => {}, { signal: controller.signal })).toThrow();
 });
 
 it('reads the list after an answer that it does not show yet, although no notice came', async () => {
@@ -277,14 +291,22 @@ it('reads once for a change whose notice comes after its answer', async () => {
 });
 
 it('reads nothing for an answer once the watch stopped', async () => {
-    const controller = new AbortController();
-    const stop = await changeUnnoticed({ action: 'append', listId: 'list-1', expectedNumber: 1, value: 'list-1' }, () => {
-        setTimeout(() => controller.abort(), 200);
+    const moveList = new ServerRoomMoveList(Object.assign(push, { auth: { onChange: () => () => undefined } }), room);
+    const stop = moveList.watch((update) => updates.push(update));
+    await vi.waitFor(() => expect(updates).toHaveLength(1));
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (init?.method !== 'POST') {
+            return stored.fetch(path);
+        }
         stored.append(1);
-        return { status: 'appended', move: stored.moves[0] };
-    }, controller.signal);
-    expect(stored.reads).toEqual([1]);
+        return Response.json({ status: 'appended', move: stored.moves[0] });
+    });
+    vi.useFakeTimers();
+    const change = { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'list-1' } as const;
+    await moveList.change({ change, requestId: 'move-list-request-0001', signal: undefined });
     stop();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(stored.reads).toEqual([1]);
 });
 
 it('reads nothing after an answer that the shown list explains', async () => {

@@ -21,13 +21,11 @@ export async function gatherRallarTable(
             path: toAccountAddress('/', accountInvitationCode),
             shownWithinMs: SEATED_WITHIN_MS
         }));
-    await host.getByRole('button', { name: 'Ready' }).click();
     await asPlayer(2, 'join the table', async () => {
         await guest.goto(toAccountAddress(link, accountInvitationCode));
         await register(guest, SEATED_WITHIN_MS);
         await guest.getByLabel('Join code').fill(code);
         await guest.getByRole('button', { name: 'Join table' }).click();
-        await guest.getByRole('button', { name: 'Ready' }).click();
     });
     await expect(host.getByText('Your turn', { exact: true })).toBeVisible({
         timeout: SEATED_WITHIN_MS

@@ -40,16 +40,12 @@ export class ApiHttpError extends Error {
 
 /** Whether the server refused with this status, also when the refusal is the cause of another error. */
 export function hasApiErrorStatus(error: Error, status: number): boolean {
-    const seen = new Set<Error>();
-    let cause: Error | undefined = error;
-    while (cause !== undefined && !seen.has(cause)) {
-        if (cause instanceof ApiHttpError && cause.status === status) {
-            return true;
-        }
-        seen.add(cause);
-        cause = cause.cause instanceof Error ? cause.cause : undefined;
-    }
-    return false;
+    return findApiHttpError(error, (refusal) => refusal.status === status) !== undefined;
+}
+
+/** Whether a policy of the server denied a change with this code, also when the denial is the cause of another error. */
+export function hasApiDenialCode(error: Error, code: string): boolean {
+    return findApiHttpError(error, ({ mutationFailure }) => mutationFailure?.denial?.code === code) !== undefined;
 }
 
 export function readApiPolicyError<T>(
@@ -60,14 +56,17 @@ export function readApiPolicyError<T>(
 
 /** The player-facing message a 429 rate-limit refusal carries, found anywhere in the error's cause chain. */
 export function readRateLimitedMessage(error: Error): string | undefined {
+    return findApiHttpError(error, ({ status, mutationFailure }) => status === 429 && mutationFailure !== undefined)
+        ?.mutationFailure?.message;
+}
+
+function findApiHttpError(error: Error, isMatch: (error: ApiHttpError) => boolean): ApiHttpError | undefined {
     const seen = new Set<Error>();
-    let cause: Error | undefined = error;
-    while (cause !== undefined && !seen.has(cause)) {
-        if (cause instanceof ApiHttpError && cause.status === 429 && cause.mutationFailure !== undefined) {
-            return cause.mutationFailure.message;
+    for (let cause: Error['cause'] = error; cause instanceof Error && !seen.has(cause); cause = cause.cause) {
+        if (cause instanceof ApiHttpError && isMatch(cause)) {
+            return cause;
         }
         seen.add(cause);
-        cause = cause.cause instanceof Error ? cause.cause : undefined;
     }
     return undefined;
 }

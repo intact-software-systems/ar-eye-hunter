@@ -30,7 +30,7 @@ test('mobile host can hide the join code, enlarge the QR and share a fresh table
 });
 
 test('manual sharing remains available after an invitation image error', async ({ page }) => {
-    const { link, code } = await createInvitation(page, checkersTitle);
+    const { link, code } = await createInvitation(page, /Reversi/);
     await page.getByRole('button', { name: 'Hide code' }).click();
     await page.getByRole('img', { name: 'Table invitation QR code' }).dispatchEvent('error', { bubbles: false });
     await expect(page.getByRole('status')).toContainText('QR unavailable');

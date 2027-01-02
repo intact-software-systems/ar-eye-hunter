@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import type { RoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 

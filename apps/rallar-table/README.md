@@ -175,16 +175,56 @@ Use a separate browser profile or device per player. Choose **Friend**, select
 the table size where offered and choose **Host private table**. Hosting and
 joining use temporary accounts scoped to one unlisted room. Open **Invite
 players** to share the private link or QR code. Guests choose **Join private
-table**. Everyone chooses **Ready**. Reload in the same browser to recover an
-active seat. Keep the invitation private. Camera frames are decoded locally.
+table**. Everyone chooses **Ready**, except in Checkers, which starts once both players are there.
+Reload in the same browser to recover an active seat. Keep the invitation private. Camera frames are decoded locally.
 
 For account play, choose **Use a Rallar account**, sign in and create a table.
 Share its link and join code separately. The recipient signs in and enters the code.
 
+### Checkers with a friend stays when you leave
+
+The server keeps the moves of friend Checkers in the room's move list. Nobody hosts, so either
+phone can lock and either page can close, also both at once. The page says whose turn it is and
+when your friend is away. Your own move still counts. Return with **Continue Checkers** in the library: with an
+account on any device where you are signed in, as a guest in the same browser. The button names the friend if you
+remembered them on this device, and says when the table was opened. When your stored sign-in has ended, the library
+offers **Sign in to continue your games**. When it ends while the board is open, sign in right there and the game comes back.
+
+The table is kept from the moment you create or join it. Create it, send the link, close the page and come back later:
+a friend who opens the link first reads that you have to open the game too. One device at a time holds your seat. A second
+one tells you so, and can take over after the first left, or about two minutes after it lost its connection.
+
+**← Library** leaves the page and keeps the game. It waits for a move that is still on its way, and you can leave at once.
+**End game** asks once more and ends it for both. Before the start the button reads **Close table**: the creator closes the table
+with it, and a friend only gives up the seat, so the creator keeps waiting and the link still works. If you leave before the server
+answered, the page waits for at most three seconds. Without a confirmation it says so, and a game that did not end is still under **Continue Checkers**. An invitation
+through **Play with friends** has no link, so there the table ends when the friend leaves before the start.
+A friend who is away reads so when they continue. You can have several games at once. A rematch is a move in the
+same list: it can wait for an away friend, the seats stay and the colours swap.
+
+**Tell me when it’s my turn**, at the board, sends this device a notification when your friend has played while you are away.
+Tap it and the game opens, also from a locked phone, and after the sign-in when yours has ended. If another game is open in
+Rallar Table, a move that is on its way is sent first. A game that would end, and an invitation you have open, ask you first. The choice is for one table on one device.
+**Stop telling me** and **End game** turn it off. So does **Sign out** when the server can be reached: the page says
+**Signing out…** for that, for at most about three seconds. If you close the tab before that is done, or the server cannot be reached,
+this device can still get notifications for the account that signed out, until that player gives up the seat or turns them off here.
+The page also says when the server did not confirm the end of the sign-in itself, unless you have signed in again by then.
+On iPhone and iPad this works only in the app on the Home Screen: save it first, close the page, then sign in there. A guest's private table stays in the browser where it was opened.
+The button is missing when the server has no [Web Push key](#table-ready-alerts), and until all Table windows were
+closed once after an update.
+
+- Both players must be there together once, for the start.
+- An account table stays until somebody ends it. A private table ends 4 hours after it was opened, and not earlier
+  when both players are away.
+- The link and code of an account table show only on the page that created it. Keep what you sent, or close the table
+  and create a new one.
+- A table takes 2,000 moves over all its games. After that the page asks you to end the game and open a new table.
+- **Choose another game** neither offers Checkers nor appears in it, because its moves belong to one room and one game.
+
 After a result, use **Remember opponent on this device** and give the person a local name.
 Both players can open **Play with friends**. Select a title and invite a saved player.
 Keep that page open while the recipient accepts or declines. The offer lasts up to five
-minutes and lapses after ten seconds without sender contact. Both people choose **Ready**.
+minutes and lapses after ten seconds without sender contact. Both people choose **Ready**, except in Checkers.
 If delivery is unavailable, create a QR table and share the code separately.
 
 For the same group, use **Choose another game** after a result. Everyone must agree.
@@ -199,13 +239,13 @@ Route /api (including WebSockets) to Rallar and both /table-play and /table-offe
 The Vite dev and preview configurations attach that server automatically. A static build by
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
-The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
+The original two-seat games except Checkers, and Backgammon and Kalah, trust the creator's browser. Keep it open.
 For the six games above, Mist Patrol, Signal Runs, Harbor Tiles, Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
 referees play and keeps each match in memory. Everyone must vote
-to rotate seats. Leaving ends the table. A page that lost its connection returns by itself. It has one minute.
+to rotate seats. Leaving ends the table, except in Checkers. A page that lost its connection returns by itself. It has one minute.
 In the games that trust the creator's browser, the guest waits one minute for a creator who is gone without leaving
 the table, and a move made while the other player is away is sent when that player is back.
-No ranked play, durable saves or mixed computer and human rooms are provided.
+No ranked play, durable saves of other games or mixed computer and human rooms are provided.
 
 ## Install on a phone
 
@@ -537,6 +577,9 @@ their own deadlines. Releasing an unfinished table awards no points.
   [TableAlertsOpened](src/game-night/alerts/table-alerts-opened.tsx). Seating
   refreshes the private offer before presenting a claim. [SendPlace](src/game-night/transfer/send-place.tsx)
   and [ReceiveTransfer](src/game-night/transfer/receive-transfer.tsx) move a visit.
+- [useTurnAlerts](src/kept-table/turn-alerts/use-turn-alerts.ts) manages the consent of a friend table. The worker forwards a tap to
+  [useTappedTable](src/kept-table/turn-alerts/tapped-table.tsx), which leaves the screen and opens the table. With several tabs it
+  asks each one whether it [holds friend play](src/online/hold-friend-play.ts).
 - [useRound](src/game-night/use-round.ts) connects a player or watcher and closes
   that socket on exit. [EventCourts](server/event-courts.ts) checks
   [access](server/verify-round.ts) and retires old rounds on rotation.

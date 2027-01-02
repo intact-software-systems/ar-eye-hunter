@@ -1,23 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
-import { leaveTable, resumeTable, startAccount, type TableRoom } from './table-room.ts';
+import type { HeldTable } from './kept-table/held-table.ts';
+import { resumeTable } from './kept-table/resume-table.ts';
+import { friendPlayLock } from './online/friend-play-lock.ts';
+import { holdFriendPlay } from './online/hold-friend-play.ts';
+import { startAccount, type TableRoom } from './table-room.ts';
 
 interface LobbySession {
+    readonly held: HeldTable;
     /** The lobby is gone, and its table and guest session have been left. */
     closed(): void;
     setUser(user: string | undefined): void;
     setBusy(busy: boolean): void;
     setError(error: string): void;
-    setTable(table: TableRoom): void;
+    /** Shows the table, or says why there is none. */
+    open(opened: Either<string, TableRoom>): void;
 }
 
-export function useLobbySession({ closed, setUser, setBusy, setError, setTable }: LobbySession) {
+export function useLobbySession({ held, closed, setUser, setBusy, setError, open }: LobbySession) {
     const [lifetime] = useState(() => new AbortController());
     const pending = useRef<Promise<void> | undefined>(undefined);
-    const current = useRef<TableRoom | undefined>(undefined);
     useEffect(() => {
         const unmounted = Promise.withResolvers<void>();
         const { signal } = lifetime;
@@ -31,16 +36,14 @@ export function useLobbySession({ closed, setUser, setBusy, setError, setTable }
                 return;
             }
             setUser(username);
-            await restoreVisit(signal, setError, (table) => {
-                current.current = table;
-                setTable(table);
-            });
+            const visit = gameNightNavigation.friendTable;
+            if (visit) {
+                open(await resumeTable(visit, signal));
+            }
             setBusy(false);
             await unmounted.promise;
             await pending.current;
-            if (current.current) {
-                await leaveTable(current.current);
-            }
+            await held.leave();
         }
 
         void requestSession(signal, setError, holdSession).catch((cause) => {
@@ -60,7 +63,7 @@ export function useLobbySession({ closed, setUser, setBusy, setError, setTable }
             unmounted.resolve();
         };
     }, [lifetime]);
-    return { lifetime, pending, current };
+    return { lifetime, pending };
 }
 
 async function requestSession(
@@ -72,42 +75,14 @@ async function requestSession(
         setError('Friend play needs a secure browser connection with Web Locks.');
         return;
     }
-    const name = 'rallar-table:online';
-    await navigator.locks.request(name, { ifAvailable: true }, (lock) => {
+    await navigator.locks.request(friendPlayLock, { ifAvailable: true }, (lock) => {
         if (signal.aborted) {
             return;
         }
         if (lock) {
-            return holdSession();
+            return holdFriendPlay(holdSession);
         }
         setError('Friend play is already open in another tab. Waiting for it to close.');
-        return navigator.locks.request(name, { signal }, holdSession);
+        return navigator.locks.request(friendPlayLock, { signal }, () => holdFriendPlay(holdSession));
     });
-}
-
-async function restoreVisit(
-    signal: AbortSignal,
-    setError: LobbySession['setError'],
-    setTable: LobbySession['setTable']
-) {
-    const visit = gameNightNavigation.friendTable;
-    if (visit) {
-        const table = await resumeTable(visit, signal).catch((error) => {
-            if (
-                !signal.aborted && error instanceof Error &&
-                [403, 404, 410].some((status) => hasApiErrorStatus(error, status))
-            ) {
-                return undefined;
-            }
-            throw error;
-        });
-        signal.throwIfAborted();
-        if (table) {
-            setTable(table);
-        }
-        else {
-            gameNightNavigation.rememberFriendTable(undefined);
-            setError('Cannot resume this table. Please join again.');
-        }
-    }
 }

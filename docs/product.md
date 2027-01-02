@@ -347,8 +347,9 @@ the same answer. Everything else a turn needs comes with the match:
 - A page without a seat, such as a spectator's or one that came after the start, shows the match and sends nothing. Its `seat` is `null`.
 - `match.play(value)` sends this player's move after the moves shown now. Without an answer it goes out again by itself, with the same
   request ID, so it counts once. A move that another one overtook is not sent again: the view says so in `refusal`.
+  `match.play(value, { alertSeats })` names the seats that wait for it, as `moveList.append` does.
 - A game that deals hidden values gives `findDeal(moves)`, a pure function that returns the number of the deal in play, or `null`.
-  `match.deal({ values, pass })` and `match.pass(deal, values)` go out like a move, and `match.play(value, proof)` adds a proof. When
+  `match.deal({ values, pass })` and `match.pass(deal, values)` go out like a move, and `match.play(value, { proof })` adds a proof. When
   two players deal at once the second deal is dropped without a word. The view's `share` is what this player's seat holds after the
   moves shown. It is read once after the deal and once after the passing, and `null` meanwhile.
 - When the match is over, each page reports `{ standings: [{ principalId, rank }, …] }` by itself. A page that was closed reports
@@ -379,8 +380,10 @@ only watched the match before gets one. The call keeps waiting until enough play
 first sends its own report on the finished match. Until it opens, the pages keep showing the finished match. The page of a spectator shows the moves, and never
 opens a list.
 
-In React, `useRoomMatch(seat, options)` from `@shared-react/temporary-game/use-room-match.ts` does this for a seat in a court or in a
-private room with the list on the server, and takes the seat again after the page was hidden or offline. An event's court room has
+In React, `useRoomMatch(place, options)` from `@shared-react/room-match/use-room-match.ts` does this with the list on the server, and
+takes the place again after the page was hidden or offline. `place` names the room, the session, the match and the way back.
+`toTemporaryGamePlace(seat)` from `@shared-react/temporary-game/to-temporary-game-place.ts` makes it for a seat in a court or in a private
+room; keep the object with `useMemo`. An event's court room has
 nobody who may take the host's seat, so its list does not run in a browser.
 
 ## Temporary games and pickup events

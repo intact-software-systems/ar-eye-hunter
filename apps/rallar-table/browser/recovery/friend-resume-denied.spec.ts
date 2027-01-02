@@ -13,7 +13,9 @@ test('a deleted room or revoked presence clears the saved table and leaves frien
     await host.route('**/groups/*/sessions/*/requests/*', (route) => route.fulfill({ status: 403 }));
     await Promise.all([guest.reload(), host.reload()]);
     for (const page of [guest, host]) {
-        await expect(page.getByRole('alert')).toHaveText('Cannot resume this table. Please join again.');
+        await expect(page.getByRole('alert')).toHaveText(
+            'Cannot resume this table. It was ended, or its time is over.'
+        );
         await expect(page.getByRole('button', { name: 'Join table' })).toBeEnabled();
         await page.reload();
         await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();

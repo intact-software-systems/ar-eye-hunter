@@ -24,6 +24,9 @@ test('Remember an opponent, choose a fresh game, decline then accept after reloa
     for (const page of [guest, host]) {
         await page.getByRole('button', { name: 'Game library' }).click();
         await page.reload();
+        if (page === host) {
+            await expect(page.getByRole('button', { name: 'Continue Checkers with Robin' })).toBeVisible();
+        }
         await page.getByRole('button', { name: 'Play with friends' }).click();
     }
     await expect(guest.getByText('Robin')).toHaveCount(0);

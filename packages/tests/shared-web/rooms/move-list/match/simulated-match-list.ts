@@ -214,8 +214,8 @@ export class SimulatedCourt {
         await this.advance(100);
     }
 
-    async play(name: string, value: ApiJsonValue): Promise<void> {
-        this.pages.get(name)!.match.play(value);
+    async play(name: string, value: ApiJsonValue, alertSeats?: readonly number[]): Promise<void> {
+        this.pages.get(name)!.match.play(value, alertSeats && { alertSeats });
         await this.advance(100);
     }
 

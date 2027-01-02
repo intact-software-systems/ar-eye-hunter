@@ -12,7 +12,7 @@ export type OpenTable = (signal: AbortSignal) => Promise<Either<string, TableRoo
 export function invite(game: TableRoom['game'], recipient: string, cancel: AbortSignal): OpenTable {
     return async (lifetime) => {
         const signal = AbortSignal.any([lifetime, cancel]);
-        const room = await openRoom({ game, signal, playerCount: 2, joinMode: 'invite-only' });
+        const room = await openRoom({ game, playerCount: 2, joinMode: 'invite-only' }, signal);
         const { groupId } = room.roomRef;
         let accepted = false;
         try {
@@ -70,7 +70,12 @@ export function accept(offer: Offer): OpenTable {
             return Either.ofLeft('Invitation expired or rules changed.');
         }
         const { groupId } = offer;
-        const { group } = await rallar.rooms.join({ roomRef: { ...scope, groupId }, participation: 'player', signal });
+        const { group } = await rallar.rooms.join({
+            roomRef: { ...scope, groupId },
+            participation: 'player',
+            preserveCurrentMembership: true,
+            signal
+        });
         const result = await admitPlayer(group, game);
         const table = result.right;
         if (!table) {

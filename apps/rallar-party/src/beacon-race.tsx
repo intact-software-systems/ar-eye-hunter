@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 
-import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
-import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/room-match/room-match-notices.tsx';
+import type { RoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import type { RoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import type { StartedRoomMatch } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';

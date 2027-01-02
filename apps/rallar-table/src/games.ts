@@ -1,5 +1,5 @@
 // Room admission needs each game's name and rules version before loading a game's board or engine.
-export const checkersGame = { id: 'checkers', name: 'Checkers', version: 1 } as const;
+export const checkersGame = { id: 'checkers', name: 'Checkers', version: 2 } as const;
 export const morrisGame = { id: 'nine-mens-morris', name: 'Nine Men’s Morris', version: 1 } as const;
 export const reversiGame = { id: 'reversi', name: 'Reversi', version: 1 } as const;
 export const fourInARowGame = { id: 'four-in-a-row', name: 'Four in a Row', version: 1 } as const;

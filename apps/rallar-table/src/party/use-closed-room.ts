@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent } from 'react';
 
-import { rallar } from '@shared-web/browser/rallar.ts';
-
+import { useSessionEnd } from '../private/use-session-end.ts';
 import { watchWaitingRoom, type TableRoom } from '../table-room.ts';
 
 interface ClosedRoom {
@@ -20,14 +19,9 @@ export function useClosedRoom({ table, waiting, closed, lose }: ClosedRoom) {
             return watchWaitingRoom(table.room, () => end(), () => disconnect());
         }
     }, [waiting, table]);
-    useEffect(() => {
-        // A private table that closes takes the guest's session with it.
+    useSessionEnd(() => {
         if (table.temporary) {
-            return rallar.auth.onChange(({ authenticated }) => {
-                if (!authenticated) {
-                    end();
-                }
-            }, { emitCurrent: false });
+            closed();
         }
-    }, [table]);
+    });
 }

@@ -104,7 +104,7 @@ test('Friend diagnostics distinguish the director from the local opponent', asyn
     test.skip(!field, 'Field build only');
     test.setTimeout(60000);
     const guest = await browser.newPage();
-    const invitation = await startTable(page, guest);
+    const invitation = await startTable(page, guest, /Reversi/);
     for (const player of [page, guest]) {
         const dialog = await openDiagnostics(player);
         await expect(dialog).toContainText(

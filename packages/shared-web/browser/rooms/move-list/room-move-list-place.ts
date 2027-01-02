@@ -72,7 +72,7 @@ export interface RoomMoveListPlace {
     read(fromNumber: number, signal: AbortSignal | undefined): Promise<RoomMoveList.Read>;
     /** Only a list on the server can hide values. */
     readShare(deal: number, signal: AbortSignal | undefined): Promise<RoomShare>;
-    watch(listener: (update: RoomMoveListPlace.Update) => void, signal: AbortSignal | undefined): () => void;
+    watch(listener: (update: RoomMoveListPlace.Update) => void): () => void;
     handOver(input: RoomMoveListPlace.HandOverInput): Promise<RoomMoveListPlace.HandOver>;
     close(): void;
 }

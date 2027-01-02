@@ -1,5 +1,5 @@
-import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
-import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/room-match/room-match-notices.tsx';
+import type { RoomMatch } from '@shared-react/room-match/use-room-match.ts';
 
 import { HandControls } from './card-controls.tsx';
 import { isCard, toCardName, type Card } from './card-deck.ts';
@@ -191,8 +191,6 @@ function isTurn({ table: { turn } }: HeartsMatch, seat: Seat, hand: readonly Car
 
 function playCard({ play }: RoomMatch, match: HeartsMatch, card: Card): void {
     play({ card } satisfies HeartsMove, {
-        deal: match.deal!,
-        holds: [card],
-        lacks: computeRequiredLacks(match, card)
+        proof: { deal: match.deal!, holds: [card], lacks: computeRequiredLacks(match, card) }
     });
 }

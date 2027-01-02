@@ -27,7 +27,6 @@ export interface WatchRoomMoveListInput {
     readonly browser: ServerRoomMoveList.Browser;
     readonly room: GroupRef;
     readonly listener: (update: RoomMoveListPlace.Update) => void;
-    readonly signal: AbortSignal | undefined;
     /** Calls the listener with each answer to this page until the returned function is called. */
     readonly onAnswer: (listener: (answer: RoomMoveListAnswer) => void) => () => void;
 }
@@ -36,8 +35,7 @@ export interface WatchRoomMoveListInput {
  * Reads what is missing at the start, on each notice, after a recovery and after an answer that the list read so far does
  * not show, because its notice can be lost. A quiet list costs no request.
  */
-export function watchRoomMoveList({ browser, room, listener, signal, onAnswer }: WatchRoomMoveListInput): () => void {
-    signal?.throwIfAborted();
+export function watchRoomMoveList({ browser, room, listener, onAnswer }: WatchRoomMoveListInput): () => void {
     let last: RoomMoveListPlace.Update = toUpdate(null, null);
     let view: RoomMoveList.Read | null = null;
     let known: RoomMoveList | null = null;
@@ -62,15 +60,12 @@ export function watchRoomMoveList({ browser, room, listener, signal, onAnswer }:
             }
         }, NOTICE_WAIT_MS);
     });
-    function dispose(): void {
-        signal?.removeEventListener('abort', dispose);
+    void resource.start();
+    return () => {
         stopAnswers();
         unsubscribe();
         resource.stop();
-    }
-    signal?.addEventListener('abort', dispose, { once: true });
-    void resource.start();
-    return dispose;
+    };
 }
 
 /** `getKnown` answers the list whose moves were delivered so far: a read starts after them. */

@@ -11,7 +11,8 @@ import {
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 
 import { NightDiagnostics } from '../../diagnostics/night.ts';
-import { readAlertDevice, type AlertDevice } from './alert-device.ts';
+import { readAlertDevice, type AlertDevice } from '../../install/alert-device.ts';
+import { alertSupport } from '../../install/alert-support.ts';
 
 type ConsentAction = 'enable-court-alerts' | 'disable-court-alerts';
 
@@ -32,7 +33,7 @@ export function TableAlerts(props: TableAlertsProps) {
         const signal = AbortSignal.any([lifetime.signal, limit]);
         setDevice('checking');
         limit.addEventListener('abort', () => setDevice('unavailable'), { signal: lifetime.signal });
-        void readAlertDevice(signal).catch(() => undefined).then((result) => {
+        void readAlertDevice(alertSupport.court, signal).catch(() => undefined).then((result) => {
             // Enrollment can time out after the browser has confirmed a subscription.
             if (!lifetime.signal.aborted) {
                 setDevice(result ?? 'unavailable');

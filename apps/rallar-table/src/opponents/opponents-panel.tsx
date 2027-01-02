@@ -5,7 +5,7 @@ import { catalogue } from '../catalogue.ts';
 import type { TableRoom } from '../table-room.ts';
 import { accept, invite, offeredGame, type OpenTable } from './direct-invitation.ts';
 import type { Offer } from './offer.ts';
-import { opponents } from './opponents.ts';
+import { opponents, readOpponents } from './opponents.ts';
 import { requestOffer } from './request-offer.ts';
 import './opponents.css';
 
@@ -26,9 +26,9 @@ export function OpponentsPanel({ busy, enter }: PanelProps) {
     const [revision, setRevision] = useState(0);
     useEffect(() => {
         let active = true;
-        void opponents().then((store) => store.getEntries()).then((entries) => {
+        void readOpponents().then((entries) => {
             if (active) {
-                setSaved(entries.filter(([id, name]) => id && typeof name === 'string' && name.trim()));
+                setSaved(entries);
             }
         }).catch(() => setFailed(true));
         return () => {

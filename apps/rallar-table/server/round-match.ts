@@ -3,7 +3,7 @@ import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.t
 import { battleship } from '../src/battleship/battleship.ts';
 import { blackHole } from '../src/black-hole/black-hole.ts';
 import { checkers } from '../src/checkers/checkers.ts';
-import { isPath } from '../src/checkers/is-position.ts';
+import { isPath } from '../src/checkers/is-path.ts';
 import * as FestivalFaces from '../src/festival-faces/festival-faces.ts';
 import { fourInARow } from '../src/four-in-a-row/four-in-a-row.ts';
 import * as FourInARow from '../src/four-in-a-row/is-position.ts';

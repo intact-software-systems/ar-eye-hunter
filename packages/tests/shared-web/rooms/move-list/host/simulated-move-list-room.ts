@@ -74,7 +74,7 @@ export class SimulatedBrowser {
         this.list = room.createList(this);
         this.list.watch((update) => {
             this.updates.push(update);
-        }, undefined);
+        });
     }
 
     get last(): RoomMoveListPlace.Update {

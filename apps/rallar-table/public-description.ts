@@ -6,5 +6,8 @@ export const publicDescription = {
     objective: 'Jump your rival’s pieces and crown your kings.'
 };
 
-/** Names the rules of a court's match, in its move list and in the event's policy. */
-export const checkersRulesId = `${checkersGame.id}.v${checkersGame.version}`;
+/**
+ * Names the rules of a court's match, in its move list and in the event's policy. The game's own version also counts how
+ * two friends reach each other, which no court knows.
+ */
+export const checkersRulesId = `${checkersGame.id}.v1`;

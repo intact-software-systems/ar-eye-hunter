@@ -1,4 +1,4 @@
-import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import type { RoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import type { RoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
 
 import { beaconAliases } from '../beacon-protocol.ts';

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import type { RoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 

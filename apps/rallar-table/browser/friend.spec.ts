@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { checkersTitle, createInvitation, play, readBoard, reconnect, register, startTable } from './players.ts';
+import { endGame } from './kept-table/end-game.ts';
+import {
+    checkersTitle,
+    createInvitation,
+    play,
+    readBoard,
+    reconnect,
+    register,
+    startTable
+} from './players.ts';
 const opening = [['a3', 'b4'], ['b6', 'a5'], ['b2', 'a3'], ['a7', 'b6'], ['b4', 'c5']];
 
 async function playOpening(host: Page, guest: Page) {
@@ -65,52 +74,49 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
     await history.evaluate((list) => {
         list.scrollTop = 0;
     });
-    await guest.context().setOffline(true);
-    await expect(guest.getByText(/Reconnecting/).first()).toBeVisible();
-    expect.soft(await history.evaluate((list) => list.scrollTop)).toBe(0);
-    await guest.context().setOffline(false);
     for (const page of [host, guest]) {
         await expect(page.getByRole('button', { name: /^b2 ivory/ })).toHaveCount(1);
         await expect(page.getByRole('listitem')).toHaveText([...opening, jump].map((path) => path.join('–')));
     }
     await expect(guest.getByText('Friend’s turn', { exact: true })).toBeVisible({ timeout: 20000 });
     expect(await readBoard(guest)).toEqual(await readBoard(host));
+    await guest.context().setOffline(true);
     await host.getByRole('button', { name: 'Resign', exact: true }).click();
     await host.getByText('Confirm resignation').click();
-    await expect(guest.getByText('You won')).toBeVisible();
     await expect(host.getByText('You lost')).toBeVisible();
+    expect.soft(await history.evaluate((list) => list.scrollTop)).toBe(0);
+    await guest.context().setOffline(false);
+    await expect(guest.getByText('You won')).toBeVisible({ timeout: 30000 });
     for (const page of [host, guest]) {
         await page.getByRole('button', { name: 'Rematch' }).click();
     }
     await play(guest, ['a3', 'b4']);
     await expect(host.getByRole('listitem')).toHaveText(['a3–b4']);
-    let guestDepartures = 0;
+    let closings = 0;
     guest.on('request', (request) => {
-        if (
-            request.method() === 'POST' &&
-            /\/groups\/[^/]+\/sessions\/[^/]+\/disconnect\/requests\//.test(new URL(request.url()).pathname)
-        ) {
-            guestDepartures++;
+        if (request.method() === 'PUT' && request.postDataJSON()?.status === 'archived') {
+            closings++;
         }
     });
     await guest.setViewportSize({ width: 390, height: 844 });
-    await host.getByRole('button', { name: 'Game library' }).click();
-    const status = guest.getByRole('status');
-    await expect(status).toContainText(/Your friend left|table has closed/, { timeout: 25000 });
+    await endGame(host);
+    // The board can first say that the friend is away.
+    const status = guest.getByRole('status').filter({ hasText: 'Your friend ended the game. The table has closed.' });
+    await expect(status).toBeVisible({ timeout: 25000 });
     const ink = await guest.getByRole('heading').evaluate((heading) => getComputedStyle(heading).color);
     expect(ink).not.toBe(await guest.evaluate(() => getComputedStyle(document.documentElement).backgroundColor));
     await expect.soft(status).toHaveCSS('color', ink);
-    await expect.poll(() => guestDepartures).toBe(1);
+    await expect.poll(() => closings).toBe(1);
     await guest.getByRole('button', { name: /Game library/ }).click();
     await guest.getByRole('button', { name: 'Join with code' }).click();
     await expect(guest.getByText(/Signed in as/)).toBeVisible();
-    expect(guestDepartures).toBe(1);
+    expect(closings).toBe(1);
     await guest.close();
     await host.close();
 });
 
 test('one browser session blocks a second tab until the host finishes closing its table', async ({ page }) => {
-    const { link } = await createInvitation(page, checkersTitle);
+    const { link } = await createInvitation(page, /Reversi/);
     const other = await page.context().newPage();
     await other.goto(link);
     await expect(other.getByRole('alert')).toContainText(/already open/);
@@ -314,23 +320,19 @@ test('friends host and reopen a private table without registration', async ({ pa
     await guest.goto(invitation);
     await expect(guest.getByLabel('Username')).toHaveCount(0);
     await expect.poll(() => new URL(guest.url()).hash === '').toBe(true);
-    await expect(guest.getByText('Checkers · Open seats: 1', { exact: true })).toBeVisible();
+    await expect(guest.getByText('Checkers v2 · Open seats: 1', { exact: true })).toBeVisible();
     await guest.getByRole('button', { name: 'Join private table' }).click();
-    await guest.getByRole('button', { name: 'Ready' }).click({ timeout: 30000 });
-    await page.getByRole('button', { name: 'Ready' }).click();
     await expect(page.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 30000 });
     await play(page, ['a3', 'b4']);
     await expect(guest.getByText('Your turn', { exact: true })).toBeVisible();
     await guest.reload();
     await expect(guest.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 30000 });
 
-    const departure = guest.waitForEvent('load');
-    await guest.getByRole('button', { name: 'Game library' }).click();
-    await departure;
-    await expect(page.getByText('Your friend left. The table has closed.')).toBeVisible();
+    await endGame(guest);
+    await expect(page.getByText('Your friend ended the game. The table has closed.')).toBeVisible();
     // The guest session of the player who stays ends now. Its page waits for their choice.
     await page.waitForTimeout(2000);
-    await expect(page.getByText('Your friend left. The table has closed.')).toBeVisible();
+    await expect(page.getByText('Your friend ended the game. The table has closed.')).toBeVisible();
     await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Game library' }).click()]);
     await expect(page.getByRole('button', { name: 'Play with friends' })).toBeVisible({ timeout: 30000 });
     await guest.close();

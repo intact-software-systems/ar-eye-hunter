@@ -45,4 +45,6 @@ export const englishGameMessages = {
     invitePlayers: 'Invite players'
 };
 
-export const GameMessagesContext = createContext(englishGameMessages);
+export type GameMessages = typeof englishGameMessages;
+
+export const GameMessagesContext = createContext<GameMessages>(englishGameMessages);

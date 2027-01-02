@@ -30,7 +30,7 @@ it('plays a hand between four open pages, each with nothing but the public list 
         const { table } = match();
         const turn = table.turn ?? seats.find((seat) => hand(seat).includes('♣2'))!;
         const card = hand(turn).find((choice) => !computePlayError(table, hand(turn), choice))!;
-        pages[turn].match.play({ card }, { deal: 1, holds: [card], lacks: computeRequiredLacks(match(), card) });
+        pages[turn].match.play({ card }, { proof: { deal: 1, holds: [card], lacks: computeRequiredLacks(match(), card) } });
         await room.advance(100);
         expect(room.view(names[turn])).toMatchObject({ ownMove: null, refusal: null });
     }

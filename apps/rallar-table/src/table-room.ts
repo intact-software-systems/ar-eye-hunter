@@ -1,23 +1,26 @@
-import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { ApiHttpError, hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
+import { logoutFromApi } from '@shared-web/browser/auth/session-http-api.ts';
 import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import {
     DEFAULT_REALTIME_DATA_CHANNEL_LANE,
     rallar,
+    type RallarRoomJoinPartialFailureError,
     type RallarRoomSession,
     type RallarStartOptions
 } from '@shared-web/browser/rallar.ts';
 import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { createDefaultRallarGameLanePresets } from '@shared-web/game/mod.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { catalogue, playerCounts } from './catalogue.ts';
-import type { FriendVisit } from './game-night/game-night-navigation.ts';
+import type { catalogue } from './catalogue.ts';
+import { isTableCreator, resolvePlayerCount } from './kept-table/kept-table.ts';
+import { withdrawTurnAlerts } from './kept-table/turn-alerts/withdraw-turn-alerts.ts';
 import { leavePrivateTable } from './private/leave-private-table.ts';
-import { openPrivateTable } from './private/open-private-table.ts';
 import { invitationBase, readInvitation } from './read-invitation.ts';
 import { scope } from './table-participants.ts';
 
@@ -44,11 +47,18 @@ let setup: Promise<void> | undefined;
 
 export async function startAccount(signal: AbortSignal) {
     setup ??= rallar.setup({ ...scope, apiBaseUrl: location.origin, start }).then(() => {}).catch((error) => {
-        setup = undefined;
-        throw error;
+        // The stored login has ended, and the page is set up for another one.
+        if (!hasApiErrorStatus(toError(error), 401)) {
+            setup = undefined;
+            throw error;
+        }
     });
     await setup;
     signal.throwIfAborted();
+    // An earlier lobby of this page disconnected to keep a game.
+    if (rallar.session() && !rallar.isConnected()) {
+        await rallar.start({ ...start, signal });
+    }
     return rallar.session()?.username;
 }
 
@@ -76,36 +86,90 @@ export async function authenticate(
     return Either.ofRight(result.session.username);
 }
 
-export async function logout(signal: AbortSignal) {
-    await rallar.auth.logout({ signal });
+/** Ends the login on this device. Answers the one that the server still has to end. */
+export async function endLogin(): Promise<AuthSession | undefined> {
+    await withdrawTurnAlerts();
+    const login = rallar.session();
+    await rallar.auth.endLocalSession().catch((error) => {
+        // A clean-up that failed leaves no login behind.
+        if (rallar.session()) {
+            throw error;
+        }
+    });
+    return login;
+}
+
+/**
+ * Takes no signal of the page: a request that was given up would leave the login in force at the server. A login that the
+ * server no longer knows has ended already.
+ */
+export async function revokeLogin(authSession: AuthSession): Promise<void> {
+    await logoutFromApi({ requestId: crypto.randomUUID(), authSession }).catch((error) => {
+        if (!hasApiErrorStatus(toError(error), 401)) {
+            throw error;
+        }
+    });
 }
 
 interface RoomOptions {
     readonly game: TableRoom['game'];
-    readonly signal: AbortSignal;
     readonly playerCount: number;
     readonly joinMode: 'code' | 'invite-only';
 }
-export async function openRoom({ game, signal, playerCount, joinMode }: RoomOptions) {
-    const created = await rallar.rooms.createAndSwitch({
-        ...scope,
-        displayName: game.name,
-        metadata: { gameId: game.id, rulesVersion: game.version, playerCount },
-        joinMode,
-        directoryListing: 'unlisted',
-        maxMembers: playerCount,
-        maxSpectators: 0,
-        maxSessionsPerMember: 1,
-        signal
-    });
-    return rallar.rooms.session(created.group);
+
+/**
+ * Rejects at once when the player leaves. The request goes on without `signal`, because the server can have the room
+ * already, and only its answer names the room. That room then closes, whatever the page opened meanwhile.
+ */
+export async function openRoom(options: RoomOptions, signal: AbortSignal): Promise<RallarRoomSession> {
+    signal.throwIfAborted();
+    const opened = Promise.withResolvers<RallarRoomSession>();
+    signal.addEventListener('abort', () => opened.reject(signal.reason), { once: true });
+    void createRoom(options).then(async (room) => {
+        if (signal.aborted) {
+            await rallar.rooms.archive(room.roomRef);
+        }
+        else {
+            opened.resolve(room);
+        }
+    }).catch(opened.reject);
+    return await opened.promise;
 }
+
+/** Leaves no room behind that the server created and the page could not enter. */
+async function createRoom({ game, playerCount, joinMode }: RoomOptions): Promise<RallarRoomSession> {
+    try {
+        const created = await rallar.rooms.create({
+            ...scope,
+            displayName: game.name,
+            metadata: { gameId: game.id, rulesVersion: game.version, playerCount },
+            joinMode,
+            directoryListing: 'unlisted',
+            maxMembers: playerCount,
+            maxSpectators: 0,
+            maxSessionsPerMember: 1
+        });
+        return rallar.rooms.session(created.group);
+    }
+    catch (cause) {
+        const error = toError(cause);
+        if (isCreatedRoomFailure(error)) {
+            await rallar.rooms.archive(error.joinedRoom.group);
+        }
+        throw error;
+    }
+}
+
+function isCreatedRoomFailure(error: Error): error is RallarRoomJoinPartialFailureError {
+    return error.name === 'RallarRoomJoinPartialFailureError';
+}
+
 export async function createTable(
     game: TableRoom['game'],
     signal: AbortSignal,
     playerCount = 2
 ): Promise<Either<string, TableRoom>> {
-    const room = await openRoom({ game, signal, playerCount, joinMode: 'code' });
+    const room = await openRoom({ game, playerCount, joinMode: 'code' }, signal);
     try {
         const code = await rallar.rooms.rotateJoinCode(room.roomRef, { signal });
         const link = toRoomEntryUrl(invitationBase().href, {
@@ -145,86 +209,44 @@ export async function joinTable(form: FormData, signal: AbortSignal): Promise<Ei
         roomRef: destination.roomRef,
         joinCode: String(form.get('code')).trim(),
         participation: 'player',
+        preserveCurrentMembership: true,
         signal
     });
     return admitPlayer(group, game);
 }
-function readPlayerCount(group: GroupSnapshot['group'], game: TableRoom['game']) {
-    if (
-        group.maxMembers !== null && playerCounts(game).includes(group.maxMembers) &&
-        group.metadata.playerCount === group.maxMembers && group.metadata.gameId === game.id &&
-        group.metadata.rulesVersion === game.version
-    ) {
-        return group.maxMembers;
-    }
-}
-
 export async function admitPlayer(
     group: GroupSnapshot['group'],
     game: TableRoom['game']
 ): Promise<Either<string, TableRoom>> {
     const room = rallar.rooms.session(group);
-    const count = readPlayerCount(group, game);
+    const count = resolvePlayerCount(group, game);
     if (count === undefined) {
         await room.leave();
         return Either.ofLeft(
             group.metadata.gameId === game.id
-                ? 'The rules have changed. Update both browsers and create a new table.'
+                ? 'The rules have changed. Reload the page on both devices and create a new table.'
                 : 'This table is for a different game. Use the original link from your friend.'
         );
     }
-    return Either.ofRight({ room, game, count, creator: false });
+    return Either.ofRight({ room, game, count, creator: isTableCreator(group, rallar.session()?.clientId) });
 }
 
-export async function leaveTable(table: TableRoom) {
+export async function leaveTable(table: TableRoom, signal?: AbortSignal) {
     if (table.temporary) {
-        await leavePrivateTable(table);
+        await leavePrivateTable(table, signal);
     }
-    else if (table.creator) {
-        await rallar.rooms.archive(table.room.roomRef);
+    else if (isOwner(table)) {
+        await rallar.rooms.archive(table.room.roomRef, { signal });
     }
     else {
-        await table.room.leave();
+        await table.room.leave({ signal });
     }
 }
 
-export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Promise<TableRoom | undefined> {
-    if (visit.privateSeat === 'waiting' || visit.privateSeat === 'playing') {
-        const table = await openPrivateTable({ kind: 'return', roomRef: { ...scope, groupId: visit.groupId } }, signal);
-        if (rallar.session()?.clientId !== visit.principalId) {
-            return;
-        }
-        return visit.privateSeat === 'playing' ? { ...table, resuming: { series: visit.series } } : table;
-    }
-    if (rallar.session()?.clientId !== visit.principalId) {
-        return;
-    }
-    const roomRef = { ...scope, groupId: visit.groupId };
-    const room = rallar.rooms.session(roomRef);
-    await room.refresh({ signal });
-    const snapshot = room.snapshot();
-    if (
-        !snapshot || snapshot.group.status !== 'active' || snapshot.group.eventRoom ||
-        !snapshot.members.some((member) =>
-            member.principalId === visit.principalId && member.status === 'active' && member.role !== 'spectator'
-        )
-    ) {
-        return;
-    }
-    const { group } = snapshot;
-    const game = catalogue.find((entry) => entry.id === group.metadata.gameId);
-    const count = game && readPlayerCount(group, game);
-    if (!game || count === undefined) {
-        return;
-    }
-    await rallar.rooms.enter({ roomRef, presenceOnly: true, leaveCurrent: false, signal });
-    return {
-        room,
-        game,
-        creator: group.ownerPrincipalId === visit.principalId,
-        count,
-        resuming: { series: visit.series }
-    };
+/** The page forgets a room that it heard nothing of for a while, and then knows only who created the table. */
+function isOwner({ room, creator }: TableRoom): boolean {
+    const group = room.snapshot()?.group;
+    return group ? isTableCreator(group, rallar.session()?.clientId) : creator;
 }
 
 export async function reconnectTable(room: RallarRoomSession, signal: AbortSignal) {

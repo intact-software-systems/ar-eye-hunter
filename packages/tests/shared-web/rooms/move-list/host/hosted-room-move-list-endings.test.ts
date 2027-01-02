@@ -66,7 +66,7 @@ describe('a closed list', () => {
         list.close();
         await expect(list.read(1)).rejects.toThrow(/closed/);
         await expect(list.handOver({ principalId: null })).rejects.toThrow(/closed/);
-        expect(() => list.watch(() => {}, undefined)).toThrow(/closed/);
+        expect(() => list.watch(() => {})).toThrow(/closed/);
         expect(() => room.browser('ben').append(1, 'move 1')).toThrow(/closed/);
         room.leave('ada');
         await room.advance(90_000);

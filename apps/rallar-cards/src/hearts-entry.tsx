@@ -1,7 +1,10 @@
+import { useMemo } from 'react';
+
 import { CatalogueBrand } from '@shared-react/game-catalogue/game-catalogue.tsx';
+import { useRoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import { GameInvitations } from '@shared-react/temporary-game/game-invitations.tsx';
 import { GuestEntry, SeatedGame } from '@shared-react/temporary-game/temporary-game.tsx';
-import { useRoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import { toTemporaryGamePlace } from '@shared-react/temporary-game/to-temporary-game-place.ts';
 import { readTemporaryGameCourt, type TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
 
 import { cardsScope, heartsRulesId, publicArtwork, publicDescription } from '../public-description.ts';
@@ -48,7 +51,8 @@ export function HeartsEntry() {
 }
 
 function HeartsSeat({ seat }: { readonly seat: TemporaryGameSeat; }) {
-    const match = useRoomMatch(seat, matchOptions);
+    const place = useMemo(() => toTemporaryGamePlace(seat), [seat]);
+    const match = useRoomMatch(place, matchOptions);
     return (
         <>
             {match ? <HeartsRoom {...match} /> : <p role="status">Checking your seat…</p>}

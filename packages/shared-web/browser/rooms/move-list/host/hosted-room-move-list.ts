@@ -110,18 +110,12 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         return Promise.reject(new Error('A room move list in a browser deals no values.'));
     }
 
-    watch(listener: (update: RoomMoveListPlace.Update) => void, signal: AbortSignal | undefined): () => void {
-        signal?.throwIfAborted();
+    watch(listener: (update: RoomMoveListPlace.Update) => void): () => void {
         this.participate();
         const watcher: Watcher = { listener, delivery: NO_HOSTED_ROOM_MOVE_LIST_DELIVERY };
-        const stop = (): void => {
-            this.watchers.delete(watcher);
-            signal?.removeEventListener('abort', stop);
-        };
-        signal?.addEventListener('abort', stop, { once: true });
         this.watchers.add(watcher);
         this.deliver(watcher);
-        return stop;
+        return () => this.watchers.delete(watcher);
     }
 
     async handOver({ principalId, signal }: RoomMoveListPlace.HandOverInput): Promise<RoomMoveListPlace.HandOver> {

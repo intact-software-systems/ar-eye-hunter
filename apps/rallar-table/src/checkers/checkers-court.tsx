@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 
-import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
+import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/room-match/room-match-notices.tsx';
+import { useRoomMatch, type RoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import { readSavedRoom, SeatedGame, useTemporaryGameNavigation } from '@shared-react/temporary-game/temporary-game.tsx';
-import { useRoomMatch, type RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import { toTemporaryGamePlace } from '@shared-react/temporary-game/to-temporary-game-place.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import {
     readTemporaryGameCourt,
@@ -15,8 +16,9 @@ import { toResultLabel, type Match, type Seat } from '../table-match.ts';
 import { scope } from '../table-participants.ts';
 import { CheckersBoard } from './checkers-board.tsx';
 import { CheckersHelp } from './checkers-game.tsx';
+import type { CheckersMove } from './checkers-move.ts';
 import { colours, type Position } from './checkers.ts';
-import { computeCheckersRanks, replayCheckersCourt, type CheckersCourtMove } from './replay-checkers-court.ts';
+import { computeCheckersRanks, replayCheckersCourt } from './replay-checkers-court.ts';
 
 const courtOptions = { rulesId: checkersRulesId, computeRanks: computeCheckersRanks };
 
@@ -51,7 +53,8 @@ export function CheckersCourt() {
 }
 
 function CourtTable({ seat }: { readonly seat: TemporaryGameSeat; }) {
-    const court = useRoomMatch(seat, courtOptions);
+    const place = useMemo(() => toTemporaryGamePlace(seat), [seat]);
+    const court = useRoomMatch(place, courtOptions);
     return court ? <CourtBoard {...court} /> : <p role="status">Checking your seat…</p>;
 }
 
@@ -73,7 +76,7 @@ export function CourtBoard(
                     orientation={seat ?? 0}
                     disabled={!canPlay || confirm || seat !== position.side}
                     ended={!!result}
-                    onTurn={(path) => play({ path } satisfies CheckersCourtMove)}
+                    onTurn={(path) => play({ path } satisfies CheckersMove)}
                 />
             </div>
             <aside>
@@ -93,7 +96,7 @@ export function CourtBoard(
                             disabled={!canPlay}
                             confirm={confirm}
                             setConfirm={setConfirm}
-                            resign={() => play({ resign: true } satisfies CheckersCourtMove)}
+                            resign={() => play({ resign: true } satisfies CheckersMove)}
                         />
                     )}
             </aside>
