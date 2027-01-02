@@ -31,7 +31,7 @@ const PATCHES = 'plans/active/alm-edge-reliable-rtc-joint-trial';
 
 export const JOINT_TRIAL_TREE_RULES: WayTreeRules = {
     mainCommit: 'e83ba0ea35851d30d3ce6412526b24eddf3aeea0',
-    edgeCommit: 'bf7e875ba9b28db73acf96981301fbef49f6cb5a',
+    edgeCommit: '1980220ad6fbccedf22c2c92f2bc46b1b8495976',
     productPaths: [
         'apps',
         'packages/shared',
