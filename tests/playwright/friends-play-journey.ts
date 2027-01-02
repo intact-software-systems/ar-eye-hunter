@@ -14,6 +14,7 @@ export async function friendsPlayJourney(host: Page, guest: Page, game: 'arena' 
     await expect(friendsPanel(guest)).toContainText('No friends or pending requests');
     await assertIdleViewReads(host, 'social');
     await recoverTerminalFriendsFailure(host);
+    await retryUnansweredFriendsRequest(host);
     await exerciseFriendConsent(host, guest);
     await recoverFriendPresence(host, guest, game);
     await removeAndRestoreFriendship(host, guest);
@@ -53,6 +54,22 @@ async function recoverTerminalFriendsFailure(page: Page): Promise<void> {
     await page.unroute(endpoint);
     await panel.getByRole('checkbox').click();
     await expect(panel.getByRole('checkbox')).toBeChecked();
+    await panel.getByRole('checkbox').click();
+    await expect(panel.getByRole('checkbox')).not.toBeChecked();
+}
+
+async function retryUnansweredFriendsRequest(page: Page): Promise<void> {
+    const panel = friendsPanel(page);
+    const endpoint = '**/api/friends/requests/*';
+    await page.route(endpoint, (route) => route.abort('connectionrefused'));
+    await panel.getByRole('checkbox', { name: 'Share when I am online with friends', exact: true }).click();
+    await expect(panel.getByRole('alert')).toContainText(
+        'No answer from the server. Check your connection and try again.'
+    );
+    await page.unroute(endpoint);
+    await panel.getByRole('button', { name: 'Retry friends request', exact: true }).click();
+    await expect(panel.getByRole('checkbox')).toBeChecked();
+    await expect(panel.getByRole('alert')).toHaveCount(0);
     await panel.getByRole('checkbox').click();
     await expect(panel.getByRole('checkbox')).not.toBeChecked();
 }

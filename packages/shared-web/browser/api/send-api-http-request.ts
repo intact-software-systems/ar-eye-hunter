@@ -1,8 +1,10 @@
 import { browserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import { AL_TRACE_ID_HTTP_HEADER, decodeALTraceId, newALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { throwRallarValidation } from '@shared/api/rallar-validation.ts';
 
+import { toApiTransportError } from './api-transport-error.ts';
 import { ApiHttpError, type ApiHttpMethod } from './http-error.ts';
 
 export const isolatedAccountRequest = {
@@ -60,36 +62,37 @@ export function newApiRequestHeaders(options: ApiRequestOptions): Headers {
     return headers;
 }
 
-export async function readApiErrorBody(response: Response): Promise<string> {
-    try {
-        return await response.text();
-    }
-    catch {
-        return '';
-    }
+export function readApiErrorBody(response: Response): Promise<string> {
+    return response.text().catch(() => '');
 }
 
 export async function sendApiHttpRequest<TRequest, TResult>(
     input: SendApiHttpRequestInput<TRequest>
 ): Promise<TResult> {
     const options = input.options ?? {};
-    const response = await fetch(`${input.baseUrl}${input.path}`, {
+    const request = {
         method: input.method,
         ...input.isolated,
         headers: newApiRequestHeaders(options),
         signal: options.signal,
         body: toHttpRequestBody(input, options)
-    });
-    if (!response.ok) {
-        throw new ApiHttpError(
-            input.method,
-            input.path,
-            response.status,
-            await readApiErrorBody(response),
-            response.headers
-        );
+    };
+    try {
+        const response = await fetch(`${input.baseUrl}${input.path}`, request);
+        if (!response.ok) {
+            throw new ApiHttpError(
+                input.method,
+                input.path,
+                response.status,
+                await readApiErrorBody(response),
+                response.headers
+            );
+        }
+        return (await response.json()) as TResult;
     }
-    return (await response.json()) as TResult;
+    catch (error) {
+        throw toApiTransportError(error);
+    }
 }
 
 function toHttpRequestBody<TRequest>(
@@ -106,14 +109,7 @@ function toHttpRequestBody<TRequest>(
 }
 
 function toRequestIdFreeBody<TRequest>(body: TRequest, options: ApiRequestOptions): TRequest | object {
-    if (
-        !('requestId' in options) ||
-        typeof body !== 'object' ||
-        body === null ||
-        Array.isArray(body)
-    ) {
-        return body;
-    }
-
-    return Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'requestId'));
+    return 'requestId' in options && isApiJsonObject(body)
+        ? Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'requestId'))
+        : body;
 }

@@ -106,7 +106,10 @@ it('recovers a court claim after a lost response, enters as the same player and 
     });
     const first = fixture.open();
     await first.start();
-    await expect(first.enterCourt()).rejects.toThrow('claim response lost');
+    await expect(first.enterCourt()).rejects.toMatchObject({
+        message: 'No answer from the server. Check your connection and try again.',
+        cause: { message: 'claim response lost' }
+    });
     first.stop();
     const retry = fixture.open();
     await retry.start();
@@ -430,7 +433,7 @@ it('reuses a single claim identity across concurrent watchers of the same offer'
     const watchers = [fixture.open(), fixture.open()];
     try {
         await Promise.all(watchers.map((watcher) => watcher.start()));
-        await Promise.all(watchers.map((watcher) => expect(watcher.enterCourt()).rejects.toThrow('response lost')));
+        await Promise.all(watchers.map((watcher) => expect(watcher.enterCourt()).rejects.toMatchObject({ cause: { message: 'response lost' } })));
         expect(claims).toHaveLength(2);
         expect(claims[1]).toEqual(claims[0]);
     }

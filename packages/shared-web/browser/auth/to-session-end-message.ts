@@ -1,12 +1,14 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 
 import { hasApiErrorStatus, readRateLimitedMessage } from '../api/http-error.ts';
+import { isUnansweredApiRequest } from '../api/read-api-view.ts';
 import { isUnrequestedSessionEnd } from '../session/is-guest-seat-end.ts';
 import type { RallarAuthState } from '../session/rallar-auth-facade.ts';
 
 /** The server names no cause to a guest whose seat has ended, so neither does this. */
 const GUEST_SEAT_ENDED = 'Your seat has ended. Open a new invitation or sign in to continue.';
 const SESSION_ENDED = 'Your session has ended. Sign in to continue.';
+const NO_ANSWER = 'No answer from the server. Check your connection and try again.';
 
 /** What the auth change tells the player of `previous`; null when the session goes on or the player ended it. */
 export function toSessionEndNotice(previous: AuthSession | undefined, state: RallarAuthState): string | null {
@@ -22,7 +24,7 @@ export function toRequestFailureMessage(error: Error, session: AuthSession | und
     if (session !== undefined && session.guestRoom === undefined && hasApiErrorStatus(error, 401)) {
         return SESSION_ENDED;
     }
-    return readRateLimitedMessage(error) ?? error.message;
+    return readRateLimitedMessage(error) ?? (isUnansweredApiRequest(error) ? NO_ANSWER : error.message);
 }
 
 export function toSessionEndMessage(session: AuthSession): string {

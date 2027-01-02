@@ -1,7 +1,7 @@
+import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import {
     decodeApiMutationFailure,
     type ApiMutationFailure,
-    type ApiMutationFailureJsonObject,
     type ApiMutationFailureJsonValue
 } from '@shared/api/mutation/api-mutation-failure.ts';
 import type { StateErrorResponse } from '@shared/api/state-types.ts';
@@ -33,8 +33,14 @@ export class ApiHttpError extends Error {
         this.bodyText = bodyText;
         this.headers = headers;
         this.name = 'ApiHttpError';
-        this.mutationFailure = parseApiMutationFailure(bodyText);
-        this.policyError = parseApiPolicyError(bodyText);
+        try {
+            const body = JSON.parse(bodyText) as ApiMutationFailureJsonValue;
+            this.mutationFailure = decodeApiMutationFailure(body);
+            this.policyError = decodeApiPolicyError(body);
+        }
+        catch {
+            // A body that cannot be decoded, such as a proxy's page, leaves the status to say what happened.
+        }
     }
 }
 
@@ -72,35 +78,16 @@ export function readRateLimitedMessage(error: Error): string | undefined {
     return undefined;
 }
 
-function parseApiMutationFailure(bodyText: string): ApiMutationFailure | undefined {
-    try {
-        return decodeApiMutationFailure(JSON.parse(bodyText) as ApiMutationFailureJsonValue);
-    }
-    catch {
-        return undefined;
-    }
-}
-
-function parseApiPolicyError(
-    bodyText: string
+function decodeApiPolicyError(
+    body: ApiMutationFailureJsonValue
 ): (StateErrorResponse & Readonly<{ code: string; }>) | undefined {
-    try {
-        const value = JSON.parse(bodyText) as ApiMutationFailureJsonValue;
-        if (!isRecord(value) || typeof value.error !== 'string' || typeof value.code !== 'string') {
-            return undefined;
-        }
-        return {
-            error: value.error,
-            code: value.code,
-            message: typeof value.message === 'string' ? value.message : undefined,
-            details: isRecord(value.details) ? value.details : undefined
-        };
-    }
-    catch {
+    if (!isApiJsonObject(body) || typeof body.error !== 'string' || typeof body.code !== 'string') {
         return undefined;
     }
-}
-
-function isRecord(value: ApiMutationFailureJsonValue): value is ApiMutationFailureJsonObject {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
+    return {
+        error: body.error,
+        code: body.code,
+        message: typeof body.message === 'string' ? body.message : undefined,
+        details: isApiJsonObject(body.details) ? body.details : undefined
+    };
 }

@@ -1,3 +1,4 @@
+import { ApiTransportError } from '@shared-web/browser/api/api-transport-error.ts';
 import { AuthenticatedResource } from '@shared-web/browser/api/authenticated-resource.ts';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
@@ -38,6 +39,7 @@ const guest: AuthSession = {
     sessionId: 'guest-session',
     guestRoom: { applicationId: 'game', workspaceId: 'default', groupId: 'lobby' }
 };
+const NO_ANSWER = 'No answer from the server. Check your connection and try again.';
 const cleanups: (() => void)[] = [];
 afterEach(() => {
     cleanups.splice(0).forEach((cleanup) => cleanup());
@@ -422,13 +424,14 @@ describe('authenticated resource read recovery', () => {
     it('reads again after a timed-out read until the view arrives', async () => {
         const timers = createManualTimers(0);
         const test = browser(timers);
-        const reads = logReads(test, [new CommandTimedOutError(5000), new TypeError('Failed to fetch')]);
+        const reads = logReads(test, [new CommandTimedOutError(5000), new ApiTransportError('Failed to fetch')]);
         const started = test.owner.start();
         await timers.advance(0);
         await started;
-        expect(test.owner.getState()).toMatchObject({ view: null, error: 'Command timed out after 5000 ms' });
+        expect(test.owner.getState()).toMatchObject({ view: null, error: NO_ANSWER });
         await timers.advance(1000);
-        await vi.waitFor(() => expect(test.owner.getState()).toMatchObject({ view: null, error: 'Failed to fetch' }));
+        await vi.waitFor(() => expect(reads).toHaveLength(2));
+        expect(test.owner.getState()).toMatchObject({ view: null, error: NO_ANSWER });
         await timers.advance(2000);
         await vi.waitFor(() => expect(test.owner.getState()).toMatchObject({ view: { name: 'alice' }, error: null }));
         expect(reads).toEqual(['Command timed out after 5000 ms at 0', 'Failed to fetch at 1000', 'alice at 3000']);
@@ -444,7 +447,7 @@ describe('authenticated resource read recovery', () => {
         await started;
         await timers.advance(60_000);
         const stopped = browser(timers);
-        const stoppedReads = logReads(stopped, [new TypeError('Failed to fetch')]);
+        const stoppedReads = logReads(stopped, [new ApiTransportError('Failed to fetch')]);
         const restarted = stopped.owner.start();
         await timers.advance(0);
         await restarted;

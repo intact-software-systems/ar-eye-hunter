@@ -1,3 +1,5 @@
+import { isApiJsonObject } from '../api-json-value.ts';
+
 export type ApiMutationFailureJsonValue =
     | null
     | boolean
@@ -185,7 +187,7 @@ function hasExactKeys(
     value: ApiMutationFailureJsonValue,
     expectedKeys: readonly string[]
 ): value is ApiMutationFailureJsonObject {
-    if (!isRecord(value)) {
+    if (!isApiJsonObject(value)) {
         return false;
     }
     const actualKeys = Object.keys(value).toSorted();
@@ -250,9 +252,5 @@ function isApiMutationFailureJsonValue(value: ApiMutationFailureJsonValue): bool
 function isApiMutationFailureJsonObject(
     value: ApiMutationFailureJsonValue
 ): value is ApiMutationFailureJsonObject {
-    return isRecord(value) && Object.values(value).every(isApiMutationFailureJsonValue);
-}
-
-function isRecord(value: ApiMutationFailureJsonValue): value is ApiMutationFailureJsonObject {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
+    return isApiJsonObject(value) && Object.values(value).every(isApiMutationFailureJsonValue);
 }

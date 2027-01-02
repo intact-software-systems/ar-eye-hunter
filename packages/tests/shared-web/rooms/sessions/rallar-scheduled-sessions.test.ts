@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { SelectedViewWatch } from '@shared-web/browser/api/selected-view-watch.ts';
+import { sendApiHttpRequest } from '@shared-web/browser/api/send-api-http-request.ts';
 import { writeSelectedViewWatch } from '@shared-web/browser/api/write-selected-view-watch.ts';
 import { startDefaultBrowserServerClockSession } from '@shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
@@ -214,7 +215,11 @@ describe('scheduled-session browser ownership', () => {
         expect(test.owner.getState()).toMatchObject({ sessions: [], sessionsRead: false });
         test.api.list.mockRejectedValueOnce(new ApiHttpError('GET', '/sessions', 503, 'Unavailable'));
         await test.owner.start();
-        expect(test.owner.getState()).toMatchObject({ sessions: [], sessionsRead: false, error: expect.stringContaining('503') });
+        expect(test.owner.getState()).toMatchObject({
+            sessions: [],
+            sessionsRead: false,
+            error: 'No answer from the server. Check your connection and try again.'
+        });
         test.api.list.mockResolvedValue({ sessions: [], nextKey: null });
         await test.owner.refresh();
         expect(test.owner.getState()).toMatchObject({ sessions: [], sessionsRead: true, error: null });
@@ -421,6 +426,38 @@ describe('scheduled-session browser ownership', () => {
         });
         await vi.advanceTimersByTimeAsync(30_000);
         expect(test.owner.getState()).toMatchObject({ selected: preview, error: null });
+    });
+
+    it('connects again by itself, at growing intervals, when the preview could not reach the server to connect', async () => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        await test.owner.start();
+        await test.owner.select(ref);
+        const lostAtMs = Date.now();
+        const attemptedAtMs: number[] = [];
+        let isOnline = false;
+        const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+            attemptedAtMs.push(Date.now() - lostAtMs);
+            return isOnline ? Promise.resolve(Response.json('connection-2')) : offlineResponse();
+        });
+        cleanups.push(() => requests.mockRestore());
+        test.readConnectionGeneration.mockImplementation((signal) =>
+            sendApiHttpRequest({
+                baseUrl: 'https://api.example.test',
+                path: '/connect',
+                method: 'GET',
+                body: undefined,
+                options: { authSession: alice, signal }
+            })
+        );
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ selected: null, sessions: [preview], error: 'Failed to fetch' });
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(attemptedAtMs).toEqual([0, 1_000, 3_000, 7_000, 15_000]);
+        isOnline = true;
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(test.owner.getState()).toMatchObject({ selected: preview, error: null });
+        expect(attemptedAtMs).toHaveLength(6);
     });
 
     it.each(['recover', 'stop', 'replace', 'refused'] as const)('limits preview recovery to the current authorized selection after %s', async (outcome) => {
