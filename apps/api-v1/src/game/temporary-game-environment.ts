@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
 
-import type { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import type { TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 
 import type { ApiV1ConfigurationEnvironment } from '../configuration/read-api-v1-configuration-environment.ts';
@@ -8,8 +7,6 @@ import type { ApiV1ConfigurationEnvironment } from '../configuration/read-api-v1
 interface LocalGames {
     readonly origin: string;
     readonly port: number;
-    /** The stores of the games that this API serves. */
-    readonly bindings: readonly RoomOwnedAppData.Binding[];
     readonly roomPoliciesByApplication: Readonly<Record<string, Partial<TemporaryRoomPolicy>>>;
 }
 
@@ -24,13 +21,12 @@ export function temporaryPlayerRoomPolicy(capacity: number): Partial<TemporaryRo
 }
 
 export function createTemporaryGameEnvironment(
-    { origin, port, bindings, roomPoliciesByApplication }: LocalGames
+    { origin, port, roomPoliciesByApplication }: LocalGames
 ): ApiV1ConfigurationEnvironment {
     return {
         RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
         RALLAR_STATE_STRICT_READ_AUTH: 'true',
         RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify(roomPoliciesByApplication),
-        RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: JSON.stringify(bindings),
         RALLAR_HTTP_HOSTNAME: '127.0.0.1',
         PORT: String(port),
         RALLAR_API_BASE_URL: origin,

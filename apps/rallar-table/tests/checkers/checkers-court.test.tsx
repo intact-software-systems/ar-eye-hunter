@@ -11,7 +11,10 @@ const playing: RoomMatchView = {
     hasRead: true,
     error: null,
     isFull: true,
+    presentPlayerIds: ['red', 'black'],
+    isWatching: false,
     canStart: false,
+    canPlay: true,
     canPlayAgain: false,
     list: {
         listId: 'match',
@@ -39,21 +42,22 @@ const canMove = (page: string): boolean => /<button[^>]*aria-label="c3 [^>]*>/u.
 
 describe('the Checkers court', () => {
     it.each<readonly [string, Partial<RoomMatchView>]>([
-        ['Waiting for opponent', { status: 'waiting-for-players', isFull: false, seat: null }],
-        ['Setting up the board…', { status: 'opening', seat: null }],
-        ['This match started with another version of Checkers. Reloading the page may help.', { status: 'rules-differ' }],
+        ['Waiting for opponent', { canPlay: false, status: 'waiting-for-players', isFull: false, seat: null }],
+        ['Setting up the board…', { canPlay: false, status: 'opening', seat: null }],
+        ['This match started with another version of Checkers. Reloading the page may help.', { canPlay: false, status: 'rules-differ' }],
         ['Opponent’s turn', { seat: 2 }],
-        ['Sending your move…', { ownMove: 'sending' }],
-        ['Your move has not arrived yet. Trying again…', { ownMove: 'unanswered' }],
-        ['Connection lost. Trying again…', { isConnected: false }],
-        ['Connecting…', { isConnected: false, hasRead: false }],
-        ['The room is full.', { isConnected: false, error: 'The room is full.' }],
-        ['You won', { status: 'reporting', moves: resigned }],
-        ['Saving the result…', { status: 'reporting', moves: resigned }],
-        ['You lost', { status: 'agreed', moves: resigned, seat: 2 }],
-        ['Waiting for your opponent’s page to confirm the result.', { status: 'report-missing', moves: resigned }],
-        ['Both players confirmed the result.', { status: 'agreed', moves: resigned }],
+        ['Sending your move…', { canPlay: false, ownMove: 'sending' }],
+        ['Your move has not arrived yet. Trying again…', { canPlay: false, ownMove: 'unanswered' }],
+        ['Connection lost. Trying again…', { canPlay: false, isConnected: false }],
+        ['Connecting…', { canPlay: false, isConnected: false, hasRead: false }],
+        ['The room is full.', { canPlay: false, isConnected: false, error: 'The room is full.' }],
+        ['You won', { canPlay: false, status: 'reporting', moves: resigned }],
+        ['Saving the result…', { canPlay: false, status: 'reporting', moves: resigned }],
+        ['You lost', { canPlay: false, status: 'agreed', moves: resigned, seat: 2 }],
+        ['Waiting for your opponent’s page to confirm the result.', { canPlay: false, status: 'report-missing', moves: resigned }],
+        ['Both players confirmed the result.', { canPlay: false, status: 'agreed', moves: resigned }],
         ['You and your opponent have different results, so this game gives no points.', {
+            canPlay: false,
             status: 'disputed',
             moves: resigned
         }]
@@ -64,7 +68,7 @@ describe('the Checkers court', () => {
     });
 
     it('says only that the seat ended once it did', () => {
-        const page = toPage({ isConnected: false, seat: null, error: 'Sign in to continue.' }, null, 'Your seat has ended.');
+        const page = toPage({ canPlay: false, isConnected: false, seat: null, error: 'Sign in to continue.' }, null, 'Your seat has ended.');
         expect(page).toContain('Your seat has ended.');
         expect(page).not.toMatch(/Sign in|Connection lost|Your turn|Opponent’s turn/);
         expect(canMove(page)).toBe(false);

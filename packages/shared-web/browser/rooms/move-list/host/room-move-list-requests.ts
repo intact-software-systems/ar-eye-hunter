@@ -64,7 +64,7 @@ export class RoomMoveListRequests {
     answerAccepted(log: RoomMoveListLog | null, principalId: string, isCurrent: boolean): void {
         for (const [requestId, { change }] of [...this.pending]) {
             if (change.action === 'append') {
-                const accepted = findAcceptedRoomMove(log, principalId, requestId);
+                const accepted = findAcceptedRoomMove(log, principalId, { requestId, change });
                 if (accepted !== undefined) {
                     this.answer(requestId, jsonEquals(accepted.change, change) ? accepted.outcome : null);
                 }

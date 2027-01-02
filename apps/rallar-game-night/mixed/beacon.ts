@@ -15,7 +15,7 @@ export async function openBeaconCourt(players: readonly Page[]) {
         await open(player).click();
         await expect(player.getByText('Players here · ' + (index + 1))).toBeVisible();
         expect(new URL(player.url()).pathname).toBe('/beacon-dash');
-        await expect(player.getByText(/Invite players|Arena audience/)).toHaveCount(0);
+        await expect(player.getByText('Invite players')).toHaveCount(0);
         if (index === 0) {
             await expect(startButton(player)).toBeDisabled();
         }

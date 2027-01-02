@@ -31,7 +31,7 @@ it('rechecks organizer access on each private read and publishes only current al
         revision: 2,
         closesAt: Date.now() + 60_000,
         closed: false,
-        courts: [{ ...court, accepted: 'player-agreed' }, cards, trivia, { ...trivia, groupId: 'small', capacity: 4 }, privateCourt],
+        courts: [{ ...court, accepted: true }, cards, trivia, { ...trivia, groupId: 'small', capacity: 4 }, privateCourt],
         eveningPoints: 1,
         queue: null,
         proposals: [],
@@ -64,24 +64,24 @@ it('rechecks organizer access on each private read and publishes only current al
     expect(await display.respond('display', { ...screen, kind: 'revoke' })).toEqual({ ok: false });
     expect(await display.respond('display', screen)).toEqual({
         status: 'live',
-        tiles: [{ activity: 'checkers', round: 1, seats: 2, capacity: 2, result: 'player-agreed' }, {
+        tiles: [{ activity: 'checkers', round: 1, seats: 2, capacity: 2, hasResult: true }, {
             activity: 'hearts',
             round: 1,
             seats: 3,
             capacity: 4,
-            result: null
+            hasResult: false
         }, {
             activity: 'trivia',
             round: 1,
             seats: 5,
             capacity: 6,
-            result: null
+            hasResult: false
         }]
     });
     event = { ...event, revision: 3, courts: [{ ...court, occurrence: 2, availableSeats: 2 }] };
     expect(await display.respond('display', screen)).toEqual({
         status: 'live',
-        tiles: [{ activity: 'checkers', round: 2, seats: 0, capacity: 2, result: null }]
+        tiles: [{ activity: 'checkers', round: 2, seats: 0, capacity: 2, hasResult: false }]
     });
     expect(await display.respond('display', reaction)).toEqual({ ok: true });
     expect(await display.respond('display', screen)).toMatchObject({

@@ -8,7 +8,6 @@ import {
     type RallarServerAppDataStoreOptions
 } from './app-data-store-definition.ts';
 import { RallarServerAppDataStore } from './rallar-server-app-data-store.ts';
-import { RoomOwnedAppData } from './room-owned-app-data.ts';
 
 export namespace RallarServerAppData {
     export interface Dependencies {
@@ -27,11 +26,6 @@ export class RallarServerAppData {
         this.repositories = dependencies.repositories;
         this.repository = dependencies.repository;
         this.nowEpochMs = dependencies.nowEpochMs;
-    }
-
-    /** Read uncached room saves through this server's repository. AppInbox owns the guarded write. */
-    roomOwned(bindings: readonly RoomOwnedAppData.Binding[]): RoomOwnedAppData {
-        return new RoomOwnedAppData(this.repository, bindings);
     }
 
     define<V>(

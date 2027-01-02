@@ -52,8 +52,3 @@ export function readTemporaryGameReturn(
         ? { ...scope, groupId }
         : undefined;
 }
-
-export function hasPublicGameLink(search: string): boolean {
-    const query = new URLSearchParams(search);
-    return query.has('watch') || query.has('exhibition');
-}

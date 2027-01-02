@@ -7,8 +7,8 @@ import { Television } from '../../../apps/rallar-game-night/src/television.tsx';
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function showOnTelevision(result: string | null) {
-    const tile = { activity: 'checkers', round: 1, seats: 2, capacity: 2, result };
+async function showOnTelevision(hasResult: boolean | string) {
+    const tile = { activity: 'checkers', round: 1, seats: 2, capacity: 2, hasResult };
     const answer = JSON.stringify({ status: 'live', tiles: [tile] });
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal(
@@ -34,9 +34,8 @@ async function showOnTelevision(result: string | null) {
     return text;
 }
 
-it('shows who confirmed the result of a table', async () => {
-    expect(await showOnTelevision(null)).toContain('2 of 2 seats taken');
-    expect(await showOnTelevision('server-validated')).toContain('Result confirmed');
-    expect(await showOnTelevision('player-agreed')).toContain('Result agreed');
-    expect(await showOnTelevision('player-reported')).toContain('TV disconnected');
+it('shows that the players of a table agreed on a result', async () => {
+    expect(await showOnTelevision(false)).toContain('2 of 2 seats taken');
+    expect(await showOnTelevision(true)).toContain('Result agreed');
+    expect(await showOnTelevision('player-agreed')).toContain('TV disconnected');
 });

@@ -15,16 +15,10 @@ interface EveningPages {
 
 const cardsOrigin = 'http://127.0.0.1:5381';
 
-test('all game routes require guest authorization on the shared API', async ({ request }) => {
-    for (
-        const application of [
-            'rallar-party',
-            'rallar-party-sketch'
-        ]
-    ) {
-        const response = await request.get('/api/games/' + application + '/default/unassigned');
-        expect(response.status()).toBe(401);
-    }
+test('the shared API serves no game itself', async ({ request }) => {
+    // The API redirects a path that it does not have.
+    const response = await request.get('/api/games/rallar-party/default/unassigned', { maxRedirects: 0 });
+    expect(response.status()).toBe(302);
 });
 
 test('six players reunite for Trivia, swap courts and recover after a Cards outage', async ({ browser, page }) => {
@@ -32,14 +26,6 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
     const { tv, guests } = await gather(browser, page);
     try {
         const [bea, cam, dan, eli, finn] = guests;
-        const cardRequests: string[] = [];
-        for (const player of [page, ...guests]) {
-            player.on('request', (request) => {
-                if (request.url().includes('/api/games/rallar-cards')) {
-                    cardRequests.push(request.url());
-                }
-            });
-        }
         const { totals, identities } = await recordPlayers([page, ...guests]);
         await tv.goto('/');
         await tv.getByRole('link', { name: 'Show on TV' }).click();
@@ -114,7 +100,6 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
                 await tv.getByRole('button', { name: 'New code' }).click();
             }
         }
-        expect(cardRequests).toEqual([]);
     }
     finally {
         await Promise.all([tv, ...guests].map((guest) => guest.close()));
@@ -204,7 +189,7 @@ test('closing the evening cuts off Trivia before the question deadline', async (
         await page.getByRole('button', { name: 'Close Game Night' }).click();
         await expect(guests[0].getByRole('radio').first()).toBeEnabled();
         await page.getByRole('button', { name: 'Confirm close' }).click();
-        await expect(guests[0].getByText(/Checking your seat/)).toBeVisible();
+        await expect(guests[0].getByText('Your seat at this table has ended.')).toBeVisible();
         await expect(guests[0].getByRole('radio')).toHaveCount(0);
         await expect(tv.getByText('TV disconnected')).toBeVisible();
     }

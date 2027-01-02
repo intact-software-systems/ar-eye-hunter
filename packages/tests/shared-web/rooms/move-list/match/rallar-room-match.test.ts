@@ -121,6 +121,101 @@ it('says that another move came first', async () => {
     expect(court.view('ben').refusal).toBeNull();
 });
 
+describe('what the page knows of its player', () => {
+    it('can play while the match goes on, the page is connected, it has a seat and no change is on its way', async () => {
+        court = new SimulatedCourt(createWatchedRoom(['ada', 'ben'], 2));
+        const ada = court.open('ada');
+        expect(court.view('ada').canPlay).toBe(false);
+        court.open('ben');
+        court.open('eve');
+        await court.advance(1_000);
+        const canPlay = () => court.view('ada').canPlay;
+        expect([canPlay(), court.view('eve').canPlay]).toEqual([true, false]);
+        ada.connection = 'unreachable';
+        await court.play('ada', 'first');
+        expect(canPlay()).toBe(false);
+        ada.connection = 'answers';
+        await court.advance(31_000);
+        expect(canPlay()).toBe(true);
+        ada.setSocketOpen(false);
+        expect(canPlay()).toBe(false);
+        ada.setSocketOpen(true);
+        expect(canPlay()).toBe(true);
+        await court.play('ada', 'won');
+        expect(canPlay()).toBe(false);
+    });
+
+    it('names the present players in the order of the seats, and says who watches once it knows the room', async () => {
+        court = new SimulatedCourt(createWatchedRoom(['ada', 'ben'], 6));
+        const ada = court.open('ada');
+        court.open('ben');
+        court.open('eve');
+        expect(court.view('ada')).toMatchObject({ presentPlayerIds: ['ada', 'ben'], isWatching: false });
+        expect(court.view('eve')).toMatchObject({ presentPlayerIds: ['ada', 'ben'], isWatching: true });
+        ada.setInRoom(false);
+        expect(court.view('eve')).toMatchObject({ presentPlayerIds: ['ben'], isWatching: true });
+    });
+
+    it('keeps who was there and who watches through an outage in which the browser forgets the room', async () => {
+        court = new SimulatedCourt(createWatchedRoom(['ada', 'ben', 'cleo'], 6));
+        const known = vi.spyOn(court, 'snapshot', 'get').mockReturnValue(undefined!);
+        ['ada', 'ben', 'eve'].forEach((name) => court.open(name, { matchId: null, minimumPlayers: 2 }));
+        await court.advance(1_000);
+        expect(court.view('ada')).toMatchObject({ presentPlayerIds: [], isWatching: null, canStart: false });
+        known.mockRestore();
+        court.tellRoomChange();
+        const forgotten = vi.spyOn(court, 'snapshot', 'get').mockReturnValue(undefined!);
+        court.tellRoomChange();
+        expect(court.view('ada')).toMatchObject({ presentPlayerIds: ['ada', 'ben'], isWatching: false, canStart: false });
+        expect(court.view('eve')).toMatchObject({ presentPlayerIds: ['ada', 'ben'], isWatching: true });
+        forgotten.mockRestore();
+        court.open('cleo', { matchId: null, minimumPlayers: 2 });
+        expect(court.view('ada')).toMatchObject({ presentPlayerIds: ['ada', 'ben', 'cleo'], canStart: true });
+    });
+});
+
+describe('a move for any place', () => {
+    it('counts with one request each when both players send at the same moment', async () => {
+        const [ada, ben] = await court.openBoth();
+        ada.match.playAnywhere('from ada');
+        ben.match.playAnywhere('from ben');
+        await court.advance(1_000);
+        for (const name of ['ada', 'ben']) {
+            expect(valuesOf(name)).toEqual(['from ada', 'from ben']);
+            expect(court.view(name)).toMatchObject({ ownMove: null, refusal: null });
+            expect(court.sentBy(name, 'append')).toHaveLength(1);
+        }
+    });
+
+    it('goes out again under its request id after a lost answer, and other moves do not end its wait', async () => {
+        const [ada] = await court.openBoth();
+        ada.connection = 'unreachable';
+        ada.match.playAnywhere('from ada');
+        await court.play('ben', 'from ben');
+        expect(court.view('ada')).toMatchObject({ ownMove: 'unanswered', refusal: null });
+        ada.connection = 'answers';
+        await court.advance(31_000);
+        expect(valuesOf('ben')).toEqual(['from ben', 'from ada']);
+        expect(court.view('ada')).toMatchObject({ ownMove: null, refusal: null });
+        expect(new Set(court.sentBy('ada', 'append').map(({ requestId }) => requestId)).size).toBe(1);
+    });
+
+    it('counts again when the player sends the same value again, also after a lost answer', async () => {
+        const [ada] = await court.openBoth();
+        ada.match.playAnywhere('roll');
+        await court.advance(100);
+        ada.connection = 'loses-answers';
+        ada.match.playAnywhere('roll');
+        await court.advance(100);
+        ada.connection = 'answers';
+        expect(court.view('ada').ownMove).toBeNull();
+        ada.match.playAnywhere('roll');
+        await court.advance(5_000);
+        expect(valuesOf('ben')).toEqual(['roll', 'roll', 'roll']);
+        expect(court.view('ada')).toMatchObject({ ownMove: null, refusal: null });
+    });
+});
+
 it('sends the next move although the answer to an overtaken one comes late', async () => {
     const [ada, ben] = await court.openBoth();
     const answer = Promise.withResolvers<void>();

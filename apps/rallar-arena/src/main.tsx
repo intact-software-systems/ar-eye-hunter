@@ -21,7 +21,6 @@ import { Game } from './game.tsx';
 import type { TournamentSource } from './tournaments.tsx';
 import { useFavorites } from './use-favorites.ts';
 
-declare const __LOCAL_MATCHES__: boolean;
 declare const __GAMES__: readonly PublicGame[];
 
 declare const __LOCAL_RELIC__: boolean;
@@ -44,10 +43,6 @@ if (selected) {
 }
 const Tournaments = __LOCAL_RELIC__ || __LOCAL_EYE__ ? lazy(() => import('./tournaments.tsx')) : null;
 
-const LiveGames = __LOCAL_MATCHES__ && location.hostname === '127.0.0.1'
-    ? lazy(() => import('./live-games.tsx'))
-    : null;
-
 function Arena() {
     const [query, setQuery] = useState(() => parameters.get('q') ?? '');
     const filter = query.trim().toLowerCase();
@@ -65,23 +60,15 @@ function Arena() {
             <CatalogueBrand name="Rallar Arena" />
             <main className="catalogue-page">
                 <CatalogueHeading
-                    title={LiveGames ? 'Watch live' : 'Discover games'}
+                    title="Discover games"
                     note="Only public games appear here."
                 >
                     <a href="#games">Games</a>
-                    {LiveGames && <a href="#matches">Matches</a>}
                     {sources.length > 0 && <a href={'#' + sources[0].gameKey}>Tournaments</a>}
                     <a href="/apps/">All apps</a>
                 </CatalogueHeading>
                 <Catalogue key={scope} scope={scope} active={active} games={games} query={query} setQuery={setQuery} />
                 <FavoriteSources value={setProfiles}>
-                    {LiveGames && (
-                        <div id="matches">
-                            <Suspense fallback={<p role="status">Opening match listings…</p>}>
-                                <LiveGames games={__GAMES__} visibleGames={games} />
-                            </Suspense>
-                        </div>
-                    )}
                     {sources.map((source) => <TournamentSection key={source.gameKey} source={source} query={query} />)}
                 </FavoriteSources>
             </main>

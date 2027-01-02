@@ -148,9 +148,9 @@ maps server secrets. The notes below explain selected settings. See the
   configuration reader supplies, and a profile or the environment variable
   overrides that.
 - The [production controller](../../../../docs/production-deployment.md#game-workers)
-  serves all private games on the `prod` profile. Explicit room, event and binding
+  serves the rooms of all private games on the `prod` profile. Explicit room and event
   tables replace their defaults. Configuration checks and startup reject tables
-  missing a required game binding or policy, and CORS lists missing a game origin.
+  missing a required policy, and CORS lists missing a game origin.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
 - Only the dev profile with strict state reads supports party offers. Parties stay
   private until their leader publishes. The first 24 published candidates are checked against current blocks.
@@ -163,11 +163,8 @@ maps server secrets. The notes below explain selected settings. See the
   Both policy tables support an optional `workspaceId` per application. When set,
   the API accepts creation requests only in that workspace. Event matching
   requires a workspace allowed by both policies.
-  Each entry of `courtDestinations` states in `result` where the court's result comes from:
-  `{"from":"room-save","authority":"...","namespace":"...","storeName":"..."}` when the game's server judges the
-  match and saves it, or `{"from":"player-agreement"}` when every player of the match reports the same result to
-  the room's move list. An event never shows the second kind as confirmed by the server.
-  Its optional `minimumPlayers` is the fewest players a match may have. Without it the court needs every seat. Change it
+  A court's result counts once every player of the match reports the same one to the room's move list.
+  The optional `minimumPlayers` of an entry of `courtDestinations` is the fewest players a match may have. Without it the court needs every seat. Change it
   while no evening runs: a court launched before the change cannot be entered again.
   See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
   for room limits, data bindings and tournament profiles.

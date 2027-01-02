@@ -1,4 +1,3 @@
-import { requireRoomOwnedAppDataBinding } from '@shared-server/app-data/room-owned-app-data.ts';
 import type { TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
@@ -9,24 +8,17 @@ import {
     readApiV1Configuration,
     type ReadApiV1ConfigurationInput
 } from '../configuration/read-api-v1-configuration.ts';
-import { gameNight, gameOrigins, hostedGames, hostedRooms, type HostedGame } from './hosted-games.ts';
+import { gameNight, gameOrigins, hostedRooms } from './hosted-games.ts';
 
-interface HostedApi {
-    readonly configuration: ApiV1Configuration;
-    readonly games: readonly HostedGame[];
-}
-
-export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise<HostedApi> {
+export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise<ApiV1Configuration> {
     if (input.environment.RALLAR_API_CONFIGURATION_PROFILE !== 'prod') {
-        return { configuration: await readApiV1Configuration(input), games: [] };
+        return await readApiV1Configuration(input);
     }
-    const bindings = [...defaults.group.roomOwnedAppDataBindings, ...hostedGames.map((game) => game.binding)];
     const rooms = { ...defaults.group.temporaryRoomPoliciesByApplication, ...hostedRooms };
     const events = { ...defaults.group.guestEventPoliciesByApplication, 'rallar-game-night': gameNight };
     const configuration = await readApiV1Configuration({
         ...input,
         environment: {
-            RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: JSON.stringify(bindings),
             RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify(rooms),
             RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: JSON.stringify(events),
             ...input.environment
@@ -41,9 +33,6 @@ export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise
             throw new Error('Missing game Worker origin for ' + origin);
         }
     }
-    for (const { binding } of hostedGames) {
-        requireRoomOwnedAppDataBinding(group.roomOwnedAppDataBindings, binding);
-    }
     for (const [applicationId, room] of Object.entries(hostedRooms)) {
         if (!matchesPolicy(group.temporaryRoomPoliciesByApplication[applicationId], room, http.replicaCount)) {
             throw new Error('Hosted room policy does not match ' + applicationId);
@@ -52,7 +41,7 @@ export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise
     if (!matchesPolicy(group.guestEventPoliciesByApplication['rallar-game-night'], gameNight, http.replicaCount)) {
         throw new Error('Hosted event policy does not match Game Night');
     }
-    return { configuration, games: hostedGames };
+    return configuration;
 }
 
 function matchesPolicy(configured: TemporaryRoomPolicy | undefined, policy: TemporaryRoomPolicy, replicas: number) {

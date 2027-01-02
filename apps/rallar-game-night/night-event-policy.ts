@@ -6,10 +6,10 @@ import {
     beaconCourses,
     beaconDescription,
     beaconRulesId,
-    beaconScope
+    beaconScope,
+    publicDescription as trivia,
+    triviaRoom
 } from '../rallar-party/public-description.ts';
-import { triviaGame } from '../rallar-party/server/trivia-game.ts';
-import { minimumPlayers, triviaProtocol, triviaScope } from '../rallar-party/trivia.ts';
 import { checkersRulesId, publicDescription as checkers } from '../rallar-table/public-description.ts';
 import { courtCapacities } from './night-activities.ts';
 
@@ -21,7 +21,6 @@ interface NightOrigins {
 }
 
 export function nightEventPolicy(origins: NightOrigins) {
-    const { namespace, storeName } = triviaGame.binding;
     const returnUrl = origins.night + '/';
     const courtDestinations = [
         {
@@ -30,8 +29,7 @@ export function nightEventPolicy(origins: NightOrigins) {
             launchUrl: origins.table + '/checkers-court',
             returnUrl,
             protocol: checkersRulesId,
-            capacity: courtCapacities.checkers,
-            result: { from: 'player-agreement' }
+            capacity: courtCapacities.checkers
         },
         {
             activity: hearts.id,
@@ -39,18 +37,16 @@ export function nightEventPolicy(origins: NightOrigins) {
             launchUrl: origins.cards + '/',
             returnUrl,
             protocol: heartsRulesId,
-            capacity: courtCapacities.hearts,
-            result: { from: 'player-agreement' }
+            capacity: courtCapacities.hearts
         },
         {
-            activity: storeName,
-            destination: triviaScope,
+            activity: trivia.id,
+            destination: triviaRoom.scope,
             launchUrl: origins.party + '/',
             returnUrl,
-            protocol: triviaProtocol,
+            protocol: triviaRoom.rulesId,
             capacity: courtCapacities.trivia,
-            minimumPlayers,
-            result: { from: 'room-save', authority: 'trivia', namespace, storeName }
+            minimumPlayers: trivia.minimumPlayers
         },
         ...beaconCourses.map((course) => ({
             activity: beaconActivity(course),
@@ -59,8 +55,7 @@ export function nightEventPolicy(origins: NightOrigins) {
             returnUrl,
             protocol: beaconRulesId(course),
             capacity: beaconDescription.capacity,
-            minimumPlayers: beaconDescription.minimumPlayers,
-            result: { from: 'player-agreement' }
+            minimumPlayers: beaconDescription.minimumPlayers
         }))
     ];
     return decodeGuestEventPolicy({

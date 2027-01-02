@@ -8,40 +8,26 @@ import {
 } from 'react';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { TemporaryGameFeed, type TemporaryGameObservation } from '@shared-web/game/temporary-game-feed.ts';
 import {
     enterTemporaryGame,
     type TemporaryGameEntry,
     type TemporaryGameSeat
 } from '@shared-web/game/temporary-game-seat.ts';
-import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
+import type { GroupScope } from '@shared/api/group-types.ts';
 
 import { CatalogueCard, CatalogueHeading } from '../game-catalogue/game-catalogue.tsx';
-import { GameAudience } from './game-audience.tsx';
 import {
-    GameInvitations,
     InvitationPreview,
     privateHostingNotice
 } from './game-invitations.tsx';
 import { GameMessagesContext } from './game-messages.ts';
-import { PublicGameViewer } from './public-game-viewer.tsx';
 import {
-    hasPublicGameLink,
     readTemporaryGameLink,
     readTemporaryGameReturn
 } from './temporary-game-link.ts';
 import { useInvitationProblem } from './use-invitation-problem.ts';
 
-export interface TemporaryGamePlay<T> {
-    readonly roomRef: GroupRef;
-    readonly revision: number;
-    readonly view: T;
-    readonly send: (action: object) => void;
-    readonly pending: boolean;
-}
-
-interface GuestCatalogue {
+export interface GuestCatalogue {
     readonly title: string;
     readonly host: {
         readonly image: string;
@@ -54,26 +40,13 @@ interface GuestCatalogue {
     readonly otherGames?: ReactNode;
 }
 
-interface GuestEntryOptions {
+export interface GuestEntryProps {
     readonly catalogue?: GuestCatalogue;
     readonly court?: Extract<TemporaryGameEntry, { kind: 'court'; }>;
     readonly hostLabel: string;
     readonly capacity: number;
     readonly scope: GroupScope;
-}
-
-export interface GuestEntryProps extends GuestEntryOptions {
-    /** Whether an invitation mentions that the players can show a match in Arena. */
-    readonly publication: boolean;
     readonly children: (entry: TemporaryGameEntry) => ReactNode;
-}
-
-export interface TemporaryGameProps<T> extends GuestEntryOptions {
-    readonly gameTitle?: string;
-    readonly renderPublic?: (view: object) => ReactNode;
-    readonly decodeView: (value: ApiJsonValue) => T;
-    readonly received?: (view: T, action: object) => boolean;
-    readonly children: (play: TemporaryGamePlay<T>) => ReactNode;
 }
 
 const brokenInvitation =
@@ -101,20 +74,9 @@ export function useTemporaryGameNavigation(readEntry: () => TemporaryGameEntry |
     return { entry, setEntry, link, setLink };
 }
 
-export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
-    if (hasPublicGameLink(location.search)) {
-        return <PublicGameViewer key={location.search} scope={props.scope} renderPublic={props.renderPublic} />;
-    }
-    return (
-        <GuestEntry {...props} publication={!!props.renderPublic}>
-            {(entry) => <GameSession {...props} entry={entry} />}
-        </GuestEntry>
-    );
-}
-
 /** Lets a guest host a room, or join or watch one by its link, until the page knows which room it enters. */
 export function GuestEntry(
-    { catalogue, court, hostLabel, capacity, scope, publication, children }: GuestEntryProps
+    { catalogue, court, hostLabel, capacity, scope, children }: GuestEntryProps
 ) {
     const { entry, setEntry, link, setLink } = useTemporaryGameNavigation(() => court ?? readSavedRoom(scope));
     const [problem, setProblem] = useInvitationProblem(entry, scope, setLink);
@@ -151,7 +113,7 @@ export function GuestEntry(
                         }}
                     />
                 </label>
-                {invitation && <InvitationPreview publication={publication} invitation={invitation} key={link} />}
+                {invitation && <InvitationPreview invitation={invitation} key={link} />}
                 <button
                     onClick={() => invitation ? setEntry(invitation) : setProblem('join')}
                 >
@@ -205,18 +167,6 @@ export function readSavedRoom(scope: GroupScope): TemporaryGameEntry | undefined
     return roomRef ? { kind: 'return', roomRef } : undefined;
 }
 
-export interface GameSessionProps<T> extends TemporaryGameProps<T> {
-    readonly entry: TemporaryGameEntry;
-}
-
-export function GameSession<T>(props: GameSessionProps<T>) {
-    return (
-        <SeatedGame entry={props.entry} scope={props.scope}>
-            {(seat) => <GameView {...props} seat={seat} />}
-        </SeatedGame>
-    );
-}
-
 export interface SeatedGameProps {
     readonly entry: TemporaryGameEntry;
     readonly scope: GroupScope;
@@ -266,54 +216,6 @@ export function SeatedGame({ entry, scope, children }: SeatedGameProps) {
             {seat?.court
                 ? <a href={seat.court.returnUrl} referrerPolicy="no-referrer">{text.returnToNight}</a>
                 : <a href={location.pathname}>{text.exit}</a>}
-        </>
-    );
-}
-
-interface GameViewProps<T> extends TemporaryGameProps<T> {
-    readonly seat: TemporaryGameSeat;
-}
-
-function GameView<T>({ seat, decodeView, children, received, renderPublic, gameTitle }: GameViewProps<T>) {
-    const text = useContext(GameMessagesContext);
-    const [state, publish] = useState<TemporaryGameObservation<T>>();
-    const [feed, setFeed] = useState<TemporaryGameFeed<T>>();
-    useEffect(() => {
-        const active = new TemporaryGameFeed({ seat, decodeView, publish, received });
-        setFeed(active);
-        active.start();
-        return () => active.stop();
-    }, [seat, decodeView, received]);
-    return (
-        <>
-            {feed && state?.snapshot
-                ? (
-                    <>
-                        {state.reconnecting && <p role="status">{text.reconnecting}</p>}
-                        {state.error && <p role="alert">{state.error}</p>}
-                        {state.retry && <button onClick={() => feed.retry()}>Retry action</button>}
-                        {children({
-                            ...state.snapshot,
-                            roomRef: seat.roomRef,
-                            pending: state.pending || state.retry,
-                            send: (action) => feed.send(action)
-                        })}
-                    </>
-                )
-                : (
-                    <p role="status">
-                        {text.checkingSeat} <button onClick={() => location.reload()}>Reconnect</button>
-                    </p>
-                )}
-            {renderPublic && !seat.court && (
-                <GameAudience
-                    key={seat.sessionId}
-                    seat={seat}
-                    gameTitle={gameTitle ?? seat.roomRef.applicationId}
-                    connected={!!state?.snapshot}
-                />
-            )}
-            {state?.snapshot && seat.invitationSecret && <GameInvitations publication={!!renderPublic} seat={seat} />}
         </>
     );
 }

@@ -25,7 +25,6 @@ export default defineConfig(({ mode }) => ({
     appType: 'mpa',
     build: { rolldownOptions: { input: ['index.html', 'apps/index.html'] } },
     define: {
-        __LOCAL_MATCHES__: mode === 'matches',
         __LOCAL_RELIC__: mode === 'relic' || mode === 'sources',
         __LOCAL_EYE__: mode === 'sources',
         __GAMES__: JSON.stringify(games)
@@ -40,16 +39,5 @@ export default defineConfig(({ mode }) => ({
             '@shared': join(import.meta.dirname, '../../packages/shared')
         }
     },
-    server: { port: 5384, strictPort: true },
-    preview: mode === 'matches'
-        ? {
-            proxy: {
-                '/rallar-party/api/': {
-                    target: 'http://127.0.0.1:18282',
-                    changeOrigin: true,
-                    rewrite: (path: string) => path.slice(path.indexOf('/api/'))
-                }
-            }
-        }
-        : {}
+    server: { port: 5384, strictPort: true }
 }));

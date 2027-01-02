@@ -12,16 +12,12 @@ import { toTemporaryGameLink, type TemporaryGameLink } from './temporary-game-li
 
 export const privateHostingNotice = 'Host with a temporary account. No sign-up needed.';
 
-const separatePublication =
-    'Private invitation · Hidden from discovery. Arena publication is a separate choice for each match.';
-
 interface InvitationPreviewProps {
     readonly invitation: TemporaryGameLink;
-    readonly publication?: boolean;
     readonly formatName?: (name: string) => string;
 }
 
-export function InvitationPreview({ invitation, publication, formatName }: InvitationPreviewProps) {
+export function InvitationPreview({ invitation, formatName }: InvitationPreviewProps) {
     const text = useContext(GameMessagesContext);
     const [preview, setPreview] = useState<RoomGuestPreview | null>();
     const { kind, secret, roomRef } = invitation;
@@ -52,18 +48,13 @@ export function InvitationPreview({ invitation, publication, formatName }: Invit
             (preview.availableSeats === null ? '' : ' · ' + text.openSeats(preview.availableSeats));
     return (
         <>
-            <p>
-                {publication ? separatePublication : text.privateOnly}{' '}
-                {kind === 'watch' ? text.watcherAccess : text.playerAccess}
-            </p>
+            <p>{text.privateOnly} {kind === 'watch' ? text.watcherAccess : text.playerAccess}</p>
             {kind === 'join' && <p>{message}</p>}
         </>
     );
 }
 
-export function GameInvitations(
-    { seat, publication }: { readonly seat: TemporaryGameSeat; readonly publication?: boolean; }
-) {
+export function GameInvitations({ seat }: { readonly seat: TemporaryGameSeat; }) {
     const text = useContext(GameMessagesContext);
     const { roomRef, invitationSecret, watchSecret } = seat;
     const invitation = rallar.rooms.session(roomRef).snapshot()?.group.guestInvitation;
@@ -79,7 +70,7 @@ export function GameInvitations(
     return (
         <>
             {available
-                ? <p>{publication ? separatePublication : text.privateOnly}</p>
+                ? <p>{text.privateOnly}</p>
                 : <p>{deadline === 'at-or-after' ? text.expired : text.checkingLinks}</p>}
             {available && invitationSecret && (
                 <GameInvitation

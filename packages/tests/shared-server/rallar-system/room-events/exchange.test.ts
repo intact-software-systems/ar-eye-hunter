@@ -8,7 +8,6 @@ const policy: CourtDestinationPolicy = {
     destination: { applicationId: 'cards', workspaceId: 'default' },
     capacity: 4,
     protocol: 'hearts.v1',
-    result: { from: 'room-save', authority: 'cards', namespace: 'cards', storeName: 'hearts' },
     launchUrl: 'https://cards.test/',
     returnUrl: 'https://table.test/'
 };

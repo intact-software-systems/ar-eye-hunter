@@ -49,6 +49,11 @@ it('accepts a page of consecutive moves and refuses a gap, moves past the end an
     expect(() => decodeRoomMoveListRead({ list: null, moves: [move(1)] })).toThrow();
 });
 
+it('reads a move for any place as one without a number', () => {
+    const change = { action: 'append', listId: 'list-1', value: 0 };
+    expect(decodeRoomMoveListChange(change)).toEqual(change);
+});
+
 it.each(
     [
         ['an unknown action', { action: 'judge', listId: 'list-1' }],

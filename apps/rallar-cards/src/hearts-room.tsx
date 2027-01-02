@@ -72,10 +72,6 @@ function toTableProblem({ view: { status } }: RoomMatch): string | undefined {
     }
 }
 
-function canAct({ view }: RoomMatch): boolean {
-    return view.status === 'playing' && view.isConnected && view.ownMove === null;
-}
-
 function toRole({ view: { seat }, seatEnd }: RoomMatch): string | null {
     if (seatEnd) {
         return null;
@@ -133,7 +129,7 @@ function toTableLabel({ phase, table: { direction, turn } }: HeartsMatch): strin
 function DealHand(room: RoomMatch & Pick<HandTableProps, 'match'>) {
     const { match, deal } = room;
     return (
-        <button disabled={!canAct(room)} onClick={() => deal(computeNextHeartsDeal(match))}>
+        <button disabled={!room.view.canPlay} onClick={() => deal(computeNextHeartsDeal(match))}>
             {match.handNumber === 0 ? 'Deal cards' : 'Next hand'}
         </button>
     );
@@ -147,7 +143,7 @@ interface ChooseCardsProps {
 
 function ChooseCards({ room, match, seat }: ChooseCardsProps) {
     const { selected, error, choose } = useHandSelection();
-    const { share } = room.view;
+    const { share, canPlay } = room.view;
     if (share === null) {
         return <p role="status">Getting your cards…</p>;
     }
@@ -156,7 +152,7 @@ function ChooseCards({ room, match, seat }: ChooseCardsProps) {
     const hasPassed = match.passedSeats.includes(seat);
     const isInTurn = isPassing ? !hasPassed : isTurn(match, seat, hand);
     const choice = isPassing ? share.passed?.filter(isCard) ?? selected : selected;
-    const disabled = !isInTurn || !canAct(room);
+    const disabled = !isInTurn || !canPlay;
     const names = choice.map(toCardName).join(', ');
     return (
         <>

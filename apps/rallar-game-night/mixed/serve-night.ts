@@ -1,4 +1,4 @@
-import { hostedGames, hostedRooms } from '../../api-v1/src/game/hosted-games.ts';
+import { hostedRooms } from '../../api-v1/src/game/hosted-games.ts';
 import { createTemporaryGameEnvironment } from '../../api-v1/src/game/temporary-game-environment.ts';
 import { nightEventPolicy } from '../night-event-policy.ts';
 
@@ -14,7 +14,6 @@ Object.assign(process.env, {
     ...createTemporaryGameEnvironment({
         origin: origins.cards,
         port: 18381,
-        bindings: hostedGames.map(({ binding }) => binding),
         roomPoliciesByApplication: hostedRooms
     }),
     CORS_ORIGINS: Object.values(origins).join(','),
@@ -23,4 +22,4 @@ Object.assign(process.env, {
     }),
     ...process.env
 });
-await import('../../rallar-party/server/api.ts');
+await import('../../api-v1/src/main.ts');

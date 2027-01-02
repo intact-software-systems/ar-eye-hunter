@@ -51,6 +51,33 @@ describe('concurrent changes of a room move list', () => {
         expect(await room.runtime.findAllEntries(ROOM_MOVES_NAMESPACE)).toEqual([]);
     });
 
+    it('gives six moves for any place that come at the same moment each a place of its own', async () => {
+        const players = ['ada', 'ben', 'cleo', 'dot', 'eli', 'fay'];
+        await room.storage.close();
+        room = await createRoomMoveListFixture({ ada: 'owner', ben: 'member', cleo: 'member', dot: 'member', eli: 'member', fay: 'member' });
+        await room.open('ada');
+        const commands = players.map((name) => room.command(name, { action: 'append', listId: 'list-1', value: name }));
+        const outcomes = await Promise.all(commands.map((command) => room.run(command)));
+        const { list, moves } = await room.moveLists.readPage(MOVE_LIST_ROOM, 1);
+        expect(list?.lastNumber).toBe(6);
+        expect(moves.map(({ value }) => value).toSorted()).toEqual(players);
+        expect(outcomes).toEqual(players.map((name) => ({ status: 'appended', move: moves.find(({ value }) => value === name) })));
+
+        expect(await Promise.all(commands.map((command) => room.run(command)))).toEqual(outcomes);
+        expect((await room.moveLists.readPage(MOVE_LIST_ROOM, 1)).moves).toHaveLength(6);
+    });
+
+    it('adds a move for any place after the one that came between its read and its write', async () => {
+        await room.open('ada');
+        const between = room.command('ben', { action: 'append', listId: 'list-1', value: 'between' });
+        changeAfterRead(async () => {
+            expect(await room.run(between)).toMatchObject({ move: { number: 1 } });
+        });
+        expect(await room.run(room.command('ada', { action: 'append', listId: 'list-1', value: 'after' })))
+            .toMatchObject({ status: 'appended', move: { number: 2, value: 'after' } });
+        expect(await room.append('ada', 2)).toEqual({ status: 'refused', code: 'number-conflict' });
+    });
+
     it.each(['leaves', 'disconnects'] as const)('rolls a move back when its player %s before the write', async (departure) => {
         await room.open('ada');
         changeAfterRead(() => departure === 'leaves' ? room.leave('ben') : room.setPresent('ben', false));

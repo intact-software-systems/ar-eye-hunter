@@ -18,12 +18,11 @@ invitation with up to five guests in separate browser profiles. Two people
 can play Checkers in Table while four play Hearts in Cards. Return to
 Game Night to collect the results and release the courts.
 
-Checkers and Hearts have no host and no game server: their moves are in the room's move list on Rallar Server, and the
+Checkers, Hearts and Trivia have no host and no game server: their moves are in the room's move list on Rallar Server, and the
 players' pages apply the same rules to it. In Hearts the server also deals, and tells each player only their own cards.
 Every player may lock the phone, reload or close the page, also all at once, and finds the whole game on return. The limit is the evening's own: when nobody has any page of the evening connected for 15 minutes, the
 evening closes, and its games with it. When the game is over, each page confirms the result by itself. A result counts
-once the pages of all its players confirmed it. Trivia is judged by its game server. Game Night says for each result who
-vouches for it.
+once the pages of all its players confirmed it. So keep the page open until it says that the pages agree.
 
 Hosting and joining use temporary accounts scoped to this evening. No registration is required. Use the same browser profile to reconnect.
 Choose **Show on TV** on the shared screen, then **Pair TV** on the
@@ -78,7 +77,7 @@ games, have everyone who wants to play choose **Play Trivia** and **Take seat**.
 outstanding offer still needs a claim. After a decline or expiry, that
 guest can choose Trivia again. Each player opens Trivia from their own
 seat. The quiz can start once two have opened it, and others can join
-until then. Only the people who played get evening points. Someone who
+until then. The quiz goes on without a player who locks the phone. Only the people who played get evening points. Someone who
 chooses Trivia after the result is accepted waits for the next round,
 which starts when the host releases the table. Someone who was offered a
 seat but had not taken it by then is first in line for that round. The paired TV stays in

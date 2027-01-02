@@ -13,7 +13,7 @@ import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 
 import { GameMessagesContext } from './game-messages.ts';
 
-type RoomMatchActions = Pick<RallarRoomMatch, 'start' | 'play' | 'deal' | 'pass' | 'playAgain'>;
+type RoomMatchActions = Pick<RallarRoomMatch, 'start' | 'play' | 'playAnywhere' | 'deal' | 'pass' | 'playAgain'>;
 
 export interface RoomMatch extends RoomMatchActions {
     readonly view: RoomMatchView;
@@ -57,6 +57,7 @@ export function useRoomMatch(
             actions: {
                 start: () => match.start(),
                 play: (value, proof) => match.play(value, proof),
+                playAnywhere: (value) => match.playAnywhere(value),
                 deal: (deal) => match.deal(deal),
                 pass: (deal, values) => match.pass(deal, values),
                 playAgain: () => match.playAgain()

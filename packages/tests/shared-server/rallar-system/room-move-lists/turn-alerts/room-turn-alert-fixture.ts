@@ -91,8 +91,10 @@ export class RoomTurnAlertFixture {
         return this.change(principalId, { action: 'enable', subscription: device });
     }
 
-    appendFor(principalId: string, expectedNumber: number, alertSeats: readonly number[]): Promise<RoomMoveListChange.Outcome> {
-        return this.room.run(this.room.command(principalId, { action: 'append', listId: 'list-1', expectedNumber, value: 'move', alertSeats }));
+    /** Undefined as the number appends at the next place. */
+    appendFor(principalId: string, expectedNumber: number | undefined, alertSeats: readonly number[]): Promise<RoomMoveListChange.Outcome> {
+        const place = expectedNumber === undefined ? {} : { expectedNumber };
+        return this.room.run(this.room.command(principalId, { action: 'append', listId: 'list-1', ...place, value: 'move', alertSeats }));
     }
 
     async deliverCommands(): Promise<void> {

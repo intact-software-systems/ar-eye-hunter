@@ -3,8 +3,7 @@ import { defineConfig } from '@playwright/test';
 import eye from '../ar-eye-hunter-v1/playwright.config.ts';
 import relic from '../relic-hunters-v1/playwright.full-stack.config.ts';
 
-const publicGames = process.env.RALLAR_ARENA_PUBLIC_GAMES === '1';
-const live = !publicGames && process.env.RELIC_HUNTERS_FULL_STACK === '1';
+const live = process.env.RELIC_HUNTERS_FULL_STACK === '1';
 const servers = live && Array.isArray(relic.webServer)
     ? relic.webServer.map((server) => ({
         ...server,
@@ -17,7 +16,7 @@ const baseURL = 'http://127.0.0.1:5384';
 const dual = live && process.env.RALLAR_ARENA_FULL_STACK === '1';
 const privateGames = live && !dual;
 const eyeApi = dual && Array.isArray(eye.webServer) ? eye.webServer[0] : undefined;
-const preview = publicGames ? 'matches' : dual ? 'sources' : live ? 'relic' : 'production';
+const preview = dual ? 'sources' : live ? 'relic' : 'production';
 
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 export default defineConfig({
@@ -37,7 +36,7 @@ export default defineConfig({
     },
     webServer: [
         ...servers,
-        ...(privateGames || publicGames
+        ...(privateGames
             ? [
                 {
                     cwd: '../rallar-party',
@@ -63,7 +62,7 @@ export default defineConfig({
     ],
     workers: 1,
     expect: { timeout: live ? 45000 : 15000 },
-    projects: publicGames ? [{ name: 'public games', testMatch: /public-matches.spec.ts/ }] : live
+    projects: live
         ? [{
             name: dual ? 'independent sources' : 'relic',
             testMatch: dual ? /sources.spec.ts/ : /(offers|tournaments).spec.ts/,
@@ -72,12 +71,12 @@ export default defineConfig({
         : [
             {
                 name: 'keyboard',
-                testIgnore: /(tournaments|sources|offers|public-matches).spec.ts/,
+                testIgnore: /(tournaments|sources|offers).spec.ts/,
                 use: { viewport: { width: 1366, height: 800 } }
             },
             {
                 name: 'touch',
-                testIgnore: /(tournaments|sources|offers|public-matches).spec.ts/,
+                testIgnore: /(tournaments|sources|offers).spec.ts/,
                 use: { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true }
             }
         ]

@@ -2,7 +2,6 @@ import type { StartedRoomMatch } from '@shared-web/browser/rooms/move-list/match
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
-import { deriveRallarMatchStandings } from '@shared/rallar-match/standings.ts';
 
 import {
     beaconCountdownMs,
@@ -14,6 +13,7 @@ import {
 import { beaconAliases } from '../beacon-protocol.ts';
 import { computeBeaconHeat } from '../compute-beacon-heat.ts';
 import type { BeaconCourse } from '../public-description.ts';
+import { computePlaces, toSeatRanks, type NamedSeat, type PlayerPlace } from './compute-places.ts';
 
 /** From the start of the race to the opening of heat one. */
 const startCountdownMs = 10_000;
@@ -27,17 +27,7 @@ export type BeaconRaceMove =
     | { readonly kind: 'score'; readonly heat: number; readonly count: number; }
     | { readonly kind: 'next'; readonly heat: number; };
 
-export interface BeaconRacer extends RoomMoveList.Seat {
-    readonly alias: string;
-}
-
-/** A place in a heat or in the race. Equal points share a rank, and the next rank is skipped. */
-export interface BeaconPlace {
-    readonly seat: number;
-    readonly alias: string;
-    readonly points: number;
-    readonly rank: number;
-}
+export interface BeaconRacer extends RoomMoveList.Seat, NamedSeat {}
 
 export interface BeaconRaceHeat {
     readonly heat: number;
@@ -52,7 +42,7 @@ export interface BeaconRaceHeat {
     readonly counts: readonly (number | null)[];
     readonly missingSeats: readonly number[];
     /** Ranked by this heat's points. A missing score gives none. */
-    readonly standings: readonly BeaconPlace[];
+    readonly standings: readonly PlayerPlace[];
 }
 
 export interface BeaconRaceReplay {
@@ -60,7 +50,7 @@ export interface BeaconRaceReplay {
     readonly earlierHeats: readonly BeaconRaceHeat[];
     readonly heat: BeaconRaceHeat;
     /** Ranked by the points of all heats so far. */
-    readonly standings: readonly BeaconPlace[];
+    readonly standings: readonly PlayerPlace[];
     readonly isOver: boolean;
 }
 
@@ -111,8 +101,8 @@ export function computeBeaconRanks(
     list: StartedRoomMatch,
     moves: readonly RoomMoveList.Move[]
 ): readonly number[] | null {
-    const { players, standings, isOver } = replayBeaconRace(course, list, moves);
-    return isOver ? players.map(({ seat }) => standings.find((place) => place.seat === seat)!.rank) : null;
+    const { standings, isOver } = replayBeaconRace(course, list, moves);
+    return isOver ? toSeatRanks(standings) : null;
 }
 
 function applyRaceMove(race: RaceScores, { seat, acceptedAtEpochMs, value }: RoomMoveList.Move): RaceScores {
@@ -187,20 +177,4 @@ function computeRaceHeat(
 
 function computeTotalPoints(heats: readonly BeaconRaceHeat[], seat: number): number {
     return heats.reduce((total, { words, counts }) => total + computeBeaconPoints(words, counts[seat - 1] ?? 0), 0);
-}
-
-/** `points` is in seat order. The names follow the alphabet by seat, so players with equal points stay in seat order. */
-function computePlaces(players: readonly BeaconRacer[], points: readonly number[]): readonly BeaconPlace[] {
-    const rows = players.map(({ alias, principalId }, index) => ({
-        participantId: alias,
-        principalId,
-        sessionIds: [],
-        metrics: { points: points[index] }
-    }));
-    return deriveRallarMatchStandings({ rows }).map(({ participantId, metrics, rank }) => ({
-        seat: players.find(({ alias }) => alias === participantId)!.seat,
-        alias: participantId,
-        points: metrics.points,
-        rank
-    }));
 }

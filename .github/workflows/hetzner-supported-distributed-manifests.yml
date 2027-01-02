@@ -27,9 +27,6 @@ env:
     apps/rallar-game-night/night-activities.ts
     apps/rallar-table/src/games.ts
     apps/rallar-cards/public-description.ts
-    apps/rallar-party/server
-    apps/rallar-party/trivia.ts
-    apps/rallar-party/sketch.ts
     apps/rallar-party/public-description.ts
     scripts/public-apps/public-root.ts
     package-lock.json

@@ -3,7 +3,7 @@ import { computeShuffledOrder } from '@shared/random/compute-shuffled-order.ts';
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 import type { BeaconWord } from './beacon-course.ts';
-import { beaconPackVersion, type BeaconCourse } from './public-description.ts';
+import { beaconDescription, type BeaconCourse } from './public-description.ts';
 
 type JapaneseEntry = readonly [display: string, reading: string, target: string, ...variants: string[]];
 
@@ -235,7 +235,7 @@ export function computeBeaconHeat(course: BeaconCourse, seed: string, heat: numb
     if (!Number.isInteger(heat) || heat < 1 || heat >= bands.length) {
         throw new RangeError('Beacon heat outside the pack');
     }
-    const random = createSeededRandom(fnv1a32(JSON.stringify([beaconPackVersion, course, seed, heat])));
+    const random = createSeededRandom(fnv1a32(JSON.stringify([beaconDescription.packVersion, course, seed, heat])));
     return computeShuffledOrder([...bands[heat - 1], ...bands[heat]], random);
 }
 

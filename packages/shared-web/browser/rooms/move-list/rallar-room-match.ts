@@ -1,5 +1,6 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { isGroupSpectator } from '@shared/api/group-spectating.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomMoveRequest } from '@shared/api/room-move-lists/compute-requested-room-move.ts';
 import {
@@ -109,7 +110,7 @@ export class RallarRoomMatch {
 
     /**
      * Plays this player's move after the moves shown now. `proof` says what it claims about this player's own share, and
-     * the server refuses a false one. Like `deal` and `pass`, it does nothing while an earlier one is on its way.
+     * the server refuses a false one. Like the methods below, it does nothing while an earlier one is on its way.
      */
     play(value: ApiJsonValue, proof?: RoomShareProof): void {
         this.send((list) => ({
@@ -118,6 +119,14 @@ export class RallarRoomMatch {
             value,
             ...(proof === undefined ? {} : { proof })
         }));
+    }
+
+    /**
+     * Plays this player's move at the next free place, whatever the other seats send meanwhile. Only for a move that stays
+     * right after any other, such as an answer in a quiz. Moves that are sent at the same moment then all count at once.
+     */
+    playAnywhere(value: ApiJsonValue): void {
+        this.send(({ listId }) => ({ action: 'append', listId, value }));
     }
 
     /** Deals the values. Another player's deal can come first, and then this one is dropped without a word. */
@@ -154,10 +163,11 @@ export class RallarRoomMatch {
     private send(toRequest: (list: RoomMoveList) => RoomMoveRequest): void {
         const { list, ownChange } = this.state;
         if (list !== null && ownChange === null && this.view.status === 'playing') {
+            this.request.forgetEarlier();
             this.update({
                 ...this.state,
                 refusal: null,
-                ownChange: { request: toRequest(list), isUnanswered: false }
+                ownChange: { request: toRequest(list), afterNumber: list.lastNumber, isUnanswered: false }
             });
         }
     }
@@ -179,18 +189,27 @@ export class RallarRoomMatch {
 
     private readRoom(): Pick<
         RoomMatchState,
-        'principalId' | 'isPresentPlayer' | 'presentPlayerIds' | 'capacity' | 'isFull' | 'hasEnoughPlayers'
+        | 'principalId'
+        | 'isPresentPlayer'
+        | 'isWatching'
+        | 'presentPlayerIds'
+        | 'capacity'
+        | 'isFull'
+        | 'hasEnoughPlayers'
     > {
         const session = this.dependencies.session();
         const principalId = session?.clientId;
         const observed = this.dependencies.readSnapshot();
         const nowEpochMs = this.dependencies.nowEpochMs();
         if (observed === undefined || nowEpochMs === undefined) {
+            // The browser forgets a room that it has not heard of for a minute, and the page keeps what it showed.
+            const { isWatching, presentPlayerIds, capacity } = this.state;
             return {
                 principalId,
                 isPresentPlayer: false,
-                presentPlayerIds: [],
-                capacity: 0,
+                isWatching,
+                presentPlayerIds,
+                capacity,
                 isFull: false,
                 hasEnoughPlayers: false
             };
@@ -208,6 +227,7 @@ export class RallarRoomMatch {
                 { roomRef: group, principalId: session.clientId, sessionId: session.sessionId },
                 nowEpochMs
             ),
+            isWatching: isGroupSpectator(snapshot.members.find((member) => member.principalId === principalId)),
             presentPlayerIds: players.map((member) => member.principalId),
             capacity: group.maxMembers ?? 0,
             isFull,
@@ -251,7 +271,7 @@ export class RallarRoomMatch {
 
 function toNextPlace(
     { listId, lastNumber }: RoomMoveList
-): Pick<RoomMoveListChange.Append, 'listId' | 'expectedNumber'> {
+): Pick<RoomMoveListChange.Deal, 'listId' | 'expectedNumber'> {
     return { listId, expectedNumber: lastNumber + 1 };
 }
 

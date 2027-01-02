@@ -44,7 +44,8 @@ export namespace RallarRoomMoveList {
     }
 
     export interface AppendInput extends ChangeInput {
-        readonly expectedNumber: number;
+        /** Accepted only at this place. Absent: at the next place, for a move that stays right after any other. */
+        readonly expectedNumber?: number;
         readonly value: ApiJsonValue;
         /** What the move says about this seat's own share of a deal. Every member can read it. */
         readonly proof?: RoomShareProof;

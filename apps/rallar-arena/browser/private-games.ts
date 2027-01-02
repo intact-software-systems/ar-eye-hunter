@@ -27,7 +27,7 @@ export async function inviteToTrivia(
     await host.getByText('Invite players').click();
     await openInvitation(guest, await host.getByLabel('Private link').inputValue());
     await guest.getByRole('button', { name: 'Join game' }).click();
-    await expect(guest.getByText(/Waiting for the host/)).toBeVisible();
+    await expect(guest.getByText('Any player here can start.')).toBeVisible();
     expect(new URL(guest.url()).hash === '').toBe(true);
     await host.getByText('Invite one watcher').click();
     const screen = await screenContext.newPage();
@@ -63,13 +63,15 @@ export async function checkPrivateDiscovery(page: Page, { players }: PrivateTriv
 
 export async function checkSavedTrivia(page: Page, { players: [, player] }: PrivateTrivia) {
     const outsider = await page.context().newPage();
-    const view = await readGameView(player);
+    const [view] = await Promise.all([readMoveList(player), player.reload()]);
     const denied = await outsider.request.get(view.url());
     expect(denied.status()).toBe(401);
-    expect((await denied.text()).includes('"view"')).toBe(false);
+    expect((await denied.text()).includes('"moves"')).toBe(false);
     await outsider.goto(triviaOrigin);
-    await outsider.getByRole('button', { name: 'Host Trivia' }).click();
-    const otherRoom = await readGameView(outsider);
+    const [otherRoom] = await Promise.all([
+        readMoveList(outsider),
+        outsider.getByRole('button', { name: 'Host Trivia' }).click()
+    ]);
     const { authorization, 'x-client-id': clientId } = await otherRoom.request().allHeaders();
     expect(Boolean(authorization && clientId)).toBe(true);
     const forbidden = await outsider.evaluate(async ({ path, authorization, clientId }) => {
@@ -78,9 +80,9 @@ export async function checkSavedTrivia(page: Page, { players: [, player] }: Priv
             redirect: 'error',
             headers: { authorization, 'x-client-id': clientId }
         });
-        return { status: response.status, view: (await response.text()).includes('"view"') };
+        return { status: response.status, moves: (await response.text()).includes('"moves"') };
     }, { path: new URL(view.url()).pathname, authorization, clientId });
-    expect(forbidden).toEqual({ status: 403, view: false });
+    expect(forbidden).toEqual({ status: 403, moves: false });
     await outsider.goto(player.url());
     await expect(outsider.getByRole('alert')).toContainText('Could not enter');
     await outsider.reload();
@@ -89,9 +91,11 @@ export async function checkSavedTrivia(page: Page, { players: [, player] }: Priv
     await outsider.close();
 }
 
-async function readGameView(player: Page) {
+async function readMoveList(player: Page) {
     return player.waitForResponse(
-        (response) => response.request().method() === 'GET' && response.url().includes('/api/games/') && response.ok(),
+        (response) =>
+            response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/move-list') &&
+            response.ok(),
         { timeout: 45000 }
     );
 }
@@ -108,10 +112,16 @@ export async function finishPrivateTrivia(trivia: PrivateTrivia) {
 async function answerQuestion(trivia: PrivateTrivia, position: number) {
     await expect(trivia.screen.getByText('Question ' + position + ' of 5')).toBeVisible();
     await expect(trivia.screen.getByRole('radio')).toHaveCount(0);
-    await Promise.all(trivia.players.map(async (player) => {
-        await player.getByRole('radio').first().click();
-        await player.getByText('Confirm answer').click();
-        await expect(player.getByRole('status')).toContainText('Answer received');
-    }));
-    await expect(trivia.players[0].getByText('Standings', { exact: true })).toBeVisible();
+    const [host, guest] = trivia.players;
+    await confirmFirstAnswer(host);
+    await expect(host.getByText(/^Answer received/)).toBeVisible();
+    await confirmFirstAnswer(guest);
+    for (const page of [host, guest, trivia.screen]) {
+        await expect(page.getByText('Standings', { exact: true })).toBeVisible();
+    }
+}
+
+async function confirmFirstAnswer(player: Page) {
+    await player.getByRole('radio').first().click();
+    await player.getByText('Confirm answer').click();
 }

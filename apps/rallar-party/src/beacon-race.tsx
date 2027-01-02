@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 
 import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
 import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
-import type { RoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import type { StartedRoomMatch } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -20,8 +19,6 @@ import { useServerTimePassed } from './use-server-time-passed.ts';
 
 export interface BeaconRoomProps extends RoomMatch {
     readonly roomRef: GroupRef;
-    /** Undefined while the page does not know its room or the server's time. */
-    readonly people: RoomPeople | undefined;
     /** This page's own guest. Undefined once the seat ended. */
     readonly ownId: string | undefined;
     readonly course: BeaconCourse;
@@ -63,7 +60,7 @@ export function BeaconRoom(room: BeaconRoomProps) {
     );
 }
 
-function BeaconNotices({ view, reconnect, seatEnd, people, isCourt, language }: BeaconRoomProps) {
+function BeaconNotices({ view, reconnect, seatEnd, isCourt, language }: BeaconRoomProps) {
     const text = beaconText[language];
     const isWaiting = view.status === 'report-missing' || view.status === 'reporting' && view.seat === null;
     const words: RoomMatchWords = {
@@ -82,23 +79,22 @@ function BeaconNotices({ view, reconnect, seatEnd, people, isCourt, language }: 
     return (
         <>
             <RoomMatchNotices view={toDueMoveNotices(view)} reconnect={reconnect} seatEnd={seatEnd} words={words} />
-            {isCourt && isWaiting && !seatEnd && view.list && people && (
-                <AbsentRacers list={view.list} people={people} language={language} />
+            {isCourt && isWaiting && !seatEnd && view.list && view.isWatching !== null && (
+                <AbsentRacers list={view.list} presentPlayerIds={view.presentPlayerIds} language={language} />
             )}
         </>
     );
 }
 
-interface AbsentRacersProps {
+interface AbsentRacersProps extends Pick<RoomMatchView, 'presentPlayerIds'> {
     readonly list: StartedRoomMatch;
-    readonly people: RoomPeople;
     readonly language: BeaconLanguage;
 }
 
 /** The page does not know whose confirmation is missing, so it names who is away and says what an absent racer can do. */
-function AbsentRacers({ list, people, language }: AbsentRacersProps) {
+function AbsentRacers({ list, presentPlayerIds, language }: AbsentRacersProps) {
     const text = beaconText[language];
-    const absent = list.seats.filter(({ principalId }) => !people.playerIds.includes(principalId));
+    const absent = list.seats.filter(({ principalId }) => !presentPlayerIds.includes(principalId));
     return absent.length > 0 && (
         <p role="status">
             {text.absent} · {absent.map(({ seat }) => beaconAliases[seat - 1]).join(' · ')}
@@ -137,12 +133,12 @@ interface BeaconRaceProps {
 }
 
 function BeaconRace({ room, list, race }: BeaconRaceProps) {
-    const { view, people, ownId, isCourt, language } = room;
+    const { view, ownId, isCourt, language } = room;
     const text = beaconText[language];
     return (
         <>
-            {view.seat === null && ownId && people && (
-                <p>{people.isWatching ? text.watching : isCourt ? text.late : text.wait}</p>
+            {view.seat === null && ownId && view.isWatching !== null && (
+                <p>{view.isWatching ? text.watching : isCourt ? text.late : text.wait}</p>
             )}
             <BeaconHeat key={list.listId + ':' + race.heat.heat} room={room} list={list} race={race} />
             <PlayAgain {...room} />
@@ -163,14 +159,13 @@ function PlayAgain({ view, playAgain, language }: BeaconRoomProps) {
 function NextHeat({ room: { view, play, language }, race: { heat } }: Pick<BeaconRaceProps, 'room' | 'race'>) {
     const isTimeUp = useServerTimePassed(heat.closes);
     const canEndWithoutScore = useServerTimePassed(heat.endsFrom);
-    const canAddMove = view.status === 'playing' && view.isConnected && view.ownMove === null;
     if (view.seat === null || !isTimeUp || heat.heat === beaconHeatCount) {
         return null;
     }
     return (
         <button
             className="confirm"
-            disabled={!canAddMove || !heat.closed && !canEndWithoutScore}
+            disabled={!view.canPlay || !heat.closed && !canEndWithoutScore}
             onClick={() => play({ kind: 'next', heat: heat.heat })}
         >
             {beaconText[language].next}

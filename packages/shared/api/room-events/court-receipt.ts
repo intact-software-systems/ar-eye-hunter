@@ -1,24 +1,20 @@
 import { deriveRallarMatchStandings } from '../../rallar-match/standings.ts';
 import { isSameGroupRef } from '../api-type-utils.ts';
-import { requireEpoch, requireExactKeys, requireOneOf, requireRecord } from '../exact-object-decoding.ts';
+import { requireEpoch, requireExactKeys, requireRecord } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { isGuestInvitationVerifier } from '../room-guests/invitation.ts';
 import { decodeCourtDestination, type CourtDestination } from './court-destination.ts';
 import type { RoomEvent } from './room-event.ts';
 
-/** Who vouches for a collected result: the game's server, or the players of the match together. */
-export const COURT_RECEIPT_TRUSTS = ['server-validated', 'player-agreed'] as const;
-
+/** The collected result of a court's round, which the players of the match agreed on. */
 export interface CourtReceipt {
     readonly destination: CourtDestination;
-    readonly trust: typeof COURT_RECEIPT_TRUSTS[number];
     readonly digest: string;
     readonly awards: readonly { readonly principalId: string; readonly points: number; }[];
 }
 
 export function decodeCourtReceipt(value: unknown): CourtReceipt {
     const row = requireRecord(value, 'Result receipt');
-    requireExactKeys(row, ['destination', 'trust', 'digest', 'awards'], 'Result receipt');
     if (!isGuestInvitationVerifier(row.digest) || !Array.isArray(row.awards) || !row.awards.length) {
         throw new TypeError('Missing match result.');
     }
@@ -36,7 +32,6 @@ export function decodeCourtReceipt(value: unknown): CourtReceipt {
     }
     return {
         destination: decodeCourtDestination(row.destination),
-        trust: requireOneOf(row.trust, COURT_RECEIPT_TRUSTS, 'Result trust'),
         digest: row.digest,
         awards
     };

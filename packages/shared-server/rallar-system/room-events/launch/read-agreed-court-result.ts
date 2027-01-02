@@ -30,7 +30,6 @@ export async function readAgreedCourtResult(
         throw new TypeError('The result does not rank exactly every player of the list.');
     }
     return {
-        trust: result.trust,
         digest: computeSha256CanonicalJson(record),
         standings: [...standings].sort((left, right) => left.rank - right.rank)
     };

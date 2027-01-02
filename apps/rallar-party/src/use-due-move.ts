@@ -11,18 +11,36 @@ export interface DueMove {
     readonly move: ApiJsonValue;
     /** From when it goes out, by the server's clock. */
     readonly sendsAt: number;
+    /** Whether it counts wherever it lands in the list. */
+    readonly landsAnywhere: boolean;
 }
 
-/** Sends the due move. After another player's move came first the same move still counts, so it goes out again. */
-export function useDueMove({ view, play }: Pick<RoomMatch, 'view' | 'play'>, due: DueMove | null) {
+/** Long enough for the pages of the later seats to see that an earlier one sent the move. */
+const endingTurnMs = 1_000;
+
+/**
+ * The move that ends the last part of a game for a player who stays away, from `endsFrom` on. Every page has it, and one is
+ * enough, so each seat waits for those before it.
+ */
+export function toEndingMove(move: ApiJsonValue, endsFrom: number, seat: number): DueMove {
+    return { move, sendsAt: endsFrom + seat * endingTurnMs, landsAnywhere: false };
+}
+
+/**
+ * Sends the due move. A move that needs its place goes out again after another one took it, as long as the game still asks
+ * for it.
+ */
+export function useDueMove(
+    { view, play, playAnywhere }: Pick<RoomMatch, 'view' | 'play' | 'playAnywhere'>,
+    due: DueMove | null
+) {
     const isDue = useServerTimePassed(due && due.sendsAt);
     // What the list refuses for another reason it refuses for good.
     const isRefused = view.refusal !== null && view.refusal !== 'number-conflict';
-    const canAdd = view.status === 'playing' && view.isConnected && view.seat !== null && view.ownMove === null;
-    const canSend = isDue && !isRefused && canAdd;
+    const canSend = isDue && !isRefused && view.canPlay;
     useEffect(() => {
         if (canSend && due) {
-            play(due.move);
+            (due.landsAnywhere ? playAnywhere : play)(due.move);
         }
     }, [canSend, view.moves]);
 }

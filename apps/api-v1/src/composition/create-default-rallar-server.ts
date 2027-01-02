@@ -3,7 +3,6 @@ import type { Hono } from 'hono';
 import { randomBytes } from 'node:crypto';
 
 import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
-import { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
 import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
 import { PSqlCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/psql-crdt-log-repository.ts';
@@ -140,8 +139,7 @@ function constructDefaultRallarServer(
         runtime,
         nowEpochMs,
         timing,
-        crdtLogRepository,
-        courtData: new RoomOwnedAppData(appDataRepository, configuration.group.roomOwnedAppDataBindings)
+        crdtLogRepository
     });
     return createRallarServer({
         runtime,
@@ -341,7 +339,6 @@ function toConfiguredApiV1RuntimePolicies(configuration: ApiV1Configuration): Co
 }
 
 interface DefaultApiV1RestInput {
-    readonly courtData: Pick<RoomOwnedAppData, 'read'>;
     readonly input: CreateDefaultRallarServerInput;
     readonly runtime: ApiV1Runtime;
     readonly nowEpochMs: () => number;
@@ -592,7 +589,7 @@ function createDefaultApiV1SocialServices(
 type DefaultApiV1EventServices = Pick<DefaultApiV1RouteInstallersInput, 'series' | 'roomEvents'>;
 
 function createDefaultApiV1EventServices(
-    { input, runtime, nowEpochMs, courtData, webPush }: PushingRestInput,
+    { input, runtime, nowEpochMs, webPush }: PushingRestInput,
     runtimeStateRepository: PSqlRuntimeStateRepository,
     eventMatches: NonNullable<TemporaryEventService.Dependencies['eventMatches']>
 ): DefaultApiV1EventServices {
@@ -617,7 +614,7 @@ function createDefaultApiV1EventServices(
         finishedRetentionMs: configuration.appInbox.finishedRetentionMs
     });
     const roomEvents = createDefaultApiV1RoomEvents({
-        rest: { input, runtime, nowEpochMs, courtData, webPush },
+        rest: { input, runtime, nowEpochMs, webPush },
         runtimeStateRepository,
         eventGroups,
         eventMatches,
@@ -628,7 +625,7 @@ function createDefaultApiV1EventServices(
 
 interface DefaultApiV1RoomEventsInput {
     readonly eventMatches: NonNullable<TemporaryEventService.Dependencies['eventMatches']>;
-    readonly rest: Pick<PushingRestInput, 'input' | 'runtime' | 'nowEpochMs' | 'courtData' | 'webPush'>;
+    readonly rest: Pick<PushingRestInput, 'input' | 'runtime' | 'nowEpochMs' | 'webPush'>;
     readonly runtimeStateRepository: PSqlRuntimeStateRepository;
     readonly eventGroups: ApiV1Runtime['topologyServices']['groupStateRepository'];
     readonly eventConfig: TemporaryEventService.Config;
@@ -636,7 +633,7 @@ interface DefaultApiV1RoomEventsInput {
 
 function createDefaultApiV1RoomEvents(
     {
-        rest: { input, runtime, nowEpochMs, courtData, webPush },
+        rest: { input, runtime, nowEpochMs, webPush },
         runtimeStateRepository,
         eventGroups,
         eventConfig,
@@ -658,7 +655,6 @@ function createDefaultApiV1RoomEvents(
     const roomEvents = new TemporaryEventService({
         courtDeployments: {
             policies: configuration.group.guestEventPoliciesByApplication,
-            data: courtData,
             moveLists: new RoomMoveListRepository(runtimeStateRepository)
         },
         eventMatches,

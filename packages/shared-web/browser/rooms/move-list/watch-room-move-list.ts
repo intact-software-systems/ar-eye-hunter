@@ -226,6 +226,7 @@ function toPreviousNumber(change: RoomMoveListChange): number {
         case 'pass':
             return 0;
         case 'append':
+            return (change.expectedNumber ?? 1) - 1;
         case 'deal':
             return change.expectedNumber - 1;
         case 'report':

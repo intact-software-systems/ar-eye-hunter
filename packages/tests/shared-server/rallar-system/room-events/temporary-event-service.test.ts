@@ -7,29 +7,33 @@ import { createTestAuthSession } from '../group-state/group-state-test-runtime.t
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import { decodeViewInvalidation } from '@shared/api/views/view-invalidation.ts';
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
-import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
+import { ROOM_EVENTS_NAMESPACE, RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
+import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
 import { createSqlServerAppInbox } from '../../rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
-import { commitMutation, createRetentionDatabaseFixture, prepareMutation, requireMutationWrite, RETENTION_REF, seedRetentionRoom } from '../group-state/retention/group-retention-database-fixture.ts';
+import { commitMutation, createRetentionDatabaseFixture, prepareMutation, requireMutationWrite, RETENTION_REF, seedRetentionRoom, type RetentionDatabaseFixture } from '../group-state/retention/group-retention-database-fixture.ts';
+
+function startEventWorker({ storage, runtime, repository: groups }: RetentionDatabaseFixture) {
+    const config = { serviceId: 'events', handoverWindowMs: 1000, finishedRetentionMs: 3_600_000, organizerIds: ['owner'] };
+    const nowEpochMs = () => Date.now();
+    const authSessions = new AuthSessionPersistence(runtime);
+    const roomAccess = new EventRoomAccessEffects({ groups, sessions: authSessions, ...config });
+    const queue = createSqlServerAppInbox({ database: storage.sql, nowEpochMs });
+    const service = new TemporaryEventService({ appInbox: queue.inbox, runtime, groups, authSessions, roomAccess, nowEpochMs }, config);
+    service.listen({ database: storage.sql, outboxQueueReader: queue.outbox });
+    queue.inbox.start();
+    return { queue, service };
+}
 
 it.each(['hard close', 'empty return window'])('recovers the %s and closes both courts with the organizer offline', async cause => {
     const fixture = await createRetentionDatabaseFixture();
     try {
         await seedRetentionRoom(fixture);
-        const config = { serviceId: 'events', handoverWindowMs: 1000, finishedRetentionMs: 3_600_000, organizerIds: ['owner'] };
+        const { runtime, repository: groups } = fixture;
         const nowEpochMs = () => Date.now();
-        const authSessions = new AuthSessionPersistence(fixture.runtime);
-        const groups = fixture.repository;
-        const roomAccess = new EventRoomAccessEffects({ groups, sessions: authSessions, ...config });
-        const startWorker = () => {
-            const queue = createSqlServerAppInbox({ database: fixture.storage.sql, nowEpochMs });
-            const service = new TemporaryEventService({ appInbox: queue.inbox, runtime: fixture.runtime, groups, authSessions, roomAccess, nowEpochMs }, config);
-            service.listen({ database: fixture.storage.sql, outboxQueueReader: queue.outbox });
-            queue.inbox.start();
-            return { queue, service };
-        };
+        const startWorker = () => startEventWorker(fixture);
         const original = startWorker();
         const command = { action: 'create', courts: [{ groupId: 'one', capacity: 2 }, { groupId: 'two', capacity: 1 }], emptyReturnWindowMs: cause === 'hard close' ? 60_000 : 1500, closesAt: nowEpochMs() + (cause === 'hard close' ? 1500 : 60_000) } as const;
         const request = { lobby: RETENTION_REF, command, principalId: 'owner', sessionId: fixture.owner.sessionId, requestId: 'open' };
@@ -58,11 +62,55 @@ it.each(['hard close', 'empty return window'])('recovers the %s and closes both 
             expect(await replacement.queue.outbox.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0))).toBeGreaterThan(0);
         }, { timeout: 7000, interval: 50 });
         await replacement.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
-        expect((await new RoomEventRepository(fixture.runtime).read(RETENTION_REF))?.value.closed).toBe(true);
+        expect((await new RoomEventRepository(runtime).read(RETENTION_REF))?.value.closed).toBe(true);
         for (const groupId of [RETENTION_REF.groupId, 'one', 'two']) {
             expect((await groups.findGroup({ ...RETENTION_REF, groupId }))?.status).toBe('archived');
         }
         replacement.queue.inbox.stop();
+    }
+    finally { await fixture.storage.close(); }
+});
+
+it('closes an evening at its closing time when its stored result has one more field', async () => {
+    const fixture = await createRetentionDatabaseFixture();
+    try {
+        await seedRetentionRoom(fixture);
+        const { runtime, repository: groups } = fixture;
+        const { queue, service } = startEventWorker(fixture);
+        const closesAt = Date.now() + 1500;
+        const command = { action: 'create', courts: [{ groupId: 'court', capacity: 2 }], closesAt } as const;
+        const request = { lobby: RETENTION_REF, command, principalId: 'owner', sessionId: fixture.owner.sessionId, requestId: 'open' };
+        const admitted = await service.mutate.enqueue({ command: request, traceId: 'open' });
+        await queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+        expect((await admitted.right!.wait()).right).toEqual({ revision: 1 });
+
+        const key = groupStateGroupStorageKey(RETENTION_REF);
+        const stored = (await runtime.findEntry(ROOM_EVENTS_NAMESPACE, key))!;
+        const room = { ...RETENTION_REF, groupId: 'match' };
+        const receipt = {
+            destination: { lobby: RETENTION_REF, room, matchId: 'match', courtId: 'court', occurrence: 1, activity: 'quiz', returnUrl: 'https://night.test/' },
+            digest: 'a'.repeat(64),
+            awards: [{ principalId: 'owner', points: 1 }, { principalId: 'guest', points: 0 }],
+            note: 'one more field'
+        };
+        await runtime.upsert({
+            namespace: ROOM_EVENTS_NAMESPACE,
+            key,
+            value: JSON.stringify({ ...JSON.parse(stored.value), receipts: [receipt] }),
+            expireAtTimestamp: stored.expireAtTimestamp
+        });
+
+        await vi.waitFor(async () => {
+            expect(await queue.outbox.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0))).toBeGreaterThan(0);
+        }, { timeout: 7000, interval: 50 });
+        await queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+        const closed = (await runtime.findEntry(ROOM_EVENTS_NAMESPACE, key))!;
+        expect(JSON.parse(closed.value).closed).toBe(true);
+        expect(closed.expireAtTimestamp).toBeLessThan(closesAt + 2 * 3_600_000);
+        for (const groupId of [RETENTION_REF.groupId, 'court']) {
+            expect((await groups.findGroup({ ...RETENTION_REF, groupId }))?.status).toBe('archived');
+        }
+        queue.inbox.stop();
     }
     finally { await fixture.storage.close(); }
 });

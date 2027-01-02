@@ -11375,11 +11375,16 @@ components:
                 as `too-many-players`. Without it the list seats whoever is present.
         - type: object
           additionalProperties: false
-          required: [action, listId, expectedNumber, value]
+          required: [action, listId, value]
           properties:
             action: { type: string, const: append }
             listId: { $ref: '#/components/schemas/RoomMoveListId' }
-            expectedNumber: { type: integer, minimum: 1 }
+            expectedNumber:
+              type: integer
+              minimum: 1
+              description: >-
+                The place that the move must get. When another move took it, the move is refused as `number-conflict`.
+                Without it the move gets the next place, so moves sent at the same moment are all accepted.
             value:
               description: >-
                 A JSON value. It and the proof together hold at most 4096 bytes, and all moves of a list together at
@@ -13984,10 +13989,8 @@ components:
                   occurrence: { type: integer, minimum: 1 }
                   availableSeats: { type: integer, minimum: 0 }
                   accepted:
-                    description: >-
-                      The current court result was collected. The value says who vouches for it: the game's server
-                      (`server-validated`), or every player of the match reporting the same (`player-agreed`).
-                    enum: [server-validated, player-agreed]
+                    description: The result of the current round was collected. Every player of the match reported the same.
+                    const: true
         queuePosition:
           description: One-based position among waiting parties for the chosen activity.
           type: integer

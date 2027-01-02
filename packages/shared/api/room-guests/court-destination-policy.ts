@@ -1,26 +1,12 @@
 import {
     requireExactKeys,
     requireExactOptionalKeys,
-    requireOneOf,
     requirePositiveInteger,
     requireRecord,
     requireString
 } from '../exact-object-decoding.ts';
 import type { GroupScope } from '../group-types.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
-
-/** The game's server judged the match and saved its result in a store of the room. */
-export interface RoomSaveResult {
-    readonly from: 'room-save';
-    readonly authority: string;
-    readonly namespace: string;
-    readonly storeName: string;
-}
-
-/** Every player of the match reported the same result to the room's move list. */
-export interface PlayerAgreementResult {
-    readonly from: 'player-agreement';
-}
 
 export interface CourtDestinationPolicy {
     /** The fewest players a match may have. Without it the court needs every seat. */
@@ -31,24 +17,6 @@ export interface CourtDestinationPolicy {
     readonly launchUrl: string;
     readonly returnUrl: string;
     readonly protocol: string;
-    /** Where the court's result comes from, and so who vouches for it. */
-    readonly result: RoomSaveResult | PlayerAgreementResult;
-}
-
-function decodeResultSource(value: unknown): CourtDestinationPolicy['result'] {
-    const source = requireRecord(value, 'Court result');
-    const from = requireOneOf(source.from, ['room-save', 'player-agreement'], 'Court result source');
-    if (from === 'player-agreement') {
-        requireExactKeys(source, ['from'], 'Court result');
-        return { from };
-    }
-    requireExactKeys(source, ['from', 'authority', 'namespace', 'storeName'], 'Court result');
-    return {
-        from,
-        authority: assertValidRallarRouteId(source.authority),
-        namespace: assertValidRallarRouteId(source.namespace),
-        storeName: assertValidRallarRouteId(source.storeName)
-    };
 }
 
 function decodeEndpoint(value: unknown): string {
@@ -78,8 +46,7 @@ export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[
                 'capacity',
                 'launchUrl',
                 'returnUrl',
-                'protocol',
-                'result'
+                'protocol'
             ],
             optional: ['minimumPlayers'],
             label: 'Court deployment'
@@ -110,8 +77,7 @@ export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[
             capacity: row.capacity,
             launchUrl: decodeEndpoint(row.launchUrl),
             returnUrl: decodeEndpoint(row.returnUrl),
-            protocol: row.protocol,
-            result: decodeResultSource(row.result)
+            protocol: row.protocol
         };
     });
 }

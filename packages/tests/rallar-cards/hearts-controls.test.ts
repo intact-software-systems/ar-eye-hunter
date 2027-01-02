@@ -92,7 +92,10 @@ async function showRoom(list: HeartsList, seat: Seat, actions: Partial<RoomMatch
                 hasRead: true,
                 error: null,
                 isFull: true,
+                presentPlayerIds: seats.map((index) => `player-${index + 1}`),
+                isWatching: false,
                 canStart: false,
+                canPlay: true,
                 canPlayAgain: false,
                 list: {
                     listId: 'match-first',
@@ -108,6 +111,7 @@ async function showRoom(list: HeartsList, seat: Seat, actions: Partial<RoomMatch
             deal: () => {},
             pass: () => {},
             play: () => {},
+            playAnywhere: () => {},
             playAgain: () => {},
             start: () => {},
             reconnect: null,

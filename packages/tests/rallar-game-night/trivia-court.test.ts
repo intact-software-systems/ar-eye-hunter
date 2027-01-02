@@ -58,15 +58,13 @@ it('opens Trivia from a claimed seat and offers collection once two seats are ta
     expect(button({ ...alone, offer: { ...offer, occurrence: 1 } }, 'Open Trivia')).toBeUndefined();
 });
 
-it('says who confirmed a collected result', () => {
-    const accepted = (trust: 'server-validated' | 'player-agreed') => renderCourt({ ...view, courts: [{ ...court, accepted: trust }] }).textContent;
-    expect(accepted('server-validated')).toContain('Trivia result accepted');
-    expect(accepted('player-agreed')).toContain('Trivia result agreed by the players');
-    expect(accepted('player-agreed')).not.toContain('accepted');
+it('says that the players agreed on a collected result', () => {
+    const collected = renderCourt({ ...view, courts: [{ ...court, accepted: true }] }).textContent;
+    expect(collected).toContain('Trivia result agreed by the players');
 });
 
 it.each([
-    { activity: 'trivia', capacity: 6, name: 'Trivia', ready: 'the match in Party is finished' },
+    { activity: 'trivia', capacity: 6, name: 'Trivia', ready: 'the match in Party is finished and every player’s page confirmed its result' },
     { activity: 'hearts', capacity: 4, name: 'Hearts', ready: 'the match in Cards is finished and all four pages confirmed its result' },
     { activity: 'checkers', capacity: 2, name: 'Checkers', ready: 'the match in Table is finished and both pages confirmed its result' }
 ])('says what a $name result still needs and who can collect it when a collection is refused', async ({ activity, capacity, name, ready }) => {

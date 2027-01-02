@@ -91,68 +91,19 @@ aliases. It receives no roster, join link or game details. Changing the roster
 or leader clears the offer and its aliases. Publishing again starts with
 everyone anonymous. Game invitations and tournament publication are separate.
 
-Keep ports 5282 and 18282 free. The suite starts the local Trivia server.
+Keep ports 5282 and 18282 free. The suite starts a local API and the Trivia page.
 The same party members use a private invitation in separate game tabs.
 An independent Arena account checks discovery and retries a saved game
 address without a seat. Invited players finish the game while an
 invited screen observes. Keep traces, videos and screenshots disabled
 because invitations grant access.
 
-## Check public matches locally
-
-Run
-`RALLAR_ARENA_PUBLIC_GAMES=1 npm --workspace rallar-arena run test:browser`.
-The suite starts the Trivia server and preview on loopback ports 18282 and
-5282, and Arena on 5384. It registers disposable accounts.
-Keep traces, screenshots and video off to protect credentials and invitations.
-
-Only the match test preview proxies the local Trivia API. Static
-deployments show descriptions without calling the local services.
-
-Sign in separately for each source using an account registered with its
-server. A verified account has an authenticated session and an active
-principal in the game's workspace. No identity or age check is implied.
-Each game lists up to 24 authorized matches. Alias search filters those
-results locally. Game search never forwards an alias. Opening Watch or
-Arena TV requires the game to verify access again. Both are read-only
-broadcasts and take no room seats. Removing an invited watcher revokes
-the private invitation. To end public viewing, disable the corresponding
-broadcast, hide the listing or withdraw consent.
-
-Before hosting, establish a budget for scanning retained matches and
-rechecking authorization under concurrent load. A page of eligible
-matches can require several database batches.
-
-## Arena TV
-
-In the local public pilot, choose **Arena TV** on a match whose players
-and host have approved an exhibition. Use **Previous** and **Next** or
-the left and right arrow keys to move between exhibitions in the current
-search. Press Enter on the focused link to open the game in a separate
-tab. Sign in there and select **View exhibition**. Close that tab to
-return to the selector. Escape closes the selector.
-
-The selector shows one link at a time from the current verified listings.
-It opens no background viewers, embeds no games and forwards no credentials.
-A hidden, offline or withdrawn listing loses its link. After reconnect,
-the game must confirm access again. Another game's approval stays independent.
-Each open game tab controls its own read-only presentation and sign-out.
-Close it when finished. Moving between links does not close other tabs.
-
-The public matches browser suite checks keyboard rotation, revocation,
-and Trivia reconnects before and after reveal.
-
 ## Replay eligibility
 
 Arena has no replay source yet. Table's private game records and results
 do not grant playback. Relic Hunters and AR Eye Hunter publish tournament
-decisions, which lack the game history needed to reconstruct play. The
-[publication contract](../../packages/shared/api/discovery/game-publication.ts)
-for Trivia grants live Watch and exhibition access separately.
-It grants no replay rights. Arena stores no viewer recordings.
-
-The public matches test requests playback with a working exhibition session.
-It must return 404 and show no replay action. Keep this
+decisions, which lack the game history needed to reconstruct play.
+Arena stores no viewer recordings. Keep this
 boundary until a game can supply redacted history, reproduce the accepted
 outcome and check separate replay consent on every read. Missing history
 or withdrawal must remove discovery and invalidate saved links. A recording
@@ -162,6 +113,6 @@ feature would first need approved retention, deletion and revocation rules.
 
 The gated web deployment publishes the catalogue at
 `https://rallar.app`.
-The static build has no API target, local match proxies or live feeds.
+The static build has no API target and no live feeds.
 It serves Games, Apps and the public JSON catalogue. Missing assets return 404.
 Roll back this Worker independently to restore a prior catalogue.

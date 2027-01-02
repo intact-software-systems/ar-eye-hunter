@@ -1,0 +1,73 @@
+import { useMemo } from 'react';
+
+import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
+import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import type { StartedRoomMatch } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
+
+import { toDueMoveNotices } from '../use-due-move.ts';
+import { replayTrivia } from './replay-trivia.ts';
+import { TriviaLobby } from './trivia-lobby.tsx';
+import { TriviaQuestion } from './trivia-question.tsx';
+
+export interface TriviaRoomProps extends RoomMatch {
+    /** A court plays one quiz. Another room plays again. */
+    readonly isCourt: boolean;
+}
+
+const waitingForReports = 'Waiting for the other players’ pages to confirm the result.';
+
+/** The lobby, the quiz or its result, with what the page waits for. */
+export function TriviaRoom(room: TriviaRoomProps) {
+    const { view, reconnect, seatEnd, playAgain } = room;
+    const words: RoomMatchWords = {
+        game: 'Trivia',
+        away: null,
+        endings: {
+            reporting: view.seat === null ? waitingForReports : 'Saving the result…',
+            'report-missing': waitingForReports,
+            agreed: 'The players’ pages agree on this result.',
+            disputed: 'The players’ pages have different results, so this quiz has none.'
+        }
+    };
+    return (
+        <>
+            <RoomMatchNotices view={toDueMoveNotices(view)} reconnect={reconnect} seatEnd={seatEnd} words={words} />
+            <TriviaStage {...room} />
+            {view.canPlayAgain && <button disabled={!view.isConnected} onClick={playAgain}>Play again</button>}
+        </>
+    );
+}
+
+function TriviaStage(room: TriviaRoomProps) {
+    const { status, list } = room.view;
+    switch (status) {
+        case 'waiting-for-players':
+        case 'waiting-for-start':
+        case 'opening':
+            return room.seatEnd ? null : <TriviaLobby {...room} />;
+        case 'rules-differ':
+            return null;
+        default:
+            return list && <StartedTrivia room={room} list={list} />;
+    }
+}
+
+interface StartedTriviaProps {
+    readonly room: TriviaRoomProps;
+    readonly list: StartedRoomMatch;
+}
+
+function StartedTrivia({ room, list }: StartedTriviaProps) {
+    const { view, isCourt, seatEnd } = room;
+    const quiz = useMemo(() => replayTrivia(view.moves, list), [view.moves, list]);
+    const isLate = view.seat === null && !seatEnd && view.isWatching === false;
+    return isLate
+        ? (
+            <p role="status">
+                {isCourt
+                    ? 'This quiz started without you. Return to Game Night to follow the evening and play the next one.'
+                    : 'Waiting for the next game'}
+            </p>
+        )
+        : <TriviaQuestion key={list.listId + ':' + quiz.question.position} room={room} quiz={quiz} />;
+}

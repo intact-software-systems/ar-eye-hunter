@@ -36,7 +36,6 @@ test('a short game of Checkers asks the server only for its moves and its result
     }
     await resignCheckers(ivory, red);
     console.log('Requests of the game in', Date.now() - startedAtMs, 'ms', countEach(addresses.slice(entering)));
-    expect(addresses.filter((address) => address.includes('/api/games/'))).toEqual([]);
     // The opening, which both pages may send at the same moment, four moves, the resignation and two reports.
     expect([8, 9]).toContain(addresses.filter((address) => /^POST .*\/move-list\//u.test(address)).length);
     // Each page reads once on arrival, and at most once for each of those eight changes.

@@ -28,7 +28,7 @@ const destinations: Readonly<Record<'trivia' | 'hearts' | 'checkers', Destinatio
         name: 'Trivia',
         app: 'Party',
         description: 'Two to six players. Each player opens Trivia in Party from their own seat.',
-        resultReady: 'the match in Party is finished',
+        resultReady: 'the match in Party is finished and every player’s page confirmed its result',
         minimumPlayers: 2
     },
     hearts: {
@@ -43,11 +43,6 @@ const destinations: Readonly<Record<'trivia' | 'hearts' | 'checkers', Destinatio
         description: 'Two players. Open the board in Table from your own seat.',
         resultReady: 'the match in Table is finished and both pages confirmed its result'
     }
-};
-
-const acceptedResults = {
-    'server-validated': ' result accepted',
-    'player-agreed': ' result agreed by the players'
 };
 
 export function DestinationCourt(props: DestinationCourtProps) {
@@ -68,7 +63,7 @@ export function DestinationCourt(props: DestinationCourtProps) {
                 <span>{capacity - availableSeats} of {capacity} seats taken</span>
             </div>
             <p lang={accepted ? undefined : destination.language}>
-                {accepted ? destination.name + acceptedResults[accepted] : description}
+                {accepted ? destination.name + ' result agreed by the players' : description}
             </p>
             <CourtActions {...props} {...destination} minimumPlayers={minimumPlayers} />
         </section>

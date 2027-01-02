@@ -30,8 +30,10 @@ describe('a list that a browser hosts', () => {
 
     it('refuses a move that asks for alerts, which only the server can send', async () => {
         const room = await openRoom(['ada', 'ben']);
-        const append = { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'x' } as const;
-        expect(await room.answer(room.browser('ada').change({ ...append, alertSeats: [2] }, 'an-alerting-request-1')))
+        const append = { action: 'append', listId: 'list-1', value: 'x', alertSeats: [2] } as const;
+        expect(await room.answer(room.browser('ada').change({ ...append, expectedNumber: 1 }, 'an-alerting-request-1')))
+            .toEqual({ status: 'refused', code: 'alerts-need-server' });
+        expect(await room.answer(room.browser('ada').change(append, 'an-alerting-request-2')))
             .toEqual({ status: 'refused', code: 'alerts-need-server' });
         expect(valuesOf(room, 'ada')).toEqual([]);
         expect(await room.answer(room.browser('ada').append(1, 'x'))).toMatchObject({ status: 'appended', move: { value: 'x' } });
@@ -66,6 +68,21 @@ describe('a list that a browser hosts', () => {
         expect(await room.answer(ben.append(9, 'early', 'the-same-request-0002'))).toEqual(refused);
         expect(valuesOf(room, 'ada')).toEqual(['once', ...upTo(8).slice(1)]);
     });
+});
+
+it('gives moves for any place that come at the same moment each a place of its own, once for each request', async () => {
+    const names = ['ada', 'ben', 'cy'];
+    const room = await openRoom(names);
+    const append = (name: string, value = name) =>
+        room.answer(room.browser(name).change({ action: 'append', listId: 'list-1', value }, `any-place-by-${name}-00000`));
+    const outcomes = await Promise.all(names.map((name) => append(name)));
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['appended', 'appended', 'appended']);
+    expect(await Promise.all(names.map((name) => append(name)))).toEqual(outcomes);
+    for (const name of names) {
+        await expect(append(name, 'other')).rejects.toThrow(/already used/);
+    }
+    await room.advance(1_000);
+    expect(valuesOf(room, 'cy').toSorted()).toEqual(names);
 });
 
 describe('the reports of a full room', () => {

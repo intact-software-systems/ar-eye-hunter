@@ -19,7 +19,6 @@ import type {
     RuntimeStateConditionalWriteResult,
     RuntimeStateRepositoryLike
 } from '../../../runtime-state/runtime-state-repository.ts';
-import { ROOM_EVENTS_NAMESPACE } from '../../room-events/room-event-repository.ts';
 import type { GroupStateEventStore } from '../../state-events/group-state-event-store.ts';
 import { PSqlGroupStateEventRepository } from '../../state-events/postgres/p-sql-group-state-event-repository.ts';
 import type { StateEventListQuery } from '../../state-events/state-event-listing.ts';
@@ -62,40 +61,6 @@ export class GroupStateRepository extends GroupStateRepositoryReads {
         this.aggregate = new GroupAggregateRepository(repository, events);
         this.membership = new GroupMembershipRepository(repository);
         this.presence = new GroupPresenceRepository(repository);
-    }
-
-    async readCourtDestinationAccess(
-        group: Group,
-        now: number,
-        requester: 'deadline' | { readonly sessionId: string; readonly clientId: string; }
-    ) {
-        const destination = group.eventRoom?.destination;
-        if (group.temporaryPlayerRoom || !destination || !isSameGroupRef(group, destination.room)) {
-            return null;
-        }
-        const stored = await new RoomEventRepository(this.repository).read(destination.lobby);
-        if (
-            !stored ||
-            requester !== 'deadline' &&
-                !activeCourtLaunch(stored.value, destination)?.grants.some((grant) =>
-                    grant.sessionId === requester.sessionId && grant.clientId === requester.clientId
-                )
-        ) {
-            return null;
-        }
-        const deadline = await this.readTemporaryGroupDeadline({
-            group,
-            now,
-            event: stored.value,
-            expectedRevision: undefined
-        });
-        if (!deadline) {
-            return null;
-        }
-        return {
-            deadline,
-            observations: [{ namespace: ROOM_EVENTS_NAMESPACE, key: stored.entry.key, entry: stored.entry }]
-        };
     }
 
     async isTemporaryGroupAvailable(group: Group, now: number, expectedRevision?: number): Promise<boolean> {

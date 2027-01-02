@@ -1,5 +1,4 @@
 import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
-import type { RoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
 
 import { beaconAliases } from '../beacon-protocol.ts';
 import type { BeaconCourse } from '../public-description.ts';
@@ -8,7 +7,6 @@ import { BeaconWarmup } from './beacon-input.tsx';
 import { beaconText } from './beacon-language.ts';
 
 interface BeaconLobbyProps extends Pick<RoomMatch, 'view' | 'start'> {
-    readonly people: RoomPeople | undefined;
     readonly ownId: string | undefined;
     readonly course: BeaconCourse;
     readonly isCourt: boolean;
@@ -16,16 +14,16 @@ interface BeaconLobbyProps extends Pick<RoomMatch, 'view' | 'start'> {
 }
 
 /** Before a race: who is here, the warm-up and the start. */
-export function BeaconLobby({ view, start, people, ownId, course, isCourt, language }: BeaconLobbyProps) {
+export function BeaconLobby({ view, start, ownId, course, isCourt, language }: BeaconLobbyProps) {
     const text = beaconText[language];
-    const { playerIds, isWatching } = people ?? { playerIds: [], isWatching: false };
+    const { presentPlayerIds, isWatching } = view;
     return (
         <>
             <p>{isCourt ? text.court : text.private}</p>
             <p>{text.rules}</p>
-            <h2>{text.players} · {playerIds.length.toLocaleString(language)}</h2>
+            <h2>{text.players} · {presentPlayerIds.length.toLocaleString(language)}</h2>
             <ul>
-                {playerIds.map((id, index) => (
+                {presentPlayerIds.map((id, index) => (
                     <li key={id}>{beaconAliases[index]} {id === ownId && <span>{text.you}</span>}</li>
                 ))}
             </ul>

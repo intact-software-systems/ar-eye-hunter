@@ -37,7 +37,8 @@ export namespace RoomMoveListChange {
     export interface Append {
         readonly action: 'append';
         readonly listId: string;
-        readonly expectedNumber: number;
+        /** Accepted only at this place. Absent: at the next place, for a move that stays right after any other. */
+        readonly expectedNumber?: number;
         readonly value: ApiJsonValue;
         readonly proof?: RoomShareProof;
         /**
@@ -173,13 +174,16 @@ function decodeAppend(value: unknown): Omit<RoomMoveListChange.Append, 'action' 
     const change = requireRecord(value, 'Room move');
     requireExactOptionalKeys({
         value: change,
-        required: ['action', 'listId', 'expectedNumber', 'value'],
-        optional: ['proof', 'alertSeats'],
+        required: ['action', 'listId', 'value'],
+        optional: ['expectedNumber', 'proof', 'alertSeats'],
         label: 'Room move'
     });
-    requirePositiveInteger(change.expectedNumber, 'Expected room move number');
+    const { expectedNumber } = change;
+    if (expectedNumber !== undefined) {
+        requirePositiveInteger(expectedNumber, 'Expected room move number');
+    }
     return {
-        expectedNumber: change.expectedNumber,
+        ...(expectedNumber === undefined ? {} : { expectedNumber }),
         value: decodeJsonPayload(change.value, 'move'),
         ...(change.proof === undefined ? {} : { proof: decodeRoomShareProof(change.proof) }),
         ...(change.alertSeats === undefined ? {} : { alertSeats: decodeAlertSeats(change.alertSeats) })

@@ -8,7 +8,7 @@ import {
 } from 'vitest';
 
 import { toTemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
-import { TemporaryGame } from '@shared-react/temporary-game/temporary-game.tsx';
+import { GuestEntry } from '@shared-react/temporary-game/temporary-game.tsx';
 
 it('recovers from an invalid submission when an invitation opens in the same tab', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -17,11 +17,10 @@ it('recovers from an invalid submission when an invitation opens in the same tab
     const root = createRoot(container);
     try {
         await act(() =>
-            root.render(createElement(TemporaryGame, {
+            root.render(createElement(GuestEntry, {
                 scope: { applicationId: 'cards', workspaceId: 'default' },
                 hostLabel: 'Host Hearts',
                 capacity: 4,
-                decodeView: () => undefined,
                 children: () => 'Playing',
                 catalogue: {
                     title: 'Card library',
@@ -79,7 +78,7 @@ it('explains an invitation that is cut off or for another game, and says nothing
             const root = createRoot(container);
             await act(() =>
                 root.render(
-                    createElement(TemporaryGame, { scope, hostLabel: 'Host Hearts', capacity: 4, decodeView: () => undefined, children: () => 'Playing' })
+                    createElement(GuestEntry, { scope, hostLabel: 'Host Hearts', capacity: 4, children: () => 'Playing' })
                 )
             );
             const alert = container.querySelector('[role=alert]');

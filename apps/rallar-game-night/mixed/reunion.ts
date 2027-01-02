@@ -36,7 +36,7 @@ export async function seatFriends(players: readonly Page[], tv: Page) {
         await expect(player.getByText('Game Night · 2 to 6 players')).toBeVisible();
         expect(new URL(player.url()).origin).toBe(origin);
         expect(new URL(player.url()).hash === '').toBe(true);
-        await expect(player.getByText(/Invite players|Arena audience/)).toHaveCount(0);
+        await expect(player.getByText('Invite players')).toHaveCount(0);
     }
     await start(first).click();
     await expect(first.getByText('Question 1 of 5')).toBeVisible();
@@ -50,7 +50,7 @@ export async function playReunion(players: readonly Page[], tv: Page, totals: Ma
     await first.getByText('Confirm answer').click();
     await expect(first.getByText('Answer received · B Octopus', { exact: true })).toBeVisible();
     await first.reload();
-    // The server can close the question while the player reloads.
+    // The time can run out while the player reloads.
     const savedAnswer = /^(Answer received|Your answer) · B Octopus$/;
     await expect(first.getByText(savedAnswer)).toBeVisible();
     await expect(peer.getByText(/^(Answer received|Your answer) ·/)).toHaveCount(0);
@@ -64,6 +64,7 @@ export async function playReunion(players: readonly Page[], tv: Page, totals: Ma
     }
     for (const player of players) {
         await expect(player.getByRole('list', { name: 'Standings' }).getByRole('listitem')).toHaveCount(6);
+        await expect(player.getByText('The players’ pages agree on this result.')).toBeVisible();
         await expect(player.getByText('Play again')).toHaveCount(0);
         await player.getByRole('link', { name: 'Return to Game Night' }).click();
         await expect(player.getByText('6 of 6 seats taken')).toBeVisible();
@@ -80,8 +81,8 @@ export async function playReunion(players: readonly Page[], tv: Page, totals: Ma
     }, { times: 1 });
     await first.getByRole('button', { name: 'Collect Trivia result' }).click();
     expect(await replayed.promise).toBe(200);
-    await expect(first.getByText('Trivia result accepted')).toBeVisible();
-    await expect(tv.getByText('Result confirmed')).toHaveCount(1);
+    await expect(first.getByText('Trivia result agreed by the players')).toBeVisible();
+    await expect(tv.getByText('Result agreed')).toHaveCount(1);
     await first.getByRole('button', { name: 'Release Trivia' }).click();
     await expect(tv.locator('[data-game=trivia]').getByText('0 of 6 seats taken')).toBeVisible();
     await first.goto(oldRoom);
@@ -119,6 +120,7 @@ export async function playSmallTrivia(players: readonly [Page, Page, Page, Page,
         }
     }
     await expect(host.getByRole('list', { name: 'Standings' }).getByRole('listitem')).toHaveCount(2);
+    await expect(host.getByText('The players’ pages agree on this result.')).toBeVisible();
 
     for (const player of [host, peer, late]) {
         await player.getByRole('link', { name: 'Return to Game Night' }).click();
@@ -128,7 +130,7 @@ export async function playSmallTrivia(players: readonly [Page, Page, Page, Page,
     await expect(idle.getByText(/Could not collect the result\. .* the host can collect it\./)).toBeVisible();
     await host.getByRole('button', { name: 'Collect Trivia result' }).click();
     for (const [player, points] of [[host, 1], [peer, 0], [late, 0], [idle, 0]] as const) {
-        await expect(player.getByText('Trivia result accepted')).toBeVisible();
+        await expect(player.getByText('Trivia result agreed by the players')).toBeVisible();
         await expect(player.getByText('Evening points · ' + points, { exact: true })).toBeVisible();
         await expect(player.getByText(/Your rank ·/)).toHaveCount(player === host || player === peer ? 1 : 0);
     }

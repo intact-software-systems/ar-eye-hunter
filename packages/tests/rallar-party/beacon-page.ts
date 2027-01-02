@@ -80,7 +80,7 @@ export interface BeaconPageOptions {
 /** One open page of a race, with the list as the test gives it. The page's moves wait for the test's answer. */
 export class BeaconPage {
     readonly container = document.createElement('div');
-    readonly played: { readonly value: ApiJsonValue; readonly atEpochMs: number; }[] = [];
+    readonly played: { readonly value: ApiJsonValue; readonly atEpochMs: number; readonly landsAnywhere: boolean; }[] = [];
     /** What the player asked the match for. */
     readonly asked: ('start' | 'play-again')[] = [];
     private readonly root = createRoot(this.container);
@@ -168,36 +168,42 @@ export class BeaconPage {
         this.container.remove();
     }
 
+    private send(value: ApiJsonValue, landsAnywhere: boolean): void {
+        this.played.push({ value, atEpochMs: this.browser.now(), landsAnywhere });
+        this.view = { ...this.view, ownMove: 'sending', refusal: null };
+        this.render();
+    }
+
     private render(): void {
         const { seat, language = 'en', course = 'en', isCourt = false, isWatching = false, seatEnd = null } = this.options;
+        const { status = 'playing', isConnected = true, ownMove = null } = this.view;
         this.root.render(createElement(BeaconRoom, {
             roomRef,
             course,
             language,
             isCourt,
-            people: { isWatching, playerIds: this.playerIds },
             ownId: seatEnd ? undefined : isWatching ? 'watcher' : seat === null ? 'late' : 'guest-' + seat,
             view: {
-                status: 'playing',
-                isConnected: true,
+                status,
+                isConnected,
                 hasRead: true,
                 error: null,
                 isFull: false,
+                presentPlayerIds: this.playerIds,
+                isWatching,
                 canStart: false,
+                canPlay: status === 'playing' && isConnected && seat !== null && ownMove === null,
                 canPlayAgain: false,
                 list: this.race.list,
                 seat,
                 moves: [...this.race.moves],
-                ownMove: null,
+                ownMove,
                 refusal: null,
                 share: null,
                 ...this.view
             },
-            play: (value: ApiJsonValue) => {
-                this.played.push({ value, atEpochMs: this.browser.now() });
-                this.view = { ...this.view, ownMove: 'sending', refusal: null };
-                this.render();
-            },
+            play: (value: ApiJsonValue) => this.send(value, false),
+            playAnywhere: (value: ApiJsonValue) => this.send(value, true),
             deal: () => {},
             pass: () => {},
             start: () => this.asked.push('start'),
