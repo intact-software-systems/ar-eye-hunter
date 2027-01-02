@@ -4,8 +4,8 @@ import {
     test
 } from 'vitest';
 
+import { chessFinishes } from '../../../fixtures/chess-finishes.ts';
 import { toCupView } from '../../../server/tournament/cup.ts';
-import { chessFinishes } from './chess-finishes.ts';
 import {
     observer,
     play,

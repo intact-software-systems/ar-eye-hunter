@@ -4,7 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
-import { wonReversiGame } from '../../tests/reversi/won-reversi-game.ts';
+import { wonReversiGame } from '../../fixtures/won-reversi-game.ts';
 import {
     play,
     readInvitationQr,

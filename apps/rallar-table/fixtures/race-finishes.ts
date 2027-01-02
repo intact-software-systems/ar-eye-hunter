@@ -1,6 +1,6 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
-import type { Seat } from '../../../src/table-match.ts';
+import type { Seat } from '../src/table-match.ts';
 
 interface RaceFinish {
     readonly game: 'ludo' | 'chinese-checkers' | 'backgammon';

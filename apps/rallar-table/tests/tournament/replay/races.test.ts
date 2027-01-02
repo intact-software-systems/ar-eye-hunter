@@ -6,6 +6,7 @@ import {
     test
 } from 'vitest';
 
+import { raceFinishes } from '../../../fixtures/race-finishes.ts';
 import { toCupView } from '../../../server/tournament/cup.ts';
 import { RoundBoard } from '../../../src/game-night/round-table.tsx';
 import { mockDice } from './mock-dice.ts';
@@ -16,7 +17,6 @@ import {
     startMatch,
     station
 } from './phone-match.ts';
-import { raceFinishes } from './race-finishes.ts';
 
 test.each(raceFinishes)(
     '$game phone play rebuilds its exact opening and active history without rolling again',

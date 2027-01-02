@@ -11,6 +11,7 @@ import {
     projectRoomEvent
 } from '@shared/api/room-events/room-event.ts';
 
+import { eventGames } from '../../fixtures/event-games.ts';
 import { readHostChoices } from '../../src/game-night/lobby/read-host-choices.ts';
 import {
     nightTitle,
@@ -23,7 +24,6 @@ import {
     supportsCourtActivities,
     tableLayouts
 } from '../../src/game-night/table-layout.ts';
-import { eventGames } from './event-games.ts';
 
 const secondGames = [...eventGames, ['hearts', 'Hearts']] as const;
 const pairs = eventGames.flatMap(([game, first]) =>

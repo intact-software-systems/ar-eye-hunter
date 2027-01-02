@@ -8,11 +8,11 @@ import {
 
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
+import { goGames } from '../../fixtures/event-games.ts';
+import { forcedPassOpening } from '../../fixtures/forced-pass-opening.ts';
 import { nightGames, type NightGame } from '../../src/game-night/round.ts';
 import { goldFleet, navyFleet } from '../battleship/won-battleship-game.ts';
-import { forcedPassOpening } from '../reversi/forced-pass-opening.ts';
 import { publicBoardFinishes } from '../tournament/replay/public-board-finishes.ts';
-import { goGames } from './event-games.ts';
 import { openTable, startTable } from './round-table.ts';
 
 afterEach(() => {

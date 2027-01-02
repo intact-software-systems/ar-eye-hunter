@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { wonCheckersGame } from '../../tests/checkers/won-checkers-game.ts';
+import { wonCheckersGame } from '../../fixtures/won-checkers-game.ts';
 import { createGameNight } from '../game-night/guest-lobby.ts';
 import { pairDisplay } from '../game-night/pair-display.ts';
 import { clickSquare } from '../players.ts';

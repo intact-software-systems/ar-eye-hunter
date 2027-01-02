@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { eventGames } from '../../tests/game-night/event-games.ts';
+import { eventGames } from '../../fixtures/event-games.ts';
 import { prepareDevice } from './alerts/prepare-device.ts';
 import { hostParty } from './gathering/households.ts';
 import { takeMatchedSeats } from './gathering/take-matched-seats.ts';

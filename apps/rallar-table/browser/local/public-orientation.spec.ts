@@ -5,7 +5,7 @@ import {
 } from '@playwright/test';
 import sharp from 'sharp';
 
-import { forcedPassOpening } from '../../tests/reversi/forced-pass-opening.ts';
+import { forcedPassOpening } from '../../fixtures/forced-pass-opening.ts';
 import { startOrientedGame } from './start-oriented-game.ts';
 
 const portrait = { width: 390, height: 844 };
