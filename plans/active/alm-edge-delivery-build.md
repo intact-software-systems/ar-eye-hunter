@@ -467,7 +467,20 @@ is under 1 s and under 10 % are later than 3 s.
 
 ## What could be deleted
 
-Read and searched in the code. No deletion was tried.
+**Measured on 2027-01-01 by an agent that built none of the ways**, in the comparison's own page (`plans/active/alm-edge-reliable-rtc-joint-trial.md`, branch
+`claude/alm-resend-wait-trial`). It deleted for real, until `packages/shared`, `shared-web` and `shared-server` passed their type checks.
+
+| Product lines against `main`, net                  | Today's way | O+     | M2+    | This way |
+| -------------------------------------------------- | ----------- | ------ | ------ | -------- |
+| As built, and with the modes of today's way kept   | 0           | +447   | +1,260 | +3,363   |
+| With those modes given up, and what they need gone | −2,260      | −1,814 | −1,263 | −2,016   |
+
+- **So this way lets 5,379 lines go if those modes are given up, and is then smaller than O+ and M2+, but not than today's way.** This page said 2,827, which was too low.
+- **It needs four more small things to go** that O+ and M2+ do not: a best-effort send with a receipt, a receipted send with a fan-out limit or without a resend, a payload within
+  1 KB of the largest, and a receipted send before the page knows its room. If one of them stays, this way ends near +1,100 (calculated), the largest of all.
+- The comparison's page counts 20 lines more for this way, as it measured a commit that was taken back. Whether the tests of the modes that stay are as green after the deletion was not proven.
+
+The rest of this section was read and searched in the code before that. Its lines are a first count, and too low.
 
 **With today's scope nothing goes: no file, no line, no test.** Each mode that stays on today's way runs the same relay code.
 
@@ -513,7 +526,7 @@ ordinary rows of a message.
 | Wiring, fault tooling, recipient modes              | 102   |
 | Old tabs (reading is always on)                     | 0     |
 
-Only about 20 of them fall away if this is the only way. So it does not pay for itself in lines under any choice above.
+Only about 20 of them fall away if this is the only way. Against today's way it does not pay for itself in lines under any choice above.
 
 ## How much there is to understand
 
