@@ -1,4 +1,4 @@
-import type { CourtGrant, CourtLaunch } from '@shared/api/room-events/court-destination.ts';
+import type { CourtDestination, CourtGrant, CourtLaunch } from '@shared/api/room-events/court-destination.ts';
 import { playerOffer } from '@shared/api/room-events/room-event-courts.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import type { CourtDestinationPolicy } from '@shared/api/room-guests/court-destination-policy.ts';
@@ -19,7 +19,7 @@ export function destinationFor(
     event: RoomEvent,
     policy: CourtDestinationPolicy,
     { groupId: courtId, occurrence }: Pick<RoomEvent.Court, 'groupId' | 'occurrence'>
-) {
+): CourtDestination {
     const lobby = event.lobby;
     const activity = policy.activity;
     const matchId = computeSha256CanonicalJson({
@@ -32,7 +32,16 @@ export function destinationFor(
     const room = { ...policy.destination, groupId: 'match-' + matchId };
     const url = new URL(policy.returnUrl);
     url.hash = 'returnCourt=' + encodeURIComponent(lobby.groupId);
-    return { lobby, room, courtId, occurrence, activity, matchId, returnUrl: url.href };
+    return {
+        ...(policy.minimumPlayers !== undefined && { minimumPlayers: policy.minimumPlayers }),
+        lobby,
+        room,
+        courtId,
+        occurrence,
+        activity,
+        matchId,
+        returnUrl: url.href
+    };
 }
 
 function save(event: RoomEvent, launch: CourtLaunch, grant: CourtGrant) {

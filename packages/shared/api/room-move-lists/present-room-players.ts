@@ -1,6 +1,6 @@
 import { computeGroupMemberPresence, resolveActiveGroupSessionMember } from '../group-member-presence.ts';
 import { isGroupSpectator } from '../group-spectating.ts';
-import type { GroupMember, GroupRef, GroupSnapshot, PrincipalId, SessionId } from '../group-types.ts';
+import type { Group, GroupMember, GroupRef, GroupSnapshot, PrincipalId, SessionId } from '../group-types.ts';
 import { hasOffCourtOrganizer } from '../room-events/room-event-binding.ts';
 import { roomGuestAccessMode } from '../room-guests/access.ts';
 import { resolveRoomGuestSeat } from '../room-guests/room-guest-seat.ts';
@@ -21,6 +21,15 @@ export function computePresentRoomPlayers(snapshot: GroupSnapshot, nowEpochMs: n
             (left.joined?.atEpochMs ?? 0) - (right.joined?.atEpochMs ?? 0) ||
             (left.principalId < right.principalId ? -1 : 1)
         );
+}
+
+/** Whether the room's list may open with this many present players. Only an event's court asks for a number of them. */
+export function hasEnoughRoomPlayers({ eventRoom, maxMembers }: Group, playerCount: number): boolean {
+    const court = eventRoom?.destination;
+    if (!court) {
+        return true;
+    }
+    return court.minimumPlayers === undefined ? playerCount === maxMembers : playerCount >= court.minimumPlayers;
 }
 
 /** Whether the player's own session still speaks for one of the room's players. */

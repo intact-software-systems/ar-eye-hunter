@@ -7,7 +7,7 @@ const PAGE_MODULES = `
     const { rallar } = await import('${SHARED_WEB}/rallar.ts');
     const { createRoomGuestSecret, redeemRoomGuestInvitation } =
         await import('${SHARED_WEB}/rooms/entry/redeem-guest-invitation.ts');
-    const { STAGE_SCOPE, toShowChannel } = await import('/src/show/show-topic.ts');
+    const { SHOW_TOPIC_ID, STAGE_SCOPE, toShowChannel } = await import('/src/show/show-topic.ts');
     const { toGuestMessageChannel } = await import('/src/audience/guest-message.ts');
     const fields = new URLSearchParams(location.hash.slice(1));
 `;
@@ -29,6 +29,61 @@ export function sendForgedShow(guest: Page, line: string): Promise<SendOutcome> 
         const { lifecycle } = await sent.wait({ timeoutMs: 5000 });
         return { state: lifecycle.state, reason: lifecycle.evidence.failure?.reason };`,
         { line }
+    );
+}
+
+interface SentGuestLine {
+    readonly turnId: number;
+    readonly text: string;
+    /** The one route that it takes. */
+    readonly carrier: 'ws' | 'rtc';
+}
+
+/**
+ * A line for a turn on stage, past all rules of the page that sends it. Just after somebody joined, the devices can
+ * be without a route between them for a moment; the line waits for one, because it may take no other carrier.
+ */
+export function sendGuestLine(guest: Page, { turnId, text, carrier }: SentGuestLine): Promise<SendOutcome> {
+    return runInPage(
+        guest,
+        `
+        const channel = rallar.messages.room(toShowChannel({ ...STAGE_SCOPE, groupId: fields.get('room') }));
+        const message = { turnId: values.turnId, line: { order: Date.now(), text: values.text } };
+        const giveUpAt = Date.now() + 10000;
+        while (true) {
+            const sent = await channel.send(message, { strategy: values.carrier });
+            const { lifecycle } = await sent.wait({ timeoutMs: 10000 });
+            const reason = lifecycle.evidence.failure?.reason;
+            if (reason !== 'no-route' || Date.now() > giveUpAt) {
+                return { state: lifecycle.state, reason };
+            }
+            await new Promise((resolve) => setTimeout(resolve, 200));
+        }`,
+        { turnId, text, carrier }
+    );
+}
+
+/** What the page knows of its own rights on the show. */
+export function readRole(guest: Page): Promise<string> {
+    return runInPage(
+        guest,
+        `
+        const room = rallar.rooms.session({ ...STAGE_SCOPE, groupId: fields.get('room') });
+        return room.topicRole(SHOW_TOPIC_ID);`,
+        {}
+    );
+}
+
+/** A host's page that gave a guest the right to send by mistake. */
+export function letSend(host: Page, roomId: string, guestName: string): Promise<void> {
+    return runInPage(
+        host,
+        `
+        const room = { ...STAGE_SCOPE, groupId: values.roomId };
+        const { members } = rallar.rooms.session(room).snapshot();
+        const { principalId } = members.find(({ guestLease }) => guestLease?.displayName === values.guestName);
+        await rallar.rooms.grantTopic({ room, principalId }, SHOW_TOPIC_ID, { publish: true, subscribe: false });`,
+        { roomId, guestName }
     );
 }
 

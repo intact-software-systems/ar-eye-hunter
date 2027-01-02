@@ -42,6 +42,8 @@ it('requires explicit, exact acceptance and the registered origins for both ends
 it('opens each claimed seat on its own where a result may hold fewer players than seats', () => {
     const small = { ...policy, minimumPlayers: 2 };
     const launched = issueLaunch({ event, policy: small, input, now: 2 });
+    expect(launched.destinations?.[0]?.destination.minimumPlayers).toBe(2);
+    expect(issueLaunch({ event, policy, input, now: 2 }).destinations?.[0]?.destination).not.toHaveProperty('minimumPlayers');
     const redemption = { origin: 'https://cards.test', digest: input.digest, sessionId: 'cards-session' };
     const redeemed = redeemLaunch({ event: launched, policy: small, input: redemption, now: 3 });
     expect(redeemed.destinations?.[0]?.grants[0]?.sessionId).toBe('cards-session');

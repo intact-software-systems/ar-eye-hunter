@@ -202,6 +202,14 @@ moved Checkers and Hearts to the room's move list (RM16, RM20) while no evening 
   Checkers and Hearts may not open.
 - A match of Hearts that runs during the update is lost.
 
+Publish the release that gave court rooms their own minimum (RM21) with the API and the Workers of Party and Game Night together, while no
+evening runs:
+
+- A court of Trivia that was opened before the update cannot be entered again after it.
+- The former Party page cannot read a court room that names a minimum.
+- An API from before this release cannot read such a stored room either, and its cleanup of ended rooms stops at it. So do
+  not roll the API back past this release once such a court was opened.
+
 The hosted API registers the same games on every replica. Game Night offers
 Checkers through Table, Hearts through Cards and Trivia through Party. Party
 also hosts standalone Sketch. Private

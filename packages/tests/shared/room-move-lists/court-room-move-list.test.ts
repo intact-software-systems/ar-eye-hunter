@@ -8,7 +8,8 @@ import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-l
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 import { COURT_MATCH_ID, toCourtRoomSnapshot } from '../to-court-room-snapshot.ts';
 
-const ordinary = createGroupSnapshotFixture({ applicationId: 'app', workspaceId: 'default', groupId: 'room', sessionIds: ['ada', 'ben'] });
+const ROOM = { applicationId: 'app', workspaceId: 'default', groupId: 'room' };
+const ordinary = createGroupSnapshotFixture({ ...ROOM, sessionIds: ['ada', 'ben'] });
 const court = toCourtRoomSnapshot(ordinary);
 
 function withoutBen(snapshot: GroupSnapshot): GroupSnapshot {
@@ -29,6 +30,15 @@ it('opens the list of a court’s match while every seat’s player is present',
         list: { listId: COURT_MATCH_ID, seats: [{ seat: 1, principalId: 'ada' }, { seat: 2, principalId: 'ben' }] }
     });
     expect(open(withoutBen(court), COURT_MATCH_ID)).toEqual({ outcome: { status: 'refused', code: 'players-missing' }, write: null });
+});
+
+it('seats the present players of a court once its minimum is there', () => {
+    const party = toCourtRoomSnapshot(createGroupSnapshotFixture({ ...ROOM, sessionIds: ['ada', 'ben', 'cleo'] }), 2);
+    const { outcome, write } = open(withoutBen(party), COURT_MATCH_ID);
+    expect(outcome).toMatchObject({ status: 'opened', list: { seats: [{ seat: 1, principalId: 'ada' }, { seat: 2, principalId: 'cleo' }] } });
+    expect(open(party, COURT_MATCH_ID, write!.list)).toEqual({ outcome, write: null });
+    const alone = { ...party, activeSessions: party.activeSessions.slice(0, 1) };
+    expect(open(alone, COURT_MATCH_ID).outcome).toEqual({ status: 'refused', code: 'players-missing' });
 });
 
 it('opens no other list in a court, also after the match has a result', () => {
