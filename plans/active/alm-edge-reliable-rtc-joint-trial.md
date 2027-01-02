@@ -769,7 +769,7 @@ Written on 2027-01-01, before anything of it was built or run. Read by an agent 
 
 ### How the four ways are built
 
-Built on 2027-01-01. `way-trees.ts` names both commits in one place: the `main` of all ways, e83ba0ea3, and that of #1626, since 2027-01-02 1980220ad and bf7e875ba before. **When #1626 is frozen, `edgeCommit` is the one line that changes;** if it merges a later `main`, `mainCommit` too. Opening a checkout and `print-way-lines.ts` stop unless `mainCommit` is the newest commit of the fetched `origin/main` that Edge holds.
+Built on 2027-01-01. `way-trees.ts` names both commits in one place: the `main` of all ways, e83ba0ea3, and that of #1626, **frozen since 2027-01-02 at 4e5b622a8.** The pilots ran on bf7e875ba, 80301107f and 1980220ad. Opening a checkout and `print-way-lines.ts` stop unless `mainCommit` is the newest commit of the fetched `origin/main` that Edge holds.
 
 | Way  | Its product                                                                                                                                                                                                                                                                                                                                  |
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -778,7 +778,7 @@ Built on 2027-01-01. `way-trees.ts` names both commits in one place: the `main` 
 | M2+  | O+ and [m2.patch](alm-edge-reliable-rtc-joint-trial/m2.patch), [path-rule.patch](alm-edge-reliable-rtc-joint-trial/path-rule.patch). Its changes are those of 1bdbd0ba3, with D1370's rule at the place that #1626 gave it; the product under them is that of e83ba0ea3, without what `main` changed up to that commit's base (#1610, #1620) |
 | Edge | That of #1626, unchanged, with its own setting `rtc.edgeDelivery` at its default times                                                                                                                                                                                                                                                       |
 
-**Product lines, counted alike** by `print-way-lines.ts`: O+ 619 added and 172 removed, M2+ 1,538 and 278, Edge 3,593 and 210. Of M2+'s, 223 and 14 are D1370's rule. Tests and documents are apart. This is count (a) at these commits; count (b) stands under [what decides](#what-decides-fixed-before-any-figure).
+**Product lines, counted alike** by `print-way-lines.ts`: O+ 619 added and 172 removed, M2+ 1,538 and 278, Edge 3,569 and 208. Of M2+'s, 223 and 14 are D1370's rule. Tests and documents are apart. This is count (a) at these commits; count (b) stands under [what decides](#what-decides-fixed-before-any-figure).
 
 - **Edge's product lines hold 94 added and 64 removed in `packages/shared/transport-faults`,** a tool of the tests that lies in the product: it learned to read Edge's frames.
 - **The test lines of O+ (267) and M2+ (1,580) lack O's own tests,** since o.patch is product alone: 920 added and 66 removed on `claude/alm-bundled-confirmations` at ddc4113be (#1612), the rule of D1370 apart. Edge's 5,946 are whole.
@@ -794,7 +794,8 @@ Built on 2027-01-01. `way-trees.ts` names both commits in one place: the `main` 
 - **A copy of Edge that waited for its channel and was replaced by a newer one is no refusal.** Edge takes it back itself. On the bench every copy that had been called "given up" was one of these, 11 first and 46 later ones on poor round 66921, and so were all 32 in the second pilot. Some had left for one neighbour already. They are told apart, and count as taken, as the other ways keep such a copy waiting.
 - **Only a first copy that `circuit-open` refused voids a run with the server,** for every way: the others' resends do not pass the stop or are not noted. Edge's later ones are told beside it.
 - **#1626 moved on after bf7e875ba,** to 80301107f, in how it passes over a page's standstill alone. The harness looks into it as before, and a page that runs on ends as said: on one poor bench round 180632981 gave the same figures as bf7e875ba, with failures 16.5 s and hand-overs 8.0 to 8.3 s after the first copy. The two commits after that are read, and run on the slowed page.
-- **1980220ad changes ordinary messages too** (read from the diff). The wait for a resend follows the measured round trip up to 8 s, before 2 s. Silence alone never makes it longer than 2 s. At a relay, confirmations no longer wait behind the data. The ends stay at 16.5 s alone and 8 s with the server, and the harness looks into it as before. It is the answer of #1626's session to the slowed page, tuned on rounds 66931 to 66934, 66941 to 66944 and 66971 to 66974, on poor 66951 to 66953 and 66981 to 66983, and on mobile-like 66961 to 66963 and 66991 to 66993. None of them is a counted round.
+- **The frozen commit has the product of 80301107f** (compared file by file), so the standstill rules above are in it and the change of 1980220ad below is not.
+- **1980220ad, taken back, changed ordinary messages too** (read from the diff). The wait for a resend follows the measured round trip up to 8 s, before 2 s. Silence alone never makes it longer than 2 s. At a relay, confirmations no longer wait behind the data. The ends stay at 16.5 s alone and 8 s with the server, and the harness looks into it as before. It is the answer of #1626's session to the slowed page, tuned on rounds 66931 to 66934, 66941 to 66944 and 66971 to 66974, on poor 66951 to 66953 and 66981 to 66983, and on mobile-like 66961 to 66963 and 66991 to 66993. None of them is a counted round. Nor are the rounds its session used while choosing afterwards: slowed page 67001 to 67004 and poor 67011 to 67013.
   - **After a standstill** the end moves by as long as the page stood still, and the message gets at least 4 s more.
   - **With a server** that happens once for a message, and moves its end at most to 2 s before the message expires.
   - **Without one** every standstill is credited, with no limit but the message's 30 s. So Edge can try longer than M2+ there. `movedEnds` is told beside marks 1 and 3.
@@ -917,6 +918,25 @@ Median and 95th percentile in ms and the share later than 3 s, of messages sent 
 - **T does not always recover either:** not in 66936. Over the eight pilot rounds T recovered in 7, O+ and M2+ in 8.
 - **The other rooms, one round each:** on poor without the server at the end T 81.0, O+ 80.6, M2+ 90.5 and edge 97.9 %, on mobile-like 92.2, 99.9, 100 and 100 %. With the server nobody missed anything. Every held first copy arrived, and `circuit-open` did not come.
 
+### The fixed cases: what each way never delivers
+
+The review of #1626 wrote 35 cases without chance, over RTC alone in simulated pages: one frame is lost, and it is fixed which. Today's way delivers in all of them. Run on 2027-01-02 before any counted round ([results](alm-edge-reliable-rtc-joint-trial/fixed-cases.jsonl)). T and Edge are the run of #1626's session at the product of the frozen commit, O+ and M2+ were run here, as patches over that commit with edge off. All measured.
+
+| A player answered once after this long, then the first copy of a message is lost | T      | O+     | M2+       | Edge  |
+| -------------------------------------------------------------------------------- | ------ | ------ | --------- | ----- |
+| 2 or 3 s, the message lives 3 to 30 s (8 cases)                                  | 2.2 s  | 2.2 s  | 2.15 s    | 2.1 s |
+| 6 s, it lives 5 or 30 s (2)                                                      | 2.2 s  | 2.2 s  | 4.15 s    | 2.1 s |
+| **6 s, it lives 3 or 4 s (2)**                                                   | 2.2 s  | 2.2 s  | **never** | 2.1 s |
+| A spike of 3 s after fast messages (2)                                           | 2.2 s  | 2.2 s  | 2.15 s    | 2.1 s |
+| A spike of 6 s after fast messages (2)                                           | 2.2 s  | 2.2 s  | 4.15 s    | 2.1 s |
+| A player never measured, beside slow ones, away for 1 s (1)                      | 2.2 s  | 2.2 s  | 4.15 s    | 2.1 s |
+| The sender froze from the send on, for 5 to 11 s (16)                            | got    | got    | got       | got   |
+| A page reloads at 7 s: the receipt ends after (2)                                | 8.15 s | 8.15 s | 8 s       | 8 s   |
+
+- **M2+ loses what today's way always delivers, in 2 of 35 cases.** Its wait follows one slow answer, so the second copy comes after about 4 s, when the message is over (read from the times). Its 16.5 s of the trial without the server change nothing in that.
+- **The counted rounds will not show it:** their messages live 30 s. It is told in M2+'s verdict as a fault of truth. Nothing was repaired.
+- **O+ and Edge are as today in all 35.**
+
 ### The counted test without the server
 
 - **One `main` for all four:** the one that #1626's frozen commit stands on, today e83ba0ea3. O's patch applies to it without a conflict (tried). M2's has to be moved to the place where #1626 has the path rule. If #1626 moves, all move with it.
@@ -956,12 +976,12 @@ Median and 95th percentile in ms and the share later than 3 s, of messages sent 
 
 | Product lines, net                                          |      T |     O+ |    M2+ |   Edge |
 | ----------------------------------------------------------- | -----: | -----: | -----: | -----: |
-| (a) As built (measured)                                     |      0 |   +447 | +1,260 | +3,383 |
-| Today's modes stay, needless lines gone (partly calculated) |      0 |   +447 | +1,260 | +3,383 |
-| (b) Those modes given up under every way (measured)         | −2,260 | −1,814 | −1,263 | −1,996 |
+| (a) As built (measured)                                     |      0 |   +447 | +1,260 | +3,361 |
+| Today's modes stay, needless lines gone (partly calculated) |      0 |   +447 | +1,260 | +3,361 |
+| (b) Those modes given up under every way (measured)         | −2,260 | −1,814 | −1,263 | −2,018 |
 
-- **Edge was counted again at 1980220ad** on 2027-01-02, 20 lines more in both counts. The deletion made at bf7e875ba applies to it unchanged; its type checks were not run again (calculated).
-- **The two counts turn the order round between Edge and the other two new ways.** As built O+ is the smallest of the three, then M2+, then Edge. With the modes given up Edge is 733 lines below M2+ and 182 below O+. So by the rule above, if the marks leave Edge standing beside M2+ or O+, the answer is a **tie that depends on the decision about those modes.** Between O+ and M2+ both counts name O+. Today's way is the smallest in both.
+- **Edge is counted at the frozen commit.** The deletion was made at bf7e875ba, 2 lines larger, and its type checks were not run again at the frozen one (calculated).
+- **The two counts turn the order round between Edge and the other two new ways.** As built O+ is the smallest of the three, then M2+, then Edge. With the modes given up Edge is 755 lines below M2+ and 204 below O+. So by the rule above, if the marks leave Edge standing beside M2+ or O+, the answer is a **tie that depends on the decision about those modes.** Between O+ and M2+ both counts name O+. Today's way is the smallest in both.
 - **The modes given up are** hop and subtree receipts, an order that the relays keep, a latest value with a receipt over RTC, granted topics and browser-store queues. Subtree receipts have to go over WS too.
 - **Edge needs four more small ones to go, which O+ and M2+ do not:** a best-effort send that asks for a receipt, a receipted send with a fan-out limit or without a resend, a payload within 1 KB of the largest, and a receipted send while the page does not know its room yet. If one of them stays on today's way, so does the relay code, and Edge ends at about +1,100 (calculated), the largest of the four.
 - **M2+ could go lower by a looser reading,** to about −1,900 (calculated roughly, not tried), if its relays' resend to a child that was not in sync counts as needless. Edge stays below it by about 100 then, which is too little to lean on.
