@@ -31,7 +31,7 @@ export async function handOverRoomMoveList(input: HandOverRoomMoveListInput): Pr
     if (successor === undefined) {
         return { status: 'refused', code: 'no-successor' };
     }
-    host.startHandOver(successor.principalId);
+    host.startHandOver();
     const isHeld = await host.followers.waitUntilHeld(successor.sessionId, SUCCESSOR_WAIT_MS, signal);
     if (!isHeld || signal?.aborted) {
         host.cancelHandOver();

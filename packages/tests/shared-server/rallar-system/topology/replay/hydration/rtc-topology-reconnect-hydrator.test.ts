@@ -2,7 +2,6 @@ import type { RtcTopologyReconnectHydration } from '@shared-server/rallar-system
 import { RtcTopologyReconnectHydrator } from '@shared-server/rallar-system/topology/replay/hydration/rtc-topology-reconnect-hydrator.ts';
 import type { RuntimeStateEntryValue } from '@shared-server/runtime-state/runtime-state-json-store.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { validateALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 import type {
     AuditStamp,
@@ -19,6 +18,7 @@ import {
     vi
 } from 'vitest';
 import { createTestGroup } from '../../../../../create-test-group.ts';
+import { decodeSentALMessage } from '../../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { assembleStateSnapshotMessages } from '../../../../../shared/state-snapshot-test-fixture.ts';
 import { attachTestWebSocket } from '../../../../../shared/websocket/attach-test-web-socket.ts';
 
@@ -502,7 +502,7 @@ class ReconnectHydrationHarness implements RtcTopologyReconnectHydration.Topolog
     }
 
     sentMessages(context: ConnectionContext): readonly ALMessage[] {
-        return requireHarnessWebSocket(this.#webSockets, context).sent.map(decodePersistedALMessage);
+        return requireHarnessWebSocket(this.#webSockets, context).sent.map(decodeSentALMessage);
     }
 }
 

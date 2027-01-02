@@ -5,8 +5,11 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupMember } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 
+import { createAuditStampFixture } from '../../../shared-web/authoritative-group-fixtures.ts';
+import { toCourtRoomSnapshot } from '../../../shared/to-court-room-snapshot.ts';
 import { createResourceInboxTestStorage, type ResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
-import { RoomPlayersFixture } from '../room-players/room-players-fixture.ts';
+import { storeCourtEvent } from '../room-events/store-court-event.ts';
+import { PLAYERS_ROOM, RoomPlayersFixture } from '../room-players/room-players-fixture.ts';
 
 export class RoomMoveListFixture extends RoomPlayersFixture {
     readonly moveLists: RoomMoveListRepository;
@@ -21,6 +24,16 @@ export class RoomMoveListFixture extends RoomPlayersFixture {
             moveLists: this.moveLists,
             nowEpochMs: Date.now
         }, { serviceId: 'move-list-test', finishedRetentionMs: 60_000 });
+    }
+
+    /** Makes the seeded room the court room of an event, with a seat for each of its members. */
+    async seedCourt(): Promise<void> {
+        const court = toCourtRoomSnapshot((await this.groups.readSnapshot(PLAYERS_ROOM))!);
+        await storeCourtEvent(this, court.group);
+        await this.groups.putGroup(court.group);
+        for (const [index, member] of court.members.entries()) {
+            await this.groups.putMember({ ...member, joined: createAuditStampFixture(index + 1, member.principalId) } as GroupMember);
+        }
     }
 
     change(command: RoomPlayerCommand<RoomMoveListChange>): Promise<RoomMoveListChange.Outcome> {

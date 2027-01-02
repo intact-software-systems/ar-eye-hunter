@@ -150,7 +150,7 @@ interface UnadmittedConnection {
 /**
  * This process's links to the other API processes, one per peer. It listens for the peers that dial it, dials the
  * others, says which links are up, and carries direct messages (RTC signals and fast messages) and notices, those of the session route
- * (D1420) and the public views of rooms (RM20): each goes over every link (D1258), or is dropped where the link cannot take it now (D1259).
+ * (D1420) and the public views of rooms (RM23): each goes over every link (D1258), or is dropped where the link cannot take it now (D1259).
  */
 export class ReplicaLinkService {
     private readonly config: ReplicaLinkService.Config;

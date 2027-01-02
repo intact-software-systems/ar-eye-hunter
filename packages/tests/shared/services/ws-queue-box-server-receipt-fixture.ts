@@ -39,6 +39,7 @@ import type {
 import { createDefaultWsQueueBoxServerService, WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { captureOutboundWorkRunnable } from '../alm/outbound-runtime-test-fixture.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 
@@ -319,7 +320,7 @@ export async function settleQueueEngine(engine: InboxOutboxEngine): Promise<void
 }
 
 export function countCopies(socket: SimulatedWebSocket, msgId: string): number {
-    return socket.sent.filter((frame) => decodePersistedALMessage(frame).id.msgId === msgId).length;
+    return socket.sent.filter((frame) => decodeSentALMessage(frame).id.msgId === msgId).length;
 }
 
 /** One server instance of the cluster, fanning room messages out through its own outbox as production does. */
@@ -505,7 +506,7 @@ export async function pollRowEnded(poll: RowEndedPoll): Promise<void> {
 export function readSocketReceipts(sockets: readonly SimulatedWebSocket[], msgId: string): readonly SentReceipt[] {
     return sockets.flatMap((socket) =>
         socket.sent
-            .map((frame) => decodePersistedALMessage(frame))
+            .map((frame) => decodeSentALMessage(frame))
             .filter((control) => control.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID)
             .map((control) => ({ controlId: control.id.msgId, receipt: decodeALReceiptPayload(JSON.parse(control.payload.resource)) }))
             .filter(({ receipt }) => receipt.msgId === msgId)

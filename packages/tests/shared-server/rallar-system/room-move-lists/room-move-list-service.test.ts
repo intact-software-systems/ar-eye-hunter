@@ -2,6 +2,7 @@ import { ROOM_MOVES_NAMESPACE } from '@shared-server/rallar-system/room-move-lis
 import { ROOM_MOVE_LIST_LIMITS } from '@shared/api/room-move-lists/room-move-list.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { COURT_MATCH_ID } from '../../../shared/to-court-room-snapshot.ts';
 import { PLAYERS_ROOM } from '../room-players/room-players-fixture.ts';
 import { createRoomMoveListFixture, type RoomMoveListFixture } from './room-move-list-fixture.ts';
 
@@ -198,5 +199,25 @@ describe('reporting a result', () => {
         const other = room.command('ada', { action: 'report', listId: 'list-9', lastNumber: 1, value: {} });
         expect(await room.change(other)).toEqual(refused('list-unavailable'));
         expect(await room.report('ada', 1, 'x'.repeat(ROOM_MOVE_LIST_LIMITS.resultBytes))).toEqual(refused('result-too-large'));
+    });
+});
+
+describe('the move list of an event’s court room', () => {
+    it('belongs to the court’s match and starts with every player present, and no other list replaces it', async () => {
+        await room.storage.close();
+        room = await createRoomMoveListFixture({ ada: 'owner', ben: 'member' });
+        await room.seedCourt();
+        expect(await room.open('ada', 'another-match')).toEqual(refused('another-match'));
+        await room.setPresent('ben', false);
+        expect(await room.open('ada', COURT_MATCH_ID)).toEqual(refused('players-missing'));
+        expect(await readPage()).toEqual({ list: null, moves: [] });
+
+        await room.setPresent('ben', true);
+        expect(await room.open('ada', COURT_MATCH_ID)).toMatchObject({ status: 'opened', list: { seats: [{ principalId: 'ada' }, { principalId: 'ben' }] } });
+        for (const player of ['ada', 'ben']) {
+            await room.change(room.command(player, { action: 'report', listId: COURT_MATCH_ID, lastNumber: 0, value: 'a draw' }));
+        }
+        expect(await room.open('ben', 'another-match')).toEqual(refused('another-match'));
+        expect((await readPage()).list).toMatchObject({ listId: COURT_MATCH_ID, result: { status: 'agreed' } });
     });
 });

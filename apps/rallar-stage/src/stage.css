@@ -1,0 +1,259 @@
+:root {
+    --night: #14161f;
+    --panel: #262a3d;
+    --spotlight: #ffd447;
+    --paper: #f6f3ea;
+    --soft: #cfccc2;
+    --soft-ink: #4d4b45;
+    color: var(--paper);
+    background: var(--night);
+    font: 17px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, h3, p, ul { margin: 0; }
+#stage, main { min-height: 100dvh; }
+h1 { font-size: 28px; line-height: 1.15; }
+h2 { font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
+h3 { font-size: 17px; }
+
+button, .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 8px 24px;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    color: var(--night);
+    background: var(--spotlight);
+    font-family: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+}
+button.text-button {
+    align-self: center;
+    padding: 0 12px;
+    color: inherit;
+    background: transparent;
+    font-size: 15px;
+    text-decoration: underline;
+}
+button.quiet { color: inherit; background: transparent; border-color: currentColor; }
+button.danger { color: #ffffff; background: #b3261e; }
+button:disabled { opacity: 0.6; cursor: default; }
+
+label { font-weight: 600; }
+input, select {
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 1px solid #77736a;
+    border-radius: 10px;
+    color: var(--night);
+    background: #ffffff;
+    font: inherit;
+}
+:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
+.card :focus-visible, .phone :focus-visible, .notice :focus-visible { outline-color: var(--night); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.failure { color: #9c1c15; font-weight: 600; }
+.notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    color: var(--night);
+    background: #ffe89a;
+    font-weight: 600;
+}
+.notice button { color: #ffffff; background: var(--night); }
+.centre {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    text-align: center;
+}
+.line { font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; text-wrap: balance; }
+.join-code { display: block; width: 100%; max-width: 260px; border-radius: 10px; }
+
+.host { display: flex; flex-direction: column; gap: 12px; max-width: 1320px; margin: 0 auto; padding: 12px 20px; }
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: 20px 24px;
+    border-radius: 14px;
+    color: var(--night);
+    background: var(--paper);
+}
+form.card { width: 100%; max-width: 480px; }
+.card form { display: flex; flex-direction: column; gap: 8px; }
+.card .hint { color: var(--soft-ink); font-size: 15px; }
+.desk { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.desk .card { gap: 12px; padding: 16px 24px; }
+.desk h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.on-screen, .next { display: flex; flex-direction: column; gap: 4px; }
+.next { gap: 10px; }
+.on-screen output {
+    padding: 12px 16px;
+    border-radius: 10px;
+    color: var(--paper);
+    background: var(--night);
+    max-height: 84px;
+    overflow-y: auto;
+    line-height: 1.25;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+.poll-answers { margin: 0; padding: 0 16px; list-style: none; font-size: 14px; line-height: 1.3; }
+.poll-answers li { display: flex; justify-content: space-between; gap: 12px; }
+.poll-answers span { min-width: 0; overflow-wrap: anywhere; }
+.poll-answers span + span { flex: none; }
+.poll-answers .right, .poll-answers span + span { font-weight: 700; }
+/* Each on one line, so that the longest result and the form for the next vote are in sight together. */
+.one-line output, .one-line .poll-answers span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tabs button { border-color: #77736a; border-radius: 10px; color: inherit; background: transparent; }
+.tabs button[aria-pressed="true"] { border-color: var(--night); color: #ffffff; background: var(--night); }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.card .actions { align-items: center; }
+.actions select { flex: 1; width: auto; }
+/* Every guest can have a question here, and the other controls stay in sight. */
+.questions { max-height: 210px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.questions li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 4px; border-top: 1px solid #cfcabb; }
+.questions p { flex: 1 1 100%; overflow-wrap: anywhere; }
+.questions button { padding: 4px 18px; }
+.end-show { padding-top: 14px; border-top: 1px solid #77736a; }
+.present { max-height: 84px; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 0; list-style: none; overflow-wrap: anywhere; }
+
+.phone {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px 20px;
+    color: var(--night);
+    background: var(--paper);
+}
+.phone header p { color: var(--soft-ink); overflow-wrap: anywhere; }
+.phone .line { font-size: clamp(28px, 9vw, 44px); }
+.phone .ask .line { font-size: 24px; }
+.poll, .ask { width: 100%; max-width: 480px; margin: 0 auto; overflow-wrap: anywhere; }
+.choices, .ask form { display: flex; flex-direction: column; gap: 10px; width: 100%; text-align: left; }
+button.choice {
+    justify-content: flex-start;
+    min-height: 60px;
+    border-color: #77736a;
+    border-radius: 12px;
+    background: #ffffff;
+    font-size: 19px;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+button.choice[aria-pressed="true"] { border-color: var(--night); color: #ffffff; background: var(--night); }
+.totals { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 0; list-style: none; text-align: left; }
+.totals li {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 16px;
+    border: 2px solid #cfcabb;
+    border-radius: 12px;
+}
+.totals li span:last-child { flex: none; }
+.totals .right { border-color: var(--night); background: var(--spotlight); font-weight: 700; }
+.cheers { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.cheer-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cheer-buttons button { min-height: 52px; border-radius: 12px; background: #ff9ec4; }
+.cheer-buttons button:active { background: #ffc4db; }
+.cheer-icon { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.shown-cheers { position: absolute; right: 0; bottom: 100%; left: 0; height: 60px; pointer-events: none; }
+.shown-cheers span { position: absolute; bottom: 8px; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: var(--night); background: #ff9ec4; }
+
+.join { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 420px; margin: auto; }
+
+/* The screen is read from afar and nobody scrolls it, so everything is large and the line takes what the rest leaves. */
+.screen {
+    display: flex;
+    flex-direction: column;
+    gap: 2vh;
+    height: 100dvh;
+    padding: 4vh 4vw;
+    font-size: clamp(20px, min(3vw, 5vh), 60px);
+}
+.screen button { font-size: inherit; }
+.screen h1 { color: var(--soft); font-size: inherit; overflow-wrap: anywhere; }
+.screen .centre h1 { color: inherit; font-size: 2em; }
+.scene {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5vh;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    overflow: hidden;
+    text-align: center;
+}
+.scene:not(:empty) { flex: 1; }
+/* Even 160 letters as wide as they are high fit above a code of 22vh. */
+.screen .line {
+    color: var(--spotlight);
+    font-size: max(20px, min(8vw, 14vh, 44vw * var(--line-fit), 78vh * var(--line-fit)));
+}
+.asked-by { max-width: 100%; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Even four long answers below a long question leave room for the count and the code. */
+.poll-question { font-size: max(20px, min(5vw, 8vh, 26vw * var(--line-fit), 46vh * var(--line-fit))); text-wrap: balance; }
+.screen-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5vh 2vw; width: 100%; padding: 0; list-style: none; text-align: left; }
+.screen-choices li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1em;
+    min-height: 9vh;
+    padding: 0.5vh 1.5vw;
+    border: 4px solid transparent;
+    border-radius: 14px;
+    background: linear-gradient(#4a5480, #4a5480) 0 0 / calc(var(--share, 0) * 100%) 100% no-repeat var(--panel);
+    font-size: max(18px, min(2.4vw, 4vh));
+    font-weight: 700;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+.screen-choices .right { border-color: var(--spotlight); color: var(--spotlight); }
+.screen .shown-cheers { top: 0; bottom: 0; left: 62%; height: auto; position: fixed; }
+.screen .shown-cheers span { bottom: 4vh; width: 11vh; height: 11vh; }
+.screen .cheer-icon { width: 60%; height: 60%; }
+.screen aside {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    align-self: flex-start;
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--panel);
+}
+.screen aside h2 { font-size: 1em; }
+.screen aside p { color: var(--soft); font-size: 0.8em; }
+.screen .join-code { width: clamp(150px, 22vh, 320px); max-width: none; }
+.screen .large { margin: auto; padding: 3vh; gap: 4vw; }
+.screen .large h2 { font-size: 2em; }
+.screen .large .join-code { width: clamp(200px, 56vh, 800px); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .line { animation: rise 240ms ease-out; }
+    .shown-cheers span { animation: float 2s ease-out forwards; }
+    .screen-choices li { transition: background-size 600ms ease-out; }
+    @keyframes float { from { opacity: 0; transform: translateY(30px) scale(0.6); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } to { opacity: 0; transform: translateY(-120%); } }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+}

@@ -305,7 +305,7 @@ rollout-public-preserve)
 	;;
 rollout-metered-preserve)
 	RALLAR_API_PROD_PROFILE_SELF_TEST=validate-existing bash /repo/scripts/hosted-rallar/controller/rallar-api-prod-profile.sh >/fixture/preflight-before.log 2>&1
-	METERED_APP_NAME=replacement-app METERED_API_KEY=replacement-key bash /repo/scripts/hosted-rallar/controller/13-configure-metered-turn.sh --no-restart >/fixture/metered-output.log 2>&1
+	METERED_APP_NAME=replacement-app METERED_API_KEY=replacement-key bash /repo/scripts/hosted-rallar/controller/13-configure-turn.sh --no-restart >/fixture/metered-output.log 2>&1
 	RALLAR_API_PROD_PROFILE_SELF_TEST=validate-existing bash /repo/scripts/hosted-rallar/controller/rallar-api-prod-profile.sh >/fixture/preflight-after.log 2>&1
 	if RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT=3 RALLAR_ROLLOUT_SCRIPT_SELF_TEST=preflight-api-overrides bash "${script}" >/fixture/topology-preflight.log 2>&1; then
 		echo 'Expected preserved secret topology to reject an ineffective rollout override.' >&2

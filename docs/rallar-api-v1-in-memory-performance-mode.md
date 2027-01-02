@@ -27,7 +27,7 @@ The profile still needs two environment-only secrets, because it enables
 operator-token issue: `RALLAR_AUTH_CREDENTIAL_SECRET` (at least 32 characters)
 and `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`. API-v1 also loads `.env` from the
 working directory. Startup fails with a configuration error when either secret
-is missing, or when `METERED_API_KEY` is set, because the profile uses local
+is missing, or when `METERED_API_KEY` or `CLOUDFLARE_TURN_API_TOKEN` is set, because the profile uses local
 ICE.
 
 The profile's committed public URLs and CORS origins belong to the hosted

@@ -1,5 +1,6 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { parseALWireText } from '../al-contracts/wire-form/parse-al-wire-text.ts';
+import { toALWireText } from '../al-contracts/wire-form/to-al-wire-text.ts';
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
 import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { ExpectedConnectionHolds } from './expected-connection-holds.ts';
@@ -385,7 +386,7 @@ export class JsonWebSocketServer {
     // --------------------
 
     encode(message: TopicWebSocketMessage): EncodedJsonWebSocketMessage {
-        const text = JSON.stringify(message);
+        const text = toALWireText(message);
         return {
             text,
             sentFrame: { topicId: message.route.topicId, byteLength: computeUtf8ByteLength(text) }

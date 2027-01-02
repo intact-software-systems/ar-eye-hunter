@@ -1,26 +1,26 @@
 import { deriveRallarMatchStandings } from '../../rallar-match/standings.ts';
 import { isSameGroupRef } from '../api-type-utils.ts';
-import { requireEpoch, requireExactKeys, requireRecord, requireString } from '../exact-object-decoding.ts';
+import { requireEpoch, requireExactKeys, requireOneOf, requireRecord } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { isGuestInvitationVerifier } from '../room-guests/invitation.ts';
 import { decodeCourtDestination, type CourtDestination } from './court-destination.ts';
 import type { RoomEvent } from './room-event.ts';
 
+/** Who vouches for a collected result: the game's server, or the players of the match together. */
+export const COURT_RECEIPT_TRUSTS = ['server-validated', 'player-agreed'] as const;
+
 export interface CourtReceipt {
     readonly destination: CourtDestination;
+    readonly trust: typeof COURT_RECEIPT_TRUSTS[number];
     readonly digest: string;
-    readonly idempotencyKey: string;
-    readonly finishedAtEpochMs: number;
     readonly awards: readonly { readonly principalId: string; readonly points: number; }[];
 }
 
 export function decodeCourtReceipt(value: unknown): CourtReceipt {
     const row = requireRecord(value, 'Result receipt');
-    requireExactKeys(row, ['destination', 'digest', 'idempotencyKey', 'finishedAtEpochMs', 'awards'], 'Result receipt');
-    requireEpoch(row.finishedAtEpochMs, 'Match finish');
-    requireString(row.idempotencyKey, 'Native identity');
+    requireExactKeys(row, ['destination', 'trust', 'digest', 'awards'], 'Result receipt');
     if (!isGuestInvitationVerifier(row.digest) || !Array.isArray(row.awards) || !row.awards.length) {
-        throw new TypeError('Missing native result.');
+        throw new TypeError('Missing match result.');
     }
     const awards = row.awards.map((entry) => {
         const award = requireRecord(entry, 'Evening points');
@@ -36,9 +36,8 @@ export function decodeCourtReceipt(value: unknown): CourtReceipt {
     }
     return {
         destination: decodeCourtDestination(row.destination),
+        trust: requireOneOf(row.trust, COURT_RECEIPT_TRUSTS, 'Result trust'),
         digest: row.digest,
-        idempotencyKey: row.idempotencyKey,
-        finishedAtEpochMs: row.finishedAtEpochMs,
         awards
     };
 }
@@ -60,12 +59,12 @@ export function assertCourtReceipts(event: RoomEvent) {
     }
 }
 
-/** The result of the court's current round was collected, so the court waits for its release. */
-export function isCourtResultAccepted(
+/** The collected result of the court's current round. The court then waits for its release. */
+export function getCourtReceipt(
     { receipts }: Pick<RoomEvent, 'receipts'>,
     { groupId, occurrence }: Pick<RoomEvent.Court, 'groupId' | 'occurrence'>
-): boolean {
-    return !!receipts?.some(({ destination }) =>
+): CourtReceipt | undefined {
+    return receipts?.find(({ destination }) =>
         destination.courtId === groupId && destination.occurrence === occurrence
     );
 }

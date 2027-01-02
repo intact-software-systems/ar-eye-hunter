@@ -1,8 +1,8 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_ACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALAckPayload } from '@shared/al-contracts/al-control-value-codec.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import { LIVE_ROOM_OUTSIDE_TOPIC_ID } from './live-room-cluster-fixture.ts';
 import { createLiveRoomSend } from './live-room.ts';
@@ -37,7 +37,7 @@ export function createRoomLessUnicast(input: RoomLessUnicastInput): ALMessage {
 /** Each ACK the origin's socket was written for `msgId`, as `ack:<the peer it speaks for>:<status>`. */
 export function readOriginAcks(origin: SimulatedWebSocket, msgId: string): readonly string[] {
     return origin.sent
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.payload.typeId === AL_CONTROL_ACK_TYPE_ID)
         .map((message) => decodeALAckPayload(JSON.parse(message.payload.resource)))
         .filter((ack) => ack.ackedMsgId === msgId)

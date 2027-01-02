@@ -135,7 +135,7 @@ export class RtcOutboundSubmission {
         msg: ALMessage,
         lifecycle: ALOutboundMessageRuntime.SendLifecycle
     ): Promise<ALOutboundPreparedSendResult> {
-        // Native Promise executors initialize their resolver before sendJson can schedule its observer.
+        // Native Promise executors initialize their resolver before sendMessage can schedule its observer.
         let resolveSettlement!: (value: QRtcDataChannel.SendSettlement) => void;
         const settled = new Promise<QRtcDataChannel.SendSettlement>((resolve) => {
             resolveSettlement = resolve;
@@ -148,7 +148,7 @@ export class RtcOutboundSubmission {
         const expiresAtEpochMs = Math.min(lifecycle.expiresAtMs ?? Infinity, lifecycle.getLeaseUntilMs());
         let disposition: QRtcDataChannel.SendDisposition;
         try {
-            const result = hop.channel.sendJson(msg, {
+            const result = hop.channel.sendMessage(msg, {
                 signal: lifecycle.signal,
                 expiresAtEpochMs: Number.isFinite(expiresAtEpochMs) ? expiresAtEpochMs : undefined,
                 onSettled

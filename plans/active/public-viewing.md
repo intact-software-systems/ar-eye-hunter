@@ -48,8 +48,8 @@ viewer learns the player's network address.
 
 ## Slices
 
-1. Agreement: contract, service, routes, browser class, black-box recipe. Built (RM19).
-2. The view: sending, the viewers' sockets, several API processes, an end-to-end test of what a viewer receives. Built (RM20).
+1. Agreement: contract, service, routes, browser class, black-box recipe. Built (RM22).
+2. The view: sending, the viewers' sockets, several API processes, an end-to-end test of what a viewer receives. Built (RM23).
 3. Shared page parts and the list. Then propose the apps to the maintainer before any app changes.
 4. Remove the old publication code once no game uses it. Hearts and Trivia leave the API in their own pull requests.
 

@@ -9,6 +9,7 @@ import { createRallarCrdtFacade } from '@shared-web/browser/rallar-crdt.ts';
 import { createRallarDataFacade, type RallarDataScope } from '@shared-web/browser/rallar-data.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -344,11 +345,11 @@ function createPageTransport(socket: Awaited<ReturnType<typeof connectSocketClie
 }
 
 function toCatchUpAnswers(frame: string): SentCatchUpAnswer[] {
-    const message = JSON.parse(frame) as ALMessage;
+    const message: ALMessage = Object(parseALWireText(frame));
     return message.payload.typeId === RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID
         ? [{
             payloadBytes: computeUtf8ByteLength(message.payload.resource),
-            envelopeBytes: computeUtf8ByteLength(frame),
+            envelopeBytes: computeUtf8ByteLength(JSON.stringify(message)),
             response: JSON.parse(message.payload.resource) as RallarCrdtCatchUpResponseEnvelope
         }]
         : [];

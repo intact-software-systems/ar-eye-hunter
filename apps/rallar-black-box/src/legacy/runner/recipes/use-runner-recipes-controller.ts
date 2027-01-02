@@ -14,6 +14,7 @@ import {
 } from '@shared-test/rallar-bb-test/test-state-accessors.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { CONTROL_AGENT_BOARD_STALE_AFTER_MS } from '../../../control-agent-board-contract.ts';
 import {
@@ -281,7 +282,7 @@ export function useRunnerRecipesController({
             return resolved.token;
         }
         catch (error) {
-            const message = runnerFriendlyErrorMessage(error);
+            const message = runnerFriendlyErrorMessage(toError(error).message);
             setBrokeredControlTokenError(message);
             throw error;
         }
@@ -340,7 +341,7 @@ export function useRunnerRecipesController({
                 }
                 setApiProbe({
                     status: 'offline',
-                    detail: runnerFriendlyErrorMessage(error)
+                    detail: runnerFriendlyErrorMessage(toError(error).message)
                 });
             });
         const turnPromise = shouldCheckTurn && authSession
@@ -381,7 +382,7 @@ export function useRunnerRecipesController({
                     }
                     setTurnProbe({
                         status: 'error',
-                        detail: runnerFriendlyErrorMessage(error)
+                        detail: runnerFriendlyErrorMessage(toError(error).message)
                     });
                 })
             : Promise.resolve();
@@ -447,7 +448,7 @@ export function useRunnerRecipesController({
                 setControlRun(undefined);
                 setControlProbe({
                     status: 'offline',
-                    detail: runnerFriendlyErrorMessage(error)
+                    detail: runnerFriendlyErrorMessage(toError(error).message)
                 });
             });
 
@@ -528,7 +529,7 @@ export function useRunnerRecipesController({
         }
         catch (error) {
             setLaunchState('failed');
-            setLaunchError(runnerFriendlyErrorMessage(error));
+            setLaunchError(runnerFriendlyErrorMessage(toError(error).message));
             setLaunchMessage('Local recipe failed.');
         }
         finally {
@@ -689,7 +690,7 @@ export function useRunnerRecipesController({
         }
         catch (error) {
             setLaunchState('failed');
-            setLaunchError(runnerFriendlyErrorMessage(error));
+            setLaunchError(runnerFriendlyErrorMessage(toError(error).message));
             setLaunchMessage('Distributed recipe failed to start.');
         }
         finally {

@@ -46,7 +46,7 @@ describe('lane selection by changed path', () => {
 
     it('runs the API consumers for hosted Checkers rules while keeping the board local to Table', () => {
         const consumers = everyLaneExcept('bun-games', ...AR_EYE_ROOMS, 'relic', 'relic-continuity', 'relic-tournaments');
-        expect(select('apps/rallar-table/server/checkers-court.ts')).toEqual(consumers);
+        expect(select('apps/rallar-table/src/games.ts')).toEqual(consumers);
         expect(select('apps/rallar-table/public-description.ts')).toEqual(consumers);
         expect(select('apps/rallar-table/src/checkers/checkers-board.tsx')).toEqual(['unit', 'checks-games', 'e2e-rallar-table']);
     });
@@ -54,6 +54,7 @@ describe('lane selection by changed path', () => {
     it('runs what one game app can change', () => {
         expect(select('apps/grumpy-town/src/main.tsx')).toEqual(['unit', 'grumpy-town']);
         expect(select('apps/dropworks/src/main.tsx')).toEqual(['unit', 'dropworks']);
+        expect(select('apps/rallar-stage/src/main.tsx', 'packages/tests/rallar-stage/show-state.test.ts')).toEqual(['unit']);
         expect(select('apps/fjordfall/src/app/app.tsx')).toEqual(['unit', ...FJORDFALL_LANES]);
         // The guest vacancy proof builds and serves the AR Eye page.
         expect(select('apps/ar-eye-hunter-v1/src/app.tsx')).toEqual(['unit', 'postgres-proofs', 'checks-games', ...AR_EYE_ROOMS]);

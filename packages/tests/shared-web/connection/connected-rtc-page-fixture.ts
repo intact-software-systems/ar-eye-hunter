@@ -17,7 +17,7 @@ import * as heartbeat from '@shared-web/browser/session/browser-session-heartbea
 import * as stateSnapshots from '@shared-web/browser/state-read/refresh-state-snapshots.ts';
 import * as websocketFactory from '@shared-web/browser/websocket/create-browser-web-socket-queue-box.ts';
 import { newALBroadcastMessage, newALEventRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
@@ -36,6 +36,7 @@ import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import '../../setup-browser-indexeddb.ts';
 import { drainUntil } from '../../shared/advance-until.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import {
@@ -172,7 +173,11 @@ export async function openConnectedRtcPage(input: ConnectedRtcPageInput): Promis
         receiveRoom: async (snapshot) => await receiveFromServer(toRoomSnapshotMessages(snapshot)),
         receiveLayout: async (topology) => await receiveFromServer(toLayoutHydration(topology, input.sessionId)),
         readSent: (peerId) => channels.get(peerId)!.sent.flatMap(toSentMessage),
-        readSentRouteNeeds: (peerId) => channels.get(peerId)!.sent.map((frame) => JSON.parse(String(frame))).filter(isRtcRouteNeed),
+        readSentRouteNeeds: (peerId) =>
+            channels.get(peerId)!.sent.flatMap((frame) => {
+                const value = parseALWireText(String(frame));
+                return isRtcRouteNeed(value) ? [value] : [];
+            }),
         receiveRouteNeed: async (need, fromPeerId) => await channels.get(fromPeerId)!.receive(JSON.stringify(need)),
         readSentBeforeDelivery: (message) => sentBeforeDelivery.get(message.id.msgId)!.flatMap(toSentMessage),
         onAdmittedDo: (message, onAdmitted) => void admittedCallbacks.set(message.id.msgId, onAdmitted),
@@ -341,8 +346,8 @@ async function openPeerChannel(
 
 function toSentMessage(frame: string | Blob | ArrayBuffer | ArrayBufferView<ArrayBuffer>): readonly ALMessage[] {
     const text = String(frame);
-    const value = JSON.parse(text);
-    return value.type === 'ping' || isRtcRouteNeed(value) ? [] : [decodePersistedALMessage(text)];
+    const value = parseALWireText(text);
+    return Object(value).type === 'ping' || isRtcRouteNeed(value) ? [] : [decodeSentALMessage(text)];
 }
 
 function toTopologyView({ snapshot, planned, accepted }: RoomServerState): GroupTopologyManagementView {

@@ -12,7 +12,7 @@ import { RoomMoveListFollowers } from './room-move-list-followers.ts';
 import type { RoomMoveListFrame } from './room-move-list-frame.ts';
 import { RoomMoveListGathering } from './room-move-list-gathering.ts';
 import type { RoomMoveListLink } from './room-move-list-link.ts';
-import { endsWithoutItsHost, isLaterRoomMoveListPosition, type RoomMoveListLog } from './room-move-list-log.ts';
+import { isLaterRoomMoveListPosition, type RoomMoveListLog } from './room-move-list-log.ts';
 
 const KEPT_ANSWERS = 256;
 
@@ -105,17 +105,15 @@ export class RoomMoveListHost {
         this.followers.stop();
     }
 
-    /** Takes no further change and names the player who shall host next. */
-    startHandOver(successorPrincipalId: string): void {
+    /** Takes no further change, so that the next host can get all of them. */
+    startHandOver(): void {
         this.phase = 'handing-over';
-        this.nameSuccessor(successorPrincipalId);
     }
 
     /** Hosts on after a hand-over that did not come about. */
     cancelHandOver(): void {
         if (this.phase === 'handing-over') {
             this.phase = 'serving';
-            this.nameSuccessor(null);
         }
     }
 
@@ -222,7 +220,6 @@ export class RoomMoveListHost {
             log: this.dependencies.copy.log,
             snapshot: this.dependencies.readSnapshot() ?? null,
             nowEpochMs: now,
-            hostPrincipalId: this.dependencies.self.principalId,
             player: { roomRef: this.dependencies.room, principalId: player.principalId, sessionId: player.sessionId },
             requestId,
             change
@@ -244,13 +241,6 @@ export class RoomMoveListHost {
             : { status: 'refused', code: 'list-unavailable' };
     }
 
-    /** A room without a list has nothing to hand over but the appointment. */
-    private nameSuccessor(principalId: string | null): void {
-        if (this.dependencies.copy.log !== null) {
-            this.write({ kind: 'successor', principalId });
-        }
-    }
-
     private write(change: RoomMoveListLog.Change): void {
         const { copy, epoch } = this.dependencies;
         const after = copy.position;
@@ -259,30 +249,12 @@ export class RoomMoveListHost {
         this.followers.publish(change.kind === 'opening' ? null : after, [entry]);
     }
 
+    /** Tells the room what the list is now. It adds nothing of its own, so a browser can still bring back a later one. */
     private serve(): void {
         this.phase = 'serving';
-        this.takeOver();
+        this.followers.publish(this.dependencies.copy.position, []);
         this.dependencies.served();
         this.dependencies.changed();
-    }
-
-    /** Records who runs the list from here on, and tells the room what the list is now. */
-    private takeOver(): void {
-        const { copy, self } = this.dependencies;
-        const { log } = copy;
-        if (log !== null && log.hostPrincipalId !== self.principalId) {
-            this.write({
-                kind: 'host',
-                principalId: self.principalId,
-                isOver: endsWithoutItsHost(log, self.principalId)
-            });
-        }
-        else if (log !== null && log.successorPrincipalId !== null) {
-            this.write({ kind: 'successor', principalId: null });
-        }
-        else {
-            this.followers.publish(copy.position, []);
-        }
     }
 
     private keepAnswer(key: string, answer: KeptAnswer): void {

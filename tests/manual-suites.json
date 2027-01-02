@@ -12,6 +12,12 @@
     "reason": "This six-player suite runs Game Night, Table, Cards and Party on four independent origins against one local API with a fixed Hearts deal."
   },
   {
+    "paths": ["apps/rallar-stage/browser"],
+    "owner": "Knut-Helge Vik",
+    "command": "npm run test:browser -w rallar-stage",
+    "reason": "This manual browser suite runs Rallar Stage against a local API, with a host, a big screen and guests who have no account."
+  },
+  {
     "paths": ["tests/playwright/game-assets"],
     "owner": "Knut-Helge Vik",
     "command": "npx playwright test --config tests/playwright/game-assets/playwright.config.ts",

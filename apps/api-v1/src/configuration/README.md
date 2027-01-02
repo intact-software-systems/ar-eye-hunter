@@ -163,6 +163,10 @@ maps server secrets. The notes below explain selected settings. See the
   Both policy tables support an optional `workspaceId` per application. When set,
   the API accepts creation requests only in that workspace. Event matching
   requires a workspace allowed by both policies.
+  Each entry of `courtDestinations` states in `result` where the court's result comes from:
+  `{"from":"room-save","authority":"...","namespace":"...","storeName":"..."}` when the game's server judges the
+  match and saves it, or `{"from":"player-agreement"}` when every player of the match reports the same result to
+  the room's move list. An event never shows the second kind as confirmed by the server.
   See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
   for room limits, data bindings and tournament profiles.
 - [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.
@@ -184,7 +188,8 @@ maps server secrets. The notes below explain selected settings. See the
   decoder applies `API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS` from
   `packages/shared/api/mutation/api-mutation-completion-wait-max-elapsed-ms.ts`, the ceiling black-box recipes
   derive their mutation budgets from, and a profile or the environment variable overrides it.
-- ICE: `RALLAR_ICE_MODE`, `RALLAR_ICE_RATE_LIMIT_REQUESTS`, `METERED_APP_NAME`, `METERED_REGION`.
+- ICE: `RALLAR_ICE_MODE`, `RALLAR_ICE_RATE_LIMIT_REQUESTS`, `CLOUDFLARE_TURN_KEY_ID`, `METERED_APP_NAME`,
+  `METERED_REGION`.
   The request allowance must be a positive integer and overrides `ice.rateLimit.requests`.
   All committed profiles retain 20 requests per 60000ms; cache lifetime remains 300000ms.
 - CRDT: `RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON`.
@@ -230,6 +235,7 @@ These secrets are read separately and never belong in committed JSON:
 
 - `DATABASE_URL`
 - `RALLAR_AUTH_CREDENTIAL_SECRET`
+- `CLOUDFLARE_TURN_API_TOKEN`
 - `METERED_API_KEY`
 - [Nearby discovery secret](#event-invitations-and-nearby-discovery) (optional)
 - `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`

@@ -10,7 +10,6 @@ import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-c
 import { AL_CONTROL_NACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALNackPayload, decodeALReceiptPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import { newALAckControlMessage, newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import type { ALAdmissionMemoryState } from '@shared/alm/al-admission-backend.ts';
@@ -26,6 +25,7 @@ import {
 import type { WsQueueBoxServerReceiptObservation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { loseInboundWritesFromNowOn, toInboundTestCompetingCommit } from '../alm/inbound-runtime-test-fixture.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 import {
@@ -170,7 +170,7 @@ describe('WS server bounded and authorized admission', () => {
         expect((await fixture.service.acceptIncomingMessage(message, 'session-1')).right?.kind).toBe('admitted');
         await expect.poll(() => peer.sent.length).toBe(1);
 
-        const isRoomFrame = (frame: string) => decodePersistedALMessage(frame).route.topicId === message.route.topicId;
+        const isRoomFrame = (frame: string) => decodeSentALMessage(frame).route.topicId === message.route.topicId;
         expect(peer.sent.filter(isRoomFrame)).toHaveLength(1);
         expect(fixture.socket.sent.filter(isRoomFrame)).toEqual([]);
     });
@@ -355,7 +355,7 @@ describe('WS server bounded and authorized admission', () => {
         expect(fixture.admission.data.size).toBe(0);
         expect(await fixture.admission.workQueue.getAllKeys()).toEqual([]);
         if (sendNack) {
-            const controls = fixture.socket.sent.map((frame) => decodePersistedALMessage(String(frame)));
+            const controls = fixture.socket.sent.map((frame) => decodeSentALMessage(String(frame)));
             expect(controls).toMatchObject([{
                 id: { senderId: 'server' },
                 targets: { mode: 'unicast', toPeerId: 'session-1' },
@@ -393,7 +393,7 @@ describe('WS server bounded and authorized admission', () => {
             code: 'unauthorized',
             message: 'Rejected room message for room-1: membership-fenced: member-removed: Group member has been removed.'
         });
-        const controls = fixture.socket.sent.map((frame) => decodePersistedALMessage(String(frame)));
+        const controls = fixture.socket.sent.map((frame) => decodeSentALMessage(String(frame)));
         expect(controls).toHaveLength(1);
         expect(decodeALNackPayload(JSON.parse(controls[0].payload.resource))).toMatchObject({
             fromPeerId: 'server',
@@ -492,7 +492,7 @@ describe('WS server bounded and authorized admission', () => {
         const message = { ...createRoomMessage(), constraints: { expiresAtMs: nowMs + 60_000 } };
 
         expect((await fixture.service.acceptIncomingMessage(message, 'session-1')).right).toEqual({ kind: 'pending-admission' });
-        const controls = fixture.socket.sent.map((frame) => decodePersistedALMessage(String(frame)));
+        const controls = fixture.socket.sent.map((frame) => decodeSentALMessage(String(frame)));
         expect(controls).toHaveLength(1);
         expect(decodeALNackPayload(JSON.parse(controls[0].payload.resource))).toMatchObject({
             fromPeerId: 'server',
@@ -529,7 +529,7 @@ describe('WS server bounded and authorized admission', () => {
 
         expect((await fixture.service.acceptIncomingMessage(message, 'session-1')).right).toEqual({ kind: 'pending-admission' });
         expect(await fixture.admission.workQueue.getAllKeys()).toHaveLength(1);
-        const controls = fixture.socket.sent.map((frame) => decodePersistedALMessage(String(frame)));
+        const controls = fixture.socket.sent.map((frame) => decodeSentALMessage(String(frame)));
         expect(controls).toHaveLength(1);
         expect(decodeALNackPayload(JSON.parse(controls[0].payload.resource))).toMatchObject({
             toPeerId: 'session-1',
@@ -844,7 +844,7 @@ describe('WS server bounded and authorized admission', () => {
         expect(readReceiptPhases(fixture.socket, resentMsgId)).toEqual(['admitted', 'admitted']);
         await expect.poll(() => fixture.delivered.map((message) => message.id.msgId)).toEqual(delivered);
         expect(readReceiptPhases(peer, resentMsgId)).toEqual([]);
-        expect(peer.sent.filter((frame) => decodePersistedALMessage(frame).id.msgId === resentMsgId)).toHaveLength(1);
+        expect(peer.sent.filter((frame) => decodeSentALMessage(frame).id.msgId === resentMsgId)).toHaveLength(1);
     });
 
     // Each send's admission extends the track's progress expiry; a completion fenced on that whole row conflicted, and
@@ -1105,7 +1105,7 @@ function expectPendingRefusalNack(sent: SimulatedWebSocket['sent'], reason: stri
         return;
     }
     expect(sent).toHaveLength(1);
-    const nack = decodePersistedALMessage(String(sent[0]));
+    const nack = decodeSentALMessage(String(sent[0]));
     expect(nack.payload.typeId).toBe(AL_CONTROL_NACK_TYPE_ID);
     expect(decodeALNackPayload(JSON.parse(nack.payload.resource))).toMatchObject({
         fromPeerId: 'server',
@@ -1117,7 +1117,7 @@ function expectPendingRefusalNack(sent: SimulatedWebSocket['sent'], reason: stri
 
 function readReceiptPhases(socket: SimulatedWebSocket, msgId: string): readonly string[] {
     return socket.sent
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID)
         .map((message) => decodeALReceiptPayload(JSON.parse(message.payload.resource)))
         .filter((receipt) => receipt.msgId === msgId)
@@ -1241,7 +1241,7 @@ async function expectAdmittedReceiptWhenDue(
 
 function readGapNackRanges(socket: SimulatedWebSocket, msgId: string): readonly (readonly ALSeqRange[])[] {
     return socket.sent
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.payload.typeId === AL_CONTROL_NACK_TYPE_ID)
         .map((message) => decodeALNackPayload(JSON.parse(message.payload.resource)))
         .filter((nack) => nack.msgId === msgId && nack.reason === 'gap')
@@ -1300,7 +1300,7 @@ describe('a session\'s gap NACK about a client\'s unreceipted ordered room track
 
         expect(accepted.right).toEqual({ kind: 'control', handled: false });
         expect(
-            fixture.socket.sent.slice(sentBefore).map((frameText) => decodePersistedALMessage(frameText).payload.typeId)
+            fixture.socket.sent.slice(sentBefore).map((frameText) => decodeSentALMessage(frameText).payload.typeId)
                 .filter((typeId) => typeId === AL_CONTROL_NACK_TYPE_ID)
         ).toEqual([]);
     });

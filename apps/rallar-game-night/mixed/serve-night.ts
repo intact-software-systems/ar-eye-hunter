@@ -5,7 +5,6 @@ import { eightsGame } from '../../rallar-cards/server/eights-game.ts';
 import { heartsGame } from '../../rallar-cards/server/hearts-game.ts';
 import { sketchGame } from '../../rallar-party/server/sketch-game.ts';
 import { triviaGame } from '../../rallar-party/server/trivia-game.ts';
-import { checkersCourt } from '../../rallar-table/server/checkers-court.ts';
 import { nightEventPolicy } from '../night-event-policy.ts';
 
 const origins = {
@@ -19,10 +18,11 @@ export async function serveNight(hearts: typeof heartsGame) {
     const environment = createTemporaryGameEnvironment({
         origin: origins.cards,
         port: 18381,
-        rooms: hostedGames.flatMap(({ binding, room }) =>
-            room ? [{ binding, capacity: room.defaultCapacity, spectatorCapacity: room.spectatorCapacity }] : []
-        ),
-        eventBindings: [checkersCourt.binding]
+        rooms: hostedGames.map(({ binding, room }) => ({
+            binding,
+            capacity: room.defaultCapacity,
+            spectatorCapacity: room.spectatorCapacity
+        }))
     });
     Object.assign(process.env, environment, {
         CORS_ORIGINS: Object.values(origins).join(','),
@@ -30,7 +30,7 @@ export async function serveNight(hearts: typeof heartsGame) {
             'rallar-game-night': nightEventPolicy(origins)
         })
     });
-    return serveTemporaryGame(checkersCourt, hearts, eightsGame, triviaGame, sketchGame);
+    return serveTemporaryGame(hearts, eightsGame, triviaGame, sketchGame);
 }
 
 if (import.meta.main) {

@@ -606,7 +606,7 @@ function createOpenChannel(peerId: string): CapturedChannel {
     const sent: ALMessage[] = [];
     vi.spyOn(channel, 'readHealth').mockReturnValue({ ...health, readyState: 'open' });
     // As the reliable lane's `drop-new` overflow does, a send at the high watermark is dropped, never queued.
-    vi.spyOn(channel, 'sendJson').mockImplementation((message) => {
+    vi.spyOn(channel, 'sendMessage').mockImplementation((message) => {
         const { bufferedAmount, flowControl } = channel.readHealth();
         if (bufferedAmount >= flowControl.highWatermarkBytes) {
             return { status: 'dropped', reason: 'Back pressure', bufferedAmount };

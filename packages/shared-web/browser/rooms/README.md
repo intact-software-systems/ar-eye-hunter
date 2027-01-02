@@ -37,6 +37,7 @@ Whatever sends, accepts, appoints or changes reads `currentRoom`. `toShownRooms`
 | Invite, revoke, rotate codes, and govern members                              | `room-membership.ts`                                                              |
 | Read or conditionally extend a durable named room deadline                    | `deadlines/room-deadlines.ts`                                                     |
 | Run the room's shared move list, on the server or in the host's browser       | `move-list/rallar-room-move-list.ts`, imported directly from its path             |
+| Play one match of a full room over its move list                              | `move-list/rallar-room-match.ts`, imported directly from its path                 |
 | Agree, or stop agreeing, that people outside the room may view it             | `viewing/rallar-room-viewing.ts`, imported directly from its path                 |
 | Send the public view while the players agree, one page at a time              | `viewing/rallar-room-view-sender.ts`, imported directly from its path             |
 | Watch a room from outside by its viewing id, without the room client          | `viewing/rallar-room-viewer.ts`, imported directly from its path                  |

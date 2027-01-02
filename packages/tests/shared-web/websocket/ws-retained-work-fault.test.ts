@@ -32,6 +32,7 @@ import { createScriptedTransportFaultPort } from '@shared/transport-faults/trans
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { captureOutboundWorkRunnable } from '../../shared/alm/outbound-runtime-test-fixture.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
@@ -183,7 +184,7 @@ describe('WS retained-work faults', () => {
         faults.inject({ ...fault, remaining: 0 });
         await vi.advanceTimersByTimeAsync(100);
         await drain();
-        expect(native.sent.map((frame) => decodePersistedALMessage(frame).id.msgId)).toEqual([replacement.id.msgId]);
+        expect(native.sent.map((frame) => decodeSentALMessage(frame).id.msgId)).toEqual([replacement.id.msgId]);
     });
 
     it('holds original durable work before every callback and releases it exactly once without retry charges', async () => {
@@ -286,7 +287,7 @@ describe('WS retained-work faults', () => {
         await vi.advanceTimersByTimeAsync(100);
         await drain();
         await drain();
-        expect(native.sent.map((frame) => decodePersistedALMessage(frame).id.msgId)).toEqual([message.id.msgId]);
+        expect(native.sent.map((frame) => decodeSentALMessage(frame).id.msgId)).toEqual([message.id.msgId]);
         expect(callbackMessages).toEqual([message.id.msgId]);
     });
 });

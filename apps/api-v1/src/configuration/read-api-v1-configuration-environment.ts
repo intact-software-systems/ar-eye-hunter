@@ -64,6 +64,7 @@ const SECRET_SETTING_KEYS = [
     ['AUTH_REGISTRATION_INVITATION_CODE', 'registrationInvitationCode'],
     ['RALLAR_WEB_PUSH_VAPID_JSON', 'webPushVapid'],
     ['METERED_API_KEY', 'meteredApiKey'],
+    ['CLOUDFLARE_TURN_API_TOKEN', 'cloudflareTurnApiToken'],
     ['RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET', 'blackBoxOperatorTokenSecret']
 ] as const;
 
@@ -512,6 +513,11 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         name: 'RALLAR_ICE_RATE_LIMIT_REQUESTS',
         decode: decodeNumber,
         apply: (source, value) => source.ice.rateLimit.requests = value
+    },
+    {
+        name: 'CLOUDFLARE_TURN_KEY_ID',
+        decode: decodeString,
+        apply: (source, value) => source.ice.keyId = value
     },
     {
         name: 'METERED_APP_NAME',
