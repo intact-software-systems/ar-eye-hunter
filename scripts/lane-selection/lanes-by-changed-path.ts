@@ -217,7 +217,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     // Tooling
     {
         paths: [/^scripts\/page-headers\//u],
-        lanes: ['checks-games', 'dropworks', 'grumpy-town', 'e2e-rallar-table', ...FJORDFALL_LANES]
+        lanes: ['unit', 'checks-games', 'dropworks', 'grumpy-town', 'e2e-rallar-table', ...FJORDFALL_LANES]
     },
     // The Worker configuration of every web app reads its address here.
     { paths: [/^scripts\/public-apps\/public-root\.ts$/u], lanes: toLanesWithout('bun-games') },
