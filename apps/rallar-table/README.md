@@ -188,7 +188,7 @@ phone can lock and either page can close, also both at once. The page says whose
 when your friend is away. Your own move still counts. Return with **Continue Checkers** in the library: with an
 account on any device where you are signed in, as a guest in the same browser. The button names the friend if you
 remembered them on this device, and says when the table was opened. When your stored sign-in has ended, the library
-offers **Sign in to continue your games**.
+offers **Sign in to continue your games**. When it ends while the board is open, sign in right there and the game comes back.
 
 The table is kept from the moment you create or join it. Create it, send the link, close the page and come back later:
 a friend who opens the link first reads that you have to open the game too. One device at a time holds your seat. A second
@@ -196,7 +196,8 @@ one tells you so, and can take over after the first left, or about two minutes a
 
 **← Library** leaves the page and keeps the game. It waits for a move that is still on its way, and you can leave at once.
 **End game** asks once more and ends it for both. Before the start the button reads **Close table**: the creator closes the table
-with it, and a friend only gives up the seat, so the creator keeps waiting and the link still works.
+with it, and a friend only gives up the seat, so the creator keeps waiting and the link still works. An invitation
+through **Play with friends** has no link, so there the table ends when the friend leaves before the start.
 A friend who is away reads so when they continue. You can have several games at once. A rematch is a move in the
 same list: it can wait for an away friend, the seats stay and the colours swap.
 
