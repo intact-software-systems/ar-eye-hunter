@@ -196,7 +196,8 @@ one tells you so, and can take over after the first left, or about two minutes a
 
 **← Library** leaves the page and keeps the game. It waits for a move that is still on its way, and you can leave at once.
 **End game** asks once more and ends it for both. Before the start the button reads **Close table**: the creator closes the table
-with it, and a friend only gives up the seat, so the creator keeps waiting and the link still works. An invitation
+with it, and a friend only gives up the seat, so the creator keeps waiting and the link still works. If you leave before the server
+answered, the page waits for at most three seconds. Without a confirmation it says so, and a game that did not end is still under **Continue Checkers**. An invitation
 through **Play with friends** has no link, so there the table ends when the friend leaves before the start.
 A friend who is away reads so when they continue. You can have several games at once. A rematch is a move in the
 same list: it can wait for an away friend, the seats stay and the colours swap.
@@ -207,7 +208,7 @@ Rallar Table, a move that is on its way is sent first. A game that would end, an
 **Stop telling me** and **End game** turn it off. So does **Sign out** when the server can be reached: the page says
 **Signing out…** for that, for at most about three seconds. If you close the tab before that is done, or the server cannot be reached,
 this device can still get notifications for the account that signed out, until that player gives up the seat or turns them off here.
-The page also says when the server did not confirm the end of the sign-in itself.
+The page also says when the server did not confirm the end of the sign-in itself, unless you have signed in again by then.
 On iPhone and iPad this works only in the app on the Home Screen: save it first, close the page, then sign in there. A guest's private table stays in the browser where it was opened.
 The button is missing when the server has no [Web Push key](#table-ready-alerts), and until all Table windows were
 closed once after an update.

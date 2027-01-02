@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
 
 import { AUTH_SESSION_STORAGE_KEY } from '@shared/api/api-config.ts';
 import type { Invitation } from '../../src/table-room.ts';
@@ -268,26 +268,84 @@ test('a friend who has the game open sees at once that it was ended', async ({ b
     await Promise.all([host.close(), guest.close()]);
 });
 
-test('the end of a game also arrives when its player goes on before the server answered', async ({ browser }) => {
-    test.setTimeout(120000);
-    const host = await browser.newPage();
-    const guest = await browser.newPage();
-    await startTable(host, guest);
+/** The host asks for the end of the game and presses the way back before the answer, which waits for `release`. */
+async function leaveDuringEnd(host: Page, answer: (transfer: Route, release: Promise<void>) => Promise<void>) {
     const asked = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     await host.route('**/owner/transfer/**', async (route) => {
         asked.resolve();
-        await release.promise;
-        await route.continue();
+        await answer(route, release.promise);
     });
     await host.getByRole('button', { name: 'End game' }).click();
     await host.getByRole('button', { name: 'End for both' }).click();
     await asked.promise;
     await host.getByRole('button', { name: 'Game library' }).click();
+    await expect(host.getByText('Leaving the table…')).toBeVisible();
+    return release;
+}
+
+const unconfirmed =
+    'The server did not confirm that the table ended. If it did not end, you find it under Continue in the library.';
+
+test('a player who leaves while the game ends goes on once the server answered', async ({ browser }) => {
+    test.setTimeout(120000);
+    const host = await browser.newPage();
+    const guest = await browser.newPage();
+    await startTable(host, guest);
+    const release = await leaveDuringEnd(host, async (route, released) => {
+        await released;
+        await route.continue();
+    });
+    release.resolve();
+    await expect(guest.getByText(friendEnded)).toBeVisible({ timeout: 15000 });
     await host.getByRole('button', { name: 'Join with code' }).click();
     await expect(host.getByText(/Signed in as/)).toBeVisible();
     await expect(host.getByText('already open in another tab', { exact: false })).toHaveCount(0);
+    await Promise.all([host.close(), guest.close()]);
+});
+
+test('a player whose end failed while leaving reads so, and is away from the game in another lobby', async ({ browser }) => {
+    test.setTimeout(120000);
+    const host = await browser.newPage();
+    const guest = await browser.newPage();
+    await startTable(host, guest);
+    const release = await leaveDuringEnd(host, async (route, released) => {
+        await released;
+        await route.fulfill({ status: 403, json: { error: 'refused' } });
+    });
     release.resolve();
+    await expect(host.getByText(unconfirmed)).toBeVisible();
+    await host.getByRole('button', { name: 'Game library' }).click();
+    await host.getByRole('button', { name: 'Play with friends' }).click();
+    await expect(host.getByText(/Signed in as/)).toBeVisible();
+    await expect(guest.getByText(friendAway)).toBeVisible({ timeout: 15000 });
+    await continueButton(host).click();
+    await expect(board(host)).toBeVisible({ timeout: 30000 });
+    await Promise.all([host.close(), guest.close()]);
+});
+
+test('a silent server holds the player for three seconds, and a sign-out after that keeps the way back', async ({ browser }) => {
+    test.setTimeout(120000);
+    const host = await browser.newPage();
+    const guest = await browser.newPage();
+    const { host: account } = await startTable(host, guest);
+    // The server hands the game over, and only its answer is late.
+    const release = await leaveDuringEnd(host, async (route, released) => {
+        const response = await route.fetch();
+        await released;
+        await route.fulfill({ response });
+    });
+    await expect(host.getByText(unconfirmed)).toBeVisible();
+    await host.getByRole('button', { name: 'Game library' }).click();
+    await host.getByRole('button', { name: 'Join with code' }).click();
+    await host.getByRole('button', { name: 'Sign out' }).click();
+    await expect(host.getByLabel('Username')).toBeVisible();
+    release.resolve();
+    await signIn(host, account);
+    await continueButton(host).click({ timeout: 30000 });
+    await expect(board(host)).toBeVisible({ timeout: 30000 });
+    await host.unroute('**/owner/transfer/**');
+    await endGame(host);
     await expect(guest.getByText(friendEnded)).toBeVisible({ timeout: 15000 });
     await Promise.all([host.close(), guest.close()]);
 });

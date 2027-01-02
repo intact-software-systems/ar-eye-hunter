@@ -113,3 +113,27 @@ it('ends the table of its creator also when the page forgot the room', async () 
     expect(await endAs('ada', tableOf(), { known: undefined, ending: 'table' })).toEqual(['archive']);
     expect(await endAs('ada', tableOf(), { known: undefined })).toEqual(['hand over to ben', 'leave']);
 });
+
+it('asks nothing more once the end was given up', async () => {
+    const giveUp = new AbortController();
+    const asked: string[] = [];
+    vi.spyOn(rallar, 'session').mockReturnValue({ clientId: 'ada' } as ReturnType<typeof rallar.session>);
+    vi.spyOn(rallar.rooms, 'transferOwnership').mockImplementation(async (_room, _principalId, options) => {
+        giveUp.abort();
+        asked.push('hand over, given up: ' + options?.signal?.aborted);
+        return tableOf();
+    });
+    const room: Partial<TableRoom['room']> = {
+        roomRef: { ...scope, groupId: 'table' },
+        snapshot: () => tableOf(),
+        // As the room itself: it starts nothing under a signal that was aborted.
+        async leave(options) {
+            options?.signal?.throwIfAborted();
+            asked.push('leave');
+            return undefined;
+        }
+    };
+    const table = { game: checkers, room: room as TableRoom['room'], count: 2, creator: true };
+    await expect(endKeptTable(table, 'game', giveUp.signal)).rejects.toThrow();
+    expect(asked).toEqual(['hand over, given up: true']);
+});

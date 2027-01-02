@@ -1,26 +1,34 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
-import type { PrincipalId } from '@shared/api/group-types.ts';
+import { Command } from '@shared/cache/Command.ts';
 
 import { gameNightNavigation } from '../game-night/game-night-navigation.ts';
 import { forgetRoomVisit, writeRoomVisit } from '../game-night/game-night-visits.ts';
-import { holdsFriendPlay } from '../online/hold-friend-play.ts';
 import { leaveTable, type TableRoom } from '../table-room.ts';
 import { endKeptTable } from './end-kept-table.ts';
 import type { TableEnding } from './end-table.tsx';
 import { resolveKeptBoard } from './kept-table.ts';
 import { forgetTurnAlerts } from './turn-alerts/withdraw-turn-alerts.ts';
 
+interface RunningEnd {
+    readonly request: Command<void>;
+    /** False when it failed or was given up. */
+    readonly isConfirmed: Promise<boolean>;
+}
+
 /** The table of a lobby, and what becomes of it when the player leaves the page. */
 export class HeldTable {
     private table: TableRoom | undefined;
-    private onLeave: 'close' | 'keep' | 'ending' | 'ended' = 'close';
-    private ending: Promise<void> | undefined;
+    private onLeave: 'close' | 'keep' | 'ended' = 'close';
+    /** The end that the server has not answered yet. */
+    private ending: RunningEnd | undefined;
 
     /**
      * A game that the room keeps stays from here on, also before the friend came. `isShown` is false when the player left
      * while the table opened: one that is new then closes, because nobody saw it.
      */
     hold(table: TableRoom | undefined, isShown: boolean): void {
+        // The sign-in of the table before this one is over, and its end must not go on with the next one.
+        this.ending?.request.cancel();
         this.table = table;
         this.onLeave = table && resolveKeptBoard(table.game) && (isShown || table.resuming) ? 'keep' : 'close';
         if (table && isShown) {
@@ -28,37 +36,49 @@ export class HeldTable {
         }
     }
 
+    get isEnding(): boolean {
+        return this.ending !== undefined;
+    }
+
     /** Ends the table for both players; rejects when it could not, and then keeps it. */
     async end(ending: TableEnding): Promise<void> {
-        if (!this.table) {
+        const { table } = this;
+        if (!table) {
             return;
         }
-        // The room tells this page of its own departure as it does of the friend's.
-        this.onLeave = 'ending';
-        this.ending = this.endTable(this.table, ending);
-        await this.ending;
+        const request = new Command<void>((signal) => endKeptTable(table, ending, signal), { errorOnNull: false });
+        const ended = this.runEnd(table, request);
+        this.ending = { request, isConfirmed: ended.then(() => true, () => false) };
+        await ended;
+    }
+
+    /** Waits for an end under way, and gives it up at the limit. False when the server did not confirm it. */
+    async confirmEnd(limit: Promise<void>): Promise<boolean> {
+        if (!this.ending) {
+            return true;
+        }
+        const { request, isConfirmed } = this.ending;
+        const confirmed = await Promise.race([isConfirmed, limit.then(() => false)]);
+        if (!confirmed) {
+            request.cancel();
+        }
+        return confirmed;
     }
 
     /** False when this page ends the table itself. Otherwise leaving the page also closes what the friend left behind. */
     close(): boolean {
-        if (this.onLeave === 'ending' || this.onLeave === 'ended') {
+        // The room tells this page of its own departure as it does of the friend's.
+        if (this.ending || this.onLeave === 'ended') {
             return false;
         }
         this.onLeave = 'close';
         return true;
     }
 
+    /** An end under way needs the connection, so it settles first. */
     async leave(): Promise<void> {
+        await this.ending?.isConfirmed;
         if (!this.table) {
-            return;
-        }
-        if (this.table.temporary) {
-            // Leaving ends the sign-in of a guest, and the end on its way still needs it.
-            await this.ending?.catch(() => undefined);
-        }
-        if (this.onLeave === 'ending') {
-            // Its requests still need the connection, and a silent server would keep friend play closed.
-            void this.disconnectAfterFailedEnd(rallar.session()?.clientId);
             return;
         }
         if (this.onLeave === 'keep') {
@@ -81,29 +101,16 @@ export class HeldTable {
         }
     }
 
-    /** As for a kept table, unless the page uses the connection for something else by then. */
-    private async disconnectAfterFailedEnd(player: PrincipalId | undefined): Promise<void> {
-        try {
-            await this.ending;
-        }
-        catch {
-            if (!holdsFriendPlay() && rallar.session()?.clientId === player) {
-                await rallar.disconnect();
-            }
-        }
-    }
-
     /** The seat takes the consent for the notifications with it, so the page forgets them only after the end. */
-    private async endTable(table: TableRoom, ending: TableEnding): Promise<void> {
+    private async runEnd(table: TableRoom, request: Command<void>): Promise<void> {
         try {
-            await endKeptTable(table, ending);
+            await request.run();
+            this.onLeave = 'ended';
+            await forgetTurnAlerts(table.room.roomRef.groupId);
         }
-        catch (error) {
-            this.onLeave = 'keep';
-            throw error;
+        finally {
+            this.ending = undefined;
         }
-        this.onLeave = 'ended';
-        await forgetTurnAlerts(table.room.roomRef.groupId);
     }
 }
 

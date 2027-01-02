@@ -3,7 +3,6 @@ import { useContext, useState } from 'react';
 import { AccountAccess } from './accounts/account-access.tsx';
 import { AccountTables } from './accounts/account-tables.tsx';
 import { catalogue } from './catalogue.ts';
-import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 
 import { ContinueButtons } from './kept-table/continue-buttons.tsx';
 import { HeldTable } from './kept-table/held-table.ts';
@@ -15,6 +14,7 @@ import {
     TapWithoutTable,
     useTapOpensTable
 } from './kept-table/turn-alerts/tapped-table.tsx';
+import { useLeaveLobby } from './kept-table/use-leave-lobby.ts';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
 import { toEndingStatus } from './party/table-ending.ts';
@@ -25,8 +25,12 @@ import { TableInvitations } from './table-invitation.tsx';
 import type { TableRoom } from './table-room.ts';
 import { useLobby, type LobbyLifecycle } from './use-lobby.ts';
 
-/** The library opens after this time even when the server has not confirmed that the player left or ended the table. */
-const longestLeaveMs = 3_000;
+const unconfirmedEnd: EndedTable = {
+    title: 'End not confirmed',
+    result: undefined,
+    status:
+        'The server did not confirm that the table ended. If it did not end, you find it under Continue in the library.'
+};
 
 interface LobbyProps {
     readonly friends?: boolean;
@@ -37,28 +41,17 @@ interface LobbyProps {
 
 export function FriendLobby(props: LobbyProps) {
     const [ended, setEnded] = useState<EndedTable>();
-    const [leaving, setLeaving] = useState(false);
-    const [guest, setGuest] = useState(() => !!gameNightNavigation.friendTable?.privateSeat);
-    const [closed] = useState(() => Promise.withResolvers<void>());
     const [held] = useState(() => new HeldTable());
     const tapped = useContext(TappedTableContext);
-    // Only a fresh page brings the stored login back. It loads before the player can open anything else.
-    function leave() {
-        if (guest) {
-            setLeaving(true);
-            const limit = new Promise((resolve) => setTimeout(resolve, longestLeaveMs));
-            void Promise.race([closed.promise, limit]).then(() =>
-                tapped?.visit
-                    ? gameNightNavigation.reopenAtTable(tapped.visit)
-                    : gameNightNavigation.returnToLibrary(false)
-            );
-        }
-        else {
-            props.leave();
-        }
-    }
-    useTapOpensTable(ended !== undefined && !leaving, leave);
-    if (leaving) {
+    const { isLeaving, leave, becameGuest, closed } = useLeaveLobby({
+        held,
+        tapped: tapped?.visit,
+        openLibrary: props.leave,
+        endUnconfirmed: () => setEnded(unconfirmedEnd)
+    });
+    // An end that is not confirmed stays in view until the player has read it.
+    useTapOpensTable(ended !== undefined && ended !== unconfirmedEnd && !isLeaving, leave);
+    if (isLeaving) {
         return <Departure status="Leaving the table…" />;
     }
     if (!ended) {
@@ -67,15 +60,15 @@ export function FriendLobby(props: LobbyProps) {
                 {...props}
                 held={held}
                 leave={leave}
-                becameGuest={() => setGuest(true)}
-                closed={closed.resolve}
+                becameGuest={becameGuest}
+                closed={closed}
                 onEnd={setEnded}
             />
         );
     }
     return (
         <main className="page lobby">
-            <button className="link back" onClick={leave}>← Game library</button>
+            <button className="link back" onClick={leave}>{tapped?.visit ? 'Open Checkers' : '← Game library'}</button>
             <h1>{ended.title}</h1>
             {ended.result && <p>{ended.result}</p>}
             <p role="status">{ended.status}</p>

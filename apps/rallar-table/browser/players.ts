@@ -59,6 +59,10 @@ export async function readBoard(page: Page, name = 'Checkers board', cellCount =
     );
 }
 
+interface HostedTable extends Invitation {
+    readonly host: Account;
+}
+
 interface InvitationOptions {
     readonly path?: string;
     readonly count?: number;
@@ -70,11 +74,11 @@ export async function createInvitation(
     host: Page,
     title: RegExp,
     { path = '/', count = 2, shownWithinMs }: InvitationOptions = {}
-): Promise<Invitation> {
+): Promise<HostedTable> {
     await host.goto(path);
     await host.getByRole('button', { name: title }).click();
     await host.getByRole('button', { name: 'Friend' }).click();
-    await register(host, shownWithinMs);
+    const account = await register(host, shownWithinMs);
     await expect(host.getByRole('heading', { name: title })).toBeVisible({ timeout: shownWithinMs });
     if (count > 2) {
         await host.getByRole('button', { name: count + ' players' }).click();
@@ -91,7 +95,7 @@ export async function createInvitation(
     const code = await host.getByLabel('Join code').inputValue();
     expect(code.length).toBeGreaterThan(0);
     expect(decodeURIComponent(link).includes(code)).toBe(false);
-    return { link, code };
+    return { link, code, host: account };
 }
 
 export async function readInvitationQr(host: Page): Promise<string> {
@@ -118,8 +122,8 @@ export async function readInvitationQr(host: Page): Promise<string> {
     return decoded.data;
 }
 
-export async function startTable(host: Page, guest: Page, title = checkersTitle): Promise<Invitation> {
-    const { link, code } = await createInvitation(host, title);
+export async function startTable(host: Page, guest: Page, title = checkersTitle): Promise<HostedTable> {
+    const { link, code, host: account } = await createInvitation(host, title);
     // The room keeps a game of Checkers, which starts by itself once both players are there.
     const isKept = title === checkersTitle;
     if (!isKept) {
@@ -145,7 +149,7 @@ export async function startTable(host: Page, guest: Page, title = checkersTitle)
         await guest.getByRole('button', { name: 'Ready' }).click();
     }
     await expect(host.getByText(/^(Your turn|Friend’s turn)$/)).toBeVisible({ timeout: 20000 });
-    return { link, code };
+    return { link, code, host: account };
 }
 
 export async function reconnect(page: Page) {

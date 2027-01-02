@@ -99,9 +99,16 @@ export async function endLogin(): Promise<AuthSession | undefined> {
     return login;
 }
 
-/** Takes no signal of the page: a request that was given up would leave the login in force at the server. */
+/**
+ * Takes no signal of the page: a request that was given up would leave the login in force at the server. A login that the
+ * server no longer knows has ended already.
+ */
 export async function revokeLogin(authSession: AuthSession): Promise<void> {
-    await logoutFromApi({ requestId: crypto.randomUUID(), authSession });
+    await logoutFromApi({ requestId: crypto.randomUUID(), authSession }).catch((error) => {
+        if (!hasApiErrorStatus(toError(error), 401)) {
+            throw error;
+        }
+    });
 }
 
 interface RoomOptions {
@@ -224,15 +231,15 @@ export async function admitPlayer(
     return Either.ofRight({ room, game, count, creator: isTableCreator(group, rallar.session()?.clientId) });
 }
 
-export async function leaveTable(table: TableRoom) {
+export async function leaveTable(table: TableRoom, signal?: AbortSignal) {
     if (table.temporary) {
-        await leavePrivateTable(table);
+        await leavePrivateTable(table, signal);
     }
     else if (isOwner(table)) {
-        await rallar.rooms.archive(table.room.roomRef);
+        await rallar.rooms.archive(table.room.roomRef, { signal });
     }
     else {
-        await table.room.leave();
+        await table.room.leave({ signal });
     }
 }
 

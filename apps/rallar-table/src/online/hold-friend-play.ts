@@ -13,11 +13,6 @@ export async function holdFriendPlay(play: () => Promise<void>): Promise<void> {
     }
 }
 
-/** Whether a lobby of this page has the connection for friend play now. */
-export function holdsFriendPlay(): boolean {
-    return isHeld;
-}
-
 /** Every page of the app answers, so the worker knows when no tab holds friend play. */
 export function answerFriendPlayQuestion(): void {
     navigator.serviceWorker?.addEventListener('message', ({ data, ports }) => {

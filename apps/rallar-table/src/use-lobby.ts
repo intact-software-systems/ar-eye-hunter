@@ -76,7 +76,7 @@ export function useLobby({ held, leave, becameGuest, closed }: LobbyLifecycle) {
         setUser(undefined);
         open(Either.ofLeft('Your sign-in has ended. Sign in to continue this game.'));
     }
-    /** Rejects when it could not. A player who already left can be at another table by now, and stays there. */
+    /** Rejects when it could not. A player who is leaving meanwhile goes on by the way they chose. */
     async function endTable(ending: TableEnding) {
         await held.end(ending);
         if (!lifetime.signal.aborted) {
@@ -168,7 +168,8 @@ function useAccountEntry({ run, setUser, setError, open }: AccountEntryPort) {
                 setUser(undefined);
                 // The player goes on meanwhile: a silent server can take minutes.
                 void (login && revokeLogin(login).catch(() => {
-                    if (!signal.aborted) {
+                    // Once somebody is signed in, this would read as a word about the new sign-in.
+                    if (!signal.aborted && !rallar.session()) {
                         setError(
                             'This device forgot your sign-in, but the server did not confirm its end. ' +
                                 'It can stay valid until it expires.'

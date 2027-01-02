@@ -75,11 +75,14 @@ let snapshot: GroupSnapshot;
 let open: string[];
 let endSession: () => void;
 let isLocked: boolean;
+/** Whether the page still has its connection, with which the server sees the player in the room. */
+let isPresent: boolean;
 
 beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('navigator', { locks: { request: requestLock } });
     isLocked = false;
+    isPresent = true;
     account = 'ada';
     snapshot = tableOf({ sessionIds: ['ada'] });
     open = ['table'];
@@ -90,7 +93,9 @@ beforeEach(() => {
     vi.spyOn(rallar, 'session').mockImplementation(() =>
         account === undefined ? undefined : { clientId: account, username: account } as ReturnType<typeof rallar.session>
     );
-    vi.spyOn(rallar, 'disconnect').mockResolvedValue(undefined as Awaited<ReturnType<typeof rallar.disconnect>>);
+    vi.spyOn(rallar, 'disconnect').mockImplementation(async () => {
+        isPresent = false;
+    });
     vi.spyOn(rallar, 'start').mockImplementation(async () => ({ connected: true, session: rallar.session() }) as Awaited<ReturnType<typeof rallar.start>>);
     vi.spyOn(rallar.auth, 'login').mockImplementation(async ({ username }) => {
         account = username;
@@ -171,6 +176,11 @@ async function press(label: string) {
     const button = [...container.querySelectorAll('button')].find(({ textContent }) => textContent === label);
     await act(async () => button!.click());
     await act(() => vi.dynamicImportSettled());
+}
+
+/** As `press`, also while the test holds the clock. */
+async function pressLibrary() {
+    await act(async () => [...container.querySelectorAll('button')].find(({ textContent }) => textContent === '← Game library')!.click());
 }
 
 function fill(name: string, value: string) {
@@ -296,66 +306,126 @@ it('asks before a tapped notification closes a game that lives in the pages', as
     expect(container.textContent).toBe('Library');
 });
 
-it('keeps the next table in view when the end of the one before it arrives late', async () => {
-    const answer = Promise.withResolvers<void>();
-    vi.mocked(rallar.rooms.archive).mockImplementation(async () => {
-        await answer.promise;
-        open = [];
-        return snapshot;
+const unconfirmed = 'The server did not confirm that the table ended. If it did not end, you find it under Continue in the library.';
+
+describe('a player with an account who leaves before the server answered the end', () => {
+    let answer: PromiseWithResolvers<void>;
+
+    beforeEach(async () => {
+        answer = Promise.withResolvers();
+        vi.mocked(rallar.rooms.archive).mockImplementation(async () => {
+            await answer.promise;
+            open = [];
+            return snapshot;
+        });
+        await joinWithLink();
+        await press('Close table');
+        await press('Close now');
+        vi.useFakeTimers();
+        await pressLibrary();
     });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('waits on the leaving screen, and opens friend play again once the table has ended', async () => {
+        await act(() => vi.advanceTimersByTimeAsync(2_900));
+        expect([container.textContent, isLocked]).toEqual(['Leaving the table…', true]);
+        answer.resolve();
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect([container.textContent, isLocked, open]).toEqual(['Library', false, []]);
+    });
+
+    it.each([['when the end failed', true], ['after three seconds without an answer', false]])(
+        'reads that it is not confirmed %s, and is away from the table',
+        async (_, isAnswered) => {
+            if (isAnswered) {
+                answer.reject(new Error('offline'));
+            }
+            await act(() => vi.advanceTimersByTimeAsync(isAnswered ? 0 : 3_000));
+            expect(container.querySelector('[role=status]')?.textContent).toBe(unconfirmed);
+            expect([isPresent, isLocked]).toEqual([false, false]);
+            await pressLibrary();
+            expect(container.textContent).toBe('Library');
+        }
+    );
+});
+
+it('tells a player who left for a tapped notification that the end is not confirmed before it opens', async () => {
+    let fail = () => {};
+    vi.mocked(rallar.rooms.archive).mockReturnValue(
+        new Promise((_, reject) => {
+            fail = () => reject(new Error('offline'));
+        })
+    );
     await joinWithLink();
     await press('Close table');
     await press('Close now');
-    await press('← Game library');
+    await openLobby({ link, tap: tapped });
+    expect(container.textContent).toBe('Leaving the table…');
+    await act(async () => fail());
+    expect(container.querySelector('[role=status]')?.textContent).toBe(unconfirmed);
+    await press('Open Checkers');
     expect(container.textContent).toBe('Library');
-    await openLobby({ game: checkers });
-    expect(container.querySelector('[role=alert]')).toBeNull();
-    await act(async () => answer.resolve());
-    expect(open).toEqual([]);
-    expect(container.textContent).toContain('Play Checkers with a friend');
 });
 
-it.each([['once the table has ended', true], ['after three seconds without an answer', false]])('opens the fresh page of a guest %s', async (_, isAnswered) => {
-    const answer = Promise.withResolvers<void>();
-    let isReloaded = false;
-    vi.spyOn(window.location, 'reload').mockImplementation(() => {
-        isReloaded = true;
-    });
-    const room = {
-        ...roomOf('table'),
-        leave: async () => {
-            await answer.promise;
-            return snapshot;
-        }
-    };
-    vi.mocked(openPrivateTable).mockResolvedValue(
-        Either.ofRight({ game: checkers, room, count: 2, creator: false, temporary: {} })
-    );
-    vi.spyOn(GuestEventTransfer.prototype, 'savedAccess').mockResolvedValue({} as RoomGuestAccess);
-    vi.spyOn(GuestEventTransfer.prototype, 'forget').mockResolvedValue();
-    snapshot = tableOf();
-    account = 'ben';
-    gameNightNavigation.rememberFriendTable({ groupId: 'table', series: '', privateSeat: 'playing' });
-    await openLobby({});
-    await press('Close table');
-    await press('Close now');
-    vi.useFakeTimers();
-    try {
-        await act(async () => [...container.querySelectorAll('button')].find(({ textContent }) => textContent === '← Game library')!.click());
+describe('a guest who leaves before the server answered the end', () => {
+    let answer: PromiseWithResolvers<void>;
+    let isReloaded: boolean;
+    let hasSeat: boolean;
+
+    beforeEach(async () => {
+        answer = Promise.withResolvers();
+        isReloaded = false;
+        hasSeat = true;
+        vi.spyOn(window.location, 'reload').mockImplementation(() => {
+            isReloaded = true;
+        });
+        const room = {
+            ...roomOf('table'),
+            leave: async () => {
+                await answer.promise;
+                return snapshot;
+            }
+        };
+        vi.mocked(openPrivateTable).mockResolvedValue(
+            Either.ofRight({ game: checkers, room, count: 2, creator: false, temporary: {} })
+        );
+        vi.spyOn(GuestEventTransfer.prototype, 'savedAccess').mockResolvedValue({} as RoomGuestAccess);
+        vi.spyOn(GuestEventTransfer.prototype, 'forget').mockImplementation(async () => {
+            hasSeat = false;
+        });
+        snapshot = tableOf();
+        account = 'ben';
+        gameNightNavigation.rememberFriendTable({ groupId: 'table', series: '', privateSeat: 'playing' });
+        await openLobby({});
+        await press('Close table');
+        await press('Close now');
+        vi.useFakeTimers();
+        await pressLibrary();
         await act(() => vi.advanceTimersByTimeAsync(2_900));
         expect([container.textContent, isReloaded]).toEqual(['Leaving the table…', false]);
-        if (isAnswered) {
-            answer.resolve();
-            await act(() => vi.advanceTimersByTimeAsync(0));
-        }
-        else {
-            await act(() => vi.advanceTimersByTimeAsync(100));
-        }
-        expect(isReloaded).toBe(true);
-    }
-    finally {
+    });
+
+    afterEach(() => {
         vi.useRealTimers();
-    }
+    });
+
+    it('gets the fresh page once the table has ended', async () => {
+        answer.resolve();
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect([isReloaded, hasSeat]).toEqual([true, false]);
+    });
+
+    it('reads after three seconds that the end is not confirmed, and keeps the seat', async () => {
+        await act(() => vi.advanceTimersByTimeAsync(100));
+        expect(container.querySelector('[role=status]')?.textContent).toBe(unconfirmed);
+        expect([isReloaded, hasSeat]).toEqual([false, true]);
+        await pressLibrary();
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(isReloaded).toBe(true);
+    });
 });
 
 it('leaves for the tapped table also when Rallar could not be reached', async () => {
@@ -400,6 +470,24 @@ describe('a player who signs out', () => {
         expect(container.querySelector('[role=alert]')?.textContent).toBe(
             'This device forgot your sign-in, but the server did not confirm its end. It can stay valid until it expires.'
         );
+    });
+
+    it('reads nothing of a sign-in that was over already', async () => {
+        await openLobby({});
+        await press('Sign out');
+        await act(async () => revoked.reject(new ApiHttpError('POST', '/logout', 401, '')));
+        expect(container.querySelector('[role=alert]')).toBeNull();
+    });
+
+    it('reads nothing of the earlier sign-in once signed in again', async () => {
+        await openLobby({});
+        await press('Sign out');
+        fill('username', 'ben');
+        fill('password', 'secret');
+        await press('Sign in');
+        await act(async () => revoked.reject(new Error('offline')));
+        expect(container.textContent).toContain('Signed in as ben');
+        expect(container.querySelector('[role=alert]')).toBeNull();
     });
 
     it('finds friend play free again while the server is silent', async () => {
