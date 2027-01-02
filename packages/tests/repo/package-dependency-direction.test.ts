@@ -54,7 +54,6 @@ const REMAINING_OUTSIDE_IMPORTS: readonly string[] = [
     'apps/rallar-party/server/trivia-game.ts',
     'apps/rallar-party/sketch.ts',
     'apps/rallar-party/trivia.ts',
-    'apps/rallar-table/server/checkers-court.ts',
     'scripts/public-apps/public-root.ts'
 ];
 
