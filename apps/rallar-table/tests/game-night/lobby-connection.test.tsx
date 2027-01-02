@@ -152,10 +152,12 @@ async function openLobby(shown: RoomEvent.View, read: GuestLobbyPage['read'] = '
         await act(async () => root.unmount());
     });
     await act(async () => root.render(<ActiveLobby kind="active" game="checkers" visit={visit} {...started} />));
-    const findButton = (label: string) => [...container.querySelectorAll('button')].find((button) => button.textContent === label);
+    const findButtons = (label: string) => [...container.querySelectorAll('button')].filter((button) => button.textContent === label);
+    const findButton = (label: string) => findButtons(label).at(0);
     return {
         page,
         findButton,
+        findButtons,
         refresh: () => act(() => started.event.refresh()),
         press: (label: string) => act(async () => findButton(label)!.click()),
         pressSquare: (square: string) => act(async () => container.querySelector<HTMLButtonElement>(`[aria-label^="${square} "]`)!.click()),
@@ -432,13 +434,13 @@ it.each([
         page.show();
     }]
 ])('does not blame the access at the board when %s', async (_, end) => {
-    const { page, read, findButton } = await openRound();
+    const { page, read, findButtons } = await openRound();
     await act(async () => {
         end(page);
         RoundSocket.opened.at(-1)!.close(4001);
     });
     await passTime(1_000);
-    expect(findButton('Reconnect')).toBeDefined();
+    expect(findButtons('Reconnect')).toHaveLength(1);
     expect(read()).not.toContain('Could not verify access.');
 });
 
@@ -562,6 +564,26 @@ it('keeps a lobby first opened in a cut, also when its player presses Retry mean
     await passTime(31_000);
     expect(read()).toContain('Table 1');
     expect(reload).not.toHaveBeenCalled();
+});
+
+it('says that it still tries when a lobby that the server could not show loses its connection', async () => {
+    const { page, readNotices, findButton } = await openLobby({ ...view, offer: null }, 503);
+    await passTime(1_000);
+    expect(readNotices()).toEqual(['Could not load Game Night. This page asks again by itself.']);
+    page.connect = 'unreachable';
+    await act(async () => page.hide());
+    await act(async () => page.show());
+    await passTime(2_000);
+    expect(readNotices()).toEqual([STILL_TRYING]);
+    expect(findButton('Retry')).toBeUndefined();
+});
+
+it('says only that another tab took the connection of a lobby that the server could not show', async () => {
+    const { page, readNotices, findButton } = await openLobby({ ...view, offer: null }, 503);
+    await act(async () => page.openInAnotherTab());
+    await passTime(2_000);
+    expect(readNotices()).toEqual(['Game Night is open in another tab, which took over the connection.']);
+    expect(findButton('Retry')).toBeUndefined();
 });
 
 it('tells a removed guest that the access has ended, and offers no way to reconnect', async () => {

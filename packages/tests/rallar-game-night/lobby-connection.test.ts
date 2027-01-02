@@ -117,6 +117,23 @@ it('does not blame the connection for a server that cannot answer, and lets the 
     expect(readPage()).toContain('0 of 2 seats taken');
 });
 
+it('says that it still tries when a lobby that the server could not show loses its connection', async () => {
+    const page = await openPage((closed) => closed.read = 503);
+    page.connect = 'unreachable';
+    await act(async () => page.hide());
+    await act(async () => page.show());
+    await passTime(2_000);
+    expect(readNotices()).toEqual([STILL_TRYING]);
+    expect(findButton('Reconnect')).toBeUndefined();
+});
+
+it('says only that another tab took the connection of a lobby that the server could not show', async () => {
+    const page = await openPage((closed) => closed.read = 503);
+    await act(async () => page.openInAnotherTab());
+    await passTime(2_000);
+    expect(readNotices()).toEqual(['Game Night is open in another tab, which took over the connection.']);
+});
+
 it('tells a removed guest that the access has ended, and offers no way to reconnect', async () => {
     const page = await openPage();
     await act(async () => page.endAccess());

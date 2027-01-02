@@ -251,6 +251,29 @@ it('goes to the lobby when the platform ends the seat during a cut', async () =>
     expect(connection.getState()).toMatchObject({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
 });
 
+it('forgets a missed lobby once the guest is there, so that a later cut does not tell of it again', async () => {
+    const { page, started: { connection } } = await openLobby();
+    page.enter(court.groupId);
+    page.join = 'unreachable';
+    page.hide();
+    page.show();
+    await passTime(2_000);
+    expect(connection.getState()).toMatchObject({ isReturning: true, hasMissedLobby: true });
+    page.restoreNetwork();
+    await passTime(SOME_ATTEMPTS_MS);
+    page.cut();
+    expect(connection.getState()).toMatchObject({ isReturning: true, hasMissedLobby: false });
+});
+
+it('ends the way back at a refusal also after a cut that the platform could not repair', async () => {
+    const { page, started: { connection } } = await openLobby();
+    page.cut();
+    page.failReopening();
+    page.join = 403;
+    await passTime(SOME_ATTEMPTS_MS);
+    expect(connection.getState()).toMatchObject({ connection: { kind: 'lost' }, isReturning: false });
+});
+
 it('tells of no return to a room that no longer lists the guest', async () => {
     const { page, started: { connection } } = await openLobby();
     page.cut();
