@@ -162,7 +162,7 @@ jobs:
 
   # Its failures upload no evidence: browser snapshots can hold private invitation links.
   e2e-rallar-table:
-    name: Browser tests (Rallar Table ${{ matrix.project }} ${{ matrix.shard }}/2)
+    name: Browser tests (Rallar Table ${{ matrix.project }} ${{ matrix.shard }}/4)
     if: ${{ contains(inputs.lanes, '"e2e-rallar-table"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -171,7 +171,7 @@ jobs:
       matrix:
         # Each part needs its own API and browser. Playwright divides a project by the number of its tests.
         project: [game-night, everything-else]
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     env:
       DATABASE_URL: postgresql://app:app@localhost:5432/appdb
       RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
@@ -190,7 +190,7 @@ jobs:
           playwright: 'true'
 
       - name: Run Rallar Table browser tests
-        run: npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2
+        run: npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --project=${{ matrix.project }} --shard=${{ matrix.shard }}/4
 
       # The other parts test the development server, which serves no page headers.
       - name: Run the page header test on the built Rallar Table
