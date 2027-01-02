@@ -6,12 +6,9 @@ import { createDefaultApiV1DatabaseLifecycle } from '../db/api-v1-database-lifec
 import { installApiHttpMiddleware } from '../services/install-api-http-middleware.ts';
 import { createApiTimingSink, toTimingOnSink } from '../services/timing-service.ts';
 import { myServerId } from './runtime-identity.ts';
-import { serveApiApplication, type ServeApiApplicationInput } from './serve-api-application.ts';
+import { serveApiApplication } from './serve-api-application.ts';
 
-export async function startConfiguredApi(
-    configuration: ApiV1Configuration,
-    install: (api: ServeApiApplicationInput) => void
-) {
+export async function startConfiguredApi(configuration: ApiV1Configuration) {
     const timing = createApiTimingSink(configuration.observability);
     const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
         database: configuration.database,
@@ -28,6 +25,5 @@ export async function startConfiguredApi(
         stateApi: configuration.stateApi,
         timing: toTimingOnSink(configuration.observability, timing)
     });
-    install({ app, rallar, configuration });
     return serveApiApplication({ app, rallar, configuration });
 }

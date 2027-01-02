@@ -8,7 +8,6 @@ import type {
     ApiV1HttpConfiguration,
     ApiV1StateApiConfiguration
 } from '../configuration/api-v1-configuration.ts';
-import { installGameBodyLimits } from '../game/install-game-body-limits.ts';
 import {
     STATE_SNAPSHOT_READ_EXPOSED_HEADERS
 } from '../routes/state-snapshot-read/state-snapshot-read-exposed-headers.ts';
@@ -43,7 +42,6 @@ export function installApiHttpMiddleware(app: Hono, input: InstallApiHttpMiddlew
     app.use('/api/*', createHttpTimingMiddleware({ timing: input.timing }));
     app.use('/api/*', apiCors);
     app.use('/api/state/*', createStateApiRateLimitMiddleware({ configuration: input.stateApi }));
-    installGameBodyLimits(app);
     app.use('/api/*', createJsonBodyLevelsMiddleware());
 }
 

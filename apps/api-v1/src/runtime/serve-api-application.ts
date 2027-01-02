@@ -21,7 +21,6 @@ export interface ServeApiApplicationInput {
     readonly configuration: ApiV1Configuration;
 }
 
-/** Embedded applications install their own routes and workers first, then share the API's startup/failure lifecycle. */
 export async function serveApiApplication(
     input: ServeApiApplicationInput
 ): Promise<Bun.Server<BunWebSocketData>> {

@@ -18,5 +18,5 @@
       "@shared/*": ["../../packages/shared/*"]
     }
   },
-  "include": ["src", "server", "browser", "*.ts"]
+  "include": ["src", "browser", "*.ts"]
 }

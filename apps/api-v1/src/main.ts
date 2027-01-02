@@ -5,5 +5,5 @@ import { startConfiguredApi } from './runtime/start-configured-api.ts';
 
 const configuration = await readHostedApi(createApiProcessConfigurationInput());
 reportApiV1Configuration(configuration, console);
-await startConfiguredApi(configuration, () => {});
+await startConfiguredApi(configuration);
 console.log(`Server started on port ${configuration.http.port}. http://localhost:${configuration.http.port}/api/docs`);
