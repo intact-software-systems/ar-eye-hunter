@@ -3,7 +3,7 @@ import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { resolveSender } from '../show/resolve-sender.ts';
 
-/** The big screen takes its seat under this name, and by nothing else can the host's page tell it from a guest. */
+/** The big screen takes its seat under this name. */
 export const SCREEN_NAME = 'Big screen';
 
 /** The guest who sent a message for this room; undefined for the host and for everybody outside. */

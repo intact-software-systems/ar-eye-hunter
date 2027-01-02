@@ -162,8 +162,11 @@ test('the host takes the right back again after a request failed, and after a re
     await host.getByRole('button', { name: 'Take the stage back' }).click();
     await expect(host.getByText('Not everything is up to date yet. Trying again…')).toBeVisible();
     expect(await readRole(maja)).toBe('publisher-subscriber');
-    await host.unroute(`${RIGHTS}/revoke/**`);
+    // Blocked until the new page is at work, so that only this one can take the right back.
     await host.reload();
+    await expect(host.getByText('Not everything is up to date yet. Trying again…')).toBeVisible();
+    expect(await readRole(maja)).toBe('publisher-subscriber');
+    await host.unroute(`${RIGHTS}/revoke/**`);
     await expect.poll(() => readRole(maja)).toBe('subscriber');
 });
 
@@ -267,7 +270,7 @@ test('the longest name and line fit on the big screen, and the host has every co
     }
 });
 
-test('a guest with the name of the big screen can be invited after a question', async ({ browser }) => {
+test('a guest with the name of the big screen can be invited from a question', async ({ browser }) => {
     const host = await openShow(browser, 'Namesakes');
     await openScreen(browser, host);
     const guest = await joinAs(browser, host, 'Big screen');
@@ -276,7 +279,6 @@ test('a guest with the name of the big screen can be invited after a question', 
     await expect(choices).toHaveText(['Choose a guest']);
     await host.getByRole('button', { name: 'Take questions' }).click();
     await ask(guest, 'Am I a screen?');
-    await expect(choices).toHaveText(['Choose a guest', 'Big screen']);
     await host.getByRole('button', { name: 'Invite Big screen up' }).click();
     await expect(guest.getByRole('heading', { name: ON_STAGE })).toBeVisible();
 });

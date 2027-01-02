@@ -38,7 +38,7 @@ that blocks the window opens a tab instead, and the host is away until the host'
   room. That guest's phone gets a field, and each line of up to 120 characters goes straight to the big screen and every
   phone. This lasts until the host takes the stage back. Two guests can have the same name. To invite the right one,
   let them ask a question and invite from there. The list leaves out the big screen, which it knows only by its name,
-  **Big screen**. A guest with exactly that name can be invited after asking a question.
+  **Big screen**. A guest with exactly that name can be invited only from a question.
 - **Cheer.** A clap, a heart or a star shows for two seconds on the big screen and every phone that the connections
   between the devices reach. **Hide cheers** hides them on that phone until its page is loaded again.
 

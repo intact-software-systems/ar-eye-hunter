@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { openQuestions, receiveQuestion } from '../../../apps/rallar-stage/src/host/guest-questions.ts';
-import {
-    inviteGuest,
-    receiveLine,
-    takeStageBack,
-    toInvitableGuests
-} from '../../../apps/rallar-stage/src/host/guest-turn.ts';
+import { inviteGuest, receiveLine, takeStageBack } from '../../../apps/rallar-stage/src/host/guest-turn.ts';
 import { startHostedShow } from '../../../apps/rallar-stage/src/host/hosted-show.ts';
 import { startShow } from '../../../apps/rallar-stage/src/show/show-state.ts';
 
@@ -39,24 +34,5 @@ describe('a turn on stage', () => {
         const line = { order: 5, text: 'Hello!' };
         const spoken = receiveLine(turn, { turnId: turn.show.revision, line });
         expect(spoken.show).toMatchObject({ revision: turn.show.revision + 1, scene: { ...turn.show.scene, line } });
-    });
-});
-
-describe('whom the host can invite', () => {
-    const screen = { principalId: 'screen', name: 'Big screen', canSend: false };
-    const namesake = { principalId: 'namesake', name: 'Big screen', canSend: false };
-    const maja = { ...MAJA, canSend: false };
-
-    it('is every guest in the room, but not the big screen', () => {
-        expect(toInvitableGuests(started, [screen, maja])).toEqual([maja]);
-    });
-
-    it('is also a guest with the name of the big screen who has asked something, which the big screen never does', () => {
-        const hosted = receiveQuestion(openQuestions(started), namesake, ask('c'));
-        expect(toInvitableGuests(hosted, [screen, namesake, maja])).toEqual([namesake, maja]);
-    });
-
-    it('is nobody while the host does not know who is in the room', () => {
-        expect(toInvitableGuests(asked, undefined)).toEqual([]);
     });
 });

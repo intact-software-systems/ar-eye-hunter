@@ -1,21 +1,7 @@
-import { SCREEN_NAME } from '../audience/resolve-guest-sender.ts';
 import { toShowWithLine, type GuestLine } from '../show/guest-line.ts';
 import { toNextShow } from '../show/show-state.ts';
 import { openQuestions, toDone } from './guest-questions.ts';
 import { toScene, type HostedShow, type PresentGuest } from './hosted-show.ts';
-
-/**
- * The big screen is in the room too, and only its name tells. A guest can have that name as well, and is known as one
- * after a question, because the big screen asks nothing.
- */
-export function toInvitableGuests(
-    { questions }: HostedShow,
-    present: readonly PresentGuest[] | undefined
-): readonly PresentGuest[] {
-    return (present ?? []).filter((guest) =>
-        guest.name !== SCREEN_NAME || questions.some(({ principalId }) => principalId === guest.principalId)
-    );
-}
 
 /** The guest asks on stage now, so a question of this guest waits no longer. */
 export function inviteGuest(

@@ -2,7 +2,7 @@ import { useRef } from 'react';
 
 import { isTakenUp, type Scene } from '../show/scene.ts';
 import { openQuestions, removeQuestion, showQuestion } from './guest-questions.ts';
-import { inviteGuest, toInvitableGuests } from './guest-turn.ts';
+import { inviteGuest } from './guest-turn.ts';
 import type { HostStage } from './host-stage.ts';
 import { toScene, type HostedShow, type PresentGuest, type ReceivedQuestion } from './hosted-show.ts';
 
@@ -23,7 +23,6 @@ export function QuestionDesk({ stage, hosted, present, isDisabled }: QuestionDes
         title.current?.focus();
         stage.update(change);
     };
-    const guests = toInvitableGuests(hosted, present);
     const waiting = hosted.questions.filter(({ isWaiting }) => isWaiting);
     return (
         <>
@@ -37,7 +36,7 @@ export function QuestionDesk({ stage, hosted, present, isDisabled }: QuestionDes
                         step={step}
                         received={received}
                         canShow={canStep}
-                        asker={guests.find(({ principalId }) => principalId === received.principalId)}
+                        asker={present?.find(({ principalId }) => principalId === received.principalId)}
                     />
                 ))}
             </ul>
