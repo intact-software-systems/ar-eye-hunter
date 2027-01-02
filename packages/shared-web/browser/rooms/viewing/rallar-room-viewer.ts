@@ -15,7 +15,7 @@ import { readApiBaseUrl } from '../../api-client-config.ts';
 const RECONNECT_BASE_MS = 500;
 const RECONNECT_MAX_MS = 30_000;
 
-/** The server speaks at least this often, so two words may be lost before the connection counts as dead. */
+/** Longer than the longest pause of a healthy connection: after a view, the first `paused` can come as late as 20 s. */
 const CONNECTION_SILENCE_MS = 2.5 * ROOM_VIEWING_PAUSED_REPEAT_MS;
 
 export namespace RallarRoomViewer {

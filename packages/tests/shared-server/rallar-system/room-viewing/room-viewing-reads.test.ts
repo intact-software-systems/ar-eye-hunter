@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { PLAYERS_ROOM } from '../room-players/room-players-fixture.ts';
 import { startRoomViewProcesses, type RoomViewProcesses } from './room-view-processes.ts';
 import { createRoomViewingFixture, type RoomViewingFixture } from './room-viewing-fixture.ts';
 
@@ -100,6 +101,41 @@ it('reports once that viewing ids cannot be looked up', async () => {
     const viewers = ['viewing-1', 'viewing-2'].map((viewingId) => processes.first.watch(viewingId));
     await processes.until(() => viewers.every(({ closed }) => closed?.code === 1013));
     expect(errorLog).toEqual([OUTAGE]);
+});
+
+it('reports the outage of a room, of another room and of the lookups each for itself', async () => {
+    const errorLog = recordErrorLog();
+    const { reader } = processes.first;
+    const otherRoom = { ...PLAYERS_ROOM, groupId: 'other-room' };
+    const outage = new Error('unreachable');
+    const roomReads = vi.spyOn(room.viewings, 'find');
+    const lookups = vi.spyOn(room.viewings, 'findViewedRoom');
+    const failRead = async (roomRef: typeof PLAYERS_ROOM) => {
+        roomReads.mockRejectedValueOnce(outage);
+        await expect(reader.readNow(roomRef)).rejects.toBe(outage);
+    };
+    const failLookup = async () => {
+        lookups.mockRejectedValueOnce(outage);
+        await expect(reader.findRoom('viewing-1', () => true)).rejects.toBe(outage);
+    };
+
+    await failRead(PLAYERS_ROOM);
+    expect(errorLog).toHaveLength(1);
+    await failRead(otherRoom);
+    expect(errorLog).toHaveLength(2);
+    await failLookup();
+    expect(errorLog).toHaveLength(3);
+
+    await reader.readNow(otherRoom);
+    await failRead(PLAYERS_ROOM);
+    await failLookup();
+    expect(errorLog).toHaveLength(3);
+    await reader.findRoom('viewing-1', () => true);
+    await failRead(PLAYERS_ROOM);
+    expect(errorLog).toHaveLength(3);
+    await failRead(otherRoom);
+    await failLookup();
+    expect(errorLog).toEqual(Array(5).fill(OUTAGE));
 });
 
 it('reports once that a watched room cannot be read, keeps its viewers, and reads it again', async () => {

@@ -405,8 +405,9 @@ sender.stop(); // when the page leaves the room
 - The page of the player who entered first sends, and one page for a player with several devices. The others take over in
   a fixed order, after 7 seconds for each silent page before them: the second page after 7 seconds, the third after 14.
   Every page calls `show`, so each must be able to compute the same public view.
-- A locked phone counts as present until its session lease ends, 2 minutes after the page last renewed it. Until then it
-  keeps its place in that order.
+- A locked phone keeps its place in that order for up to about 3 minutes after its page last renewed the session. The
+  session lease ends after 2 minutes, the server looks for lapsed sessions once a minute, and the other pages wait for its
+  word.
 - At most four views a second leave the page, and only the newest counts. A view that does not change is repeated every 3 seconds.
 - A view and its subject may take 16 KiB as JSON. A larger one is not shown, and the console says so once.
   The same happens when `toView` throws. The next state that gives a good view is shown.
