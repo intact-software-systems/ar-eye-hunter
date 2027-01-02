@@ -14,6 +14,7 @@ import {
 import { validateRuntimeStateGuardedBatch } from '../../../../runtime-state/guarded-batch/validate-runtime-state-guarded-batch.ts';
 import { encodeRuntimeStateJsonValue } from '../../../../runtime-state/runtime-state-json-store.ts';
 import { decodeJsonWireValue } from '../../../protocol/json-wire-identity.ts';
+import { toRoomTurnAlertsGuard } from '../../../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import { groupStateEventWorkspaceKey } from '../../../state-events/postgres/group-state-event-workspace-key.ts';
 import { groupStateGroupStorageKey } from '../../persistence/aggregate/group-aggregate-storage-keys.ts';
 import {
@@ -120,6 +121,10 @@ function computeGroupMutationGuardedBatch(
         effects.push(computed.connectTriggerLatchEffect);
     }
     effects.push(...computed.publicationGrantEffects.map(toPublicationGrantBatchEffect));
+    effects.push(...read.endedTurnAlerts.map(({ entry, value }) => ({
+        effectId: `turn-alerts:${value.principalId}`,
+        ...toRoomTurnAlertsGuard({ ...value, devices: [] }, entry)
+    })));
     effects.push(...computed.subscriptionEffects.map(toTopicSubscriptionDeleteBatchEffect));
     if (computed.idempotency) {
         effects.push({

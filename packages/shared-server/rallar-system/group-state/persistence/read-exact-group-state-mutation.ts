@@ -27,6 +27,11 @@ import type { PersistedAuthSession } from '../../auth/persistence/persisted-auth
 import { clientStatePrincipalStorageKey } from '../../client-state/persistence/client-state-principal-storage-key.ts';
 import { CLIENT_STATE_SESSIONS_NAMESPACE } from '../../client-state/persistence/client-state-runtime-namespaces.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
+import {
+    canonicalStoredRoomTurnAlerts,
+    type RoomTurnAlertsSelector,
+    type StoredRoomTurnAlerts
+} from '../../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import type { GroupMutationIdempotencyRecord } from '../mutation/group-mutation-contracts.ts';
 import {
     canonicalStoredGroupSessionReservations,
@@ -95,6 +100,8 @@ export interface GroupStateMutationExactReadInput {
     readonly presenceSessionIds: readonly string[];
     readonly admissionPrincipalIds: readonly string[];
     readonly publicationGrantPrincipalIds: readonly string[];
+    /** One player's turn alert row or every player's; null when the command ends nobody's. */
+    readonly turnAlerts: RoomTurnAlertsSelector | null;
     /** The (session, topic) subscription rows a subscribe or unsubscribe guards. */
     readonly topicSubscriptions: readonly GroupTopicSubscriptionIdentity[];
     /** The client-state sessions whose live generation a subscribe or unsubscribe compares, one selector each. */
@@ -145,6 +152,7 @@ export interface GroupStateMutationExactEntries {
     readonly presenceSessions: readonly ExactEntry<string, GroupPresenceSession>[];
     readonly admissions: readonly ExactEntry<string, GroupPresenceAdmission>[];
     readonly publicationGrants: readonly ExactEntry<string, GroupPublicationGrant>[];
+    readonly turnAlerts: readonly RuntimeStateEntryValue<StoredRoomTurnAlerts>[];
     /** Keyed by the row's storage key. */
     readonly topicSubscriptions: readonly ExactEntry<string, GroupTopicSubscription>[];
     readonly clientSessions: readonly Readonly<{
@@ -203,6 +211,7 @@ type AggregateSlotKind =
     | 'sessions'
     | 'ended-sessions'
     | 'publication-grants'
+    | 'turn-alerts'
     | 'auth-session';
 
 type ReadSlot =
@@ -280,9 +289,9 @@ function toExactReadResult(
     decoders: GroupStateMutationExactReadDecoders
 ): GroupStateMutationExactEntries {
     const group = findSlotSelection(selections, 'group');
-    const summary = findSlotSelection(selections, 'presence-summary');
-    const presenceSummaries = (summary?.entries ?? []).map((entry) => decoders.presenceSummary(entry));
-    const records = (group?.entries ?? []).map((entry) => decoders.group(entry));
+    const presenceSummaries = liveSlotEntries(selections, 'presence-summary')
+        .map((entry) => decoders.presenceSummary(entry));
+    const records = liveSlotEntries(selections, 'group').map((entry) => decoders.group(entry));
     const retirement = records.find((entry) => isRetiredGroupIdentity(entry.value));
     return {
         ...readScheduledEntries(input.aggregateRef, selections),
@@ -311,6 +320,8 @@ function toExactReadResult(
             'grant',
             (principalId, entry) => canonicalStoredPublicationGrant(entry, { ...input.aggregateRef, principalId })
         ),
+        turnAlerts: liveSlotEntries(selections, 'turn-alerts')
+            .map((entry) => canonicalStoredRoomTurnAlerts(entry, input.aggregateRef)),
         ...toExactSubscriptionEntries(input.aggregateRef, selections),
         lifecyclePolicy: input.includeLifecyclePolicy
             ? decoders.lifecyclePolicy(liveSlotEntries(selections, 'lifecycle-policy')[0]?.value)
@@ -371,9 +382,9 @@ function toExactGroupSnapshot(
     return {
         status: 'read',
         snapshot: decoders.groupSnapshot({
-            group: findSlotSelection(selections, 'group')?.entries[0],
+            group: liveSlotEntries(selections, 'group')[0],
             members: liveSlotEntries(selections, 'roster'),
-            summary: findSlotSelection(selections, 'presence-summary')?.entries[0],
+            summary: liveSlotEntries(selections, 'presence-summary')[0],
             sessions: liveSlotEntries(selections, 'sessions'),
             publicationGrants: canonicalStoredPublicationGrants(
                 liveSlotEntries(selections, 'publication-grants'),
@@ -467,6 +478,9 @@ function createSelectors(
     }
     addIdentitySelectors(input, identities, add);
     addContainingSelectors(input.aggregateRef, identities, add);
+    if (input.turnAlerts !== null) {
+        add(input.turnAlerts, { kind: 'turn-alerts' });
+    }
     if (input.authSessionId !== null) {
         add(
             {

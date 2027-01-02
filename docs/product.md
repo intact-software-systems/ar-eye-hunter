@@ -261,6 +261,33 @@ browser refuses these changes as `server-only`.
 The server does not know what a text means. The shares are deleted with their list and with the room.
 Deploy API processes that know shares everywhere before the first deal.
 
+### Telling an away player that it is their turn
+
+In a slow game a player locks the phone between moves. With the list on the server, the mover's page can name the seats that
+now wait: `moveList.append({ …, alertSeats: [2] })`. The server does not know the rules, so it takes the page's word for it. It refuses
+a seat the list does not have, and the mover's own, as `alert-seat-invalid`. A list in the host's browser refuses every alert as
+`alerts-need-server`.
+
+Each player decides for their own device and this room. Read the key with `readCourtAlertPublicKey()` from
+`@shared-web/browser/rooms/events/court-ready-notifications.ts` while the page mounts; `null` means that the server sends no alerts. From
+the player's tap, call `enableRoomTurnAlerts(rallar, roomRef, { manager: registration.pushManager, applicationServerKey, requestId })` from
+`@shared-web/browser/rooms/move-list/turn-alerts/room-turn-alerts.ts`. It returns `enabled`, `denied` when the person refuses
+notifications, or `refused` with `not-present-player` or `too-many-devices`, which means more than eight. `disableRoomTurnAlerts` withdraws
+this room's consent on this device. Guests and accounts do the same.
+
+Ten seconds after the move the server looks again. It sends a Web Push only when the player is still a member of the open room, has
+no live session in it, that move is still the last one, and the result is not agreed. A deal and a pass name no seats, and as entries of the list they
+end the alert of an earlier move. The push service may deliver it until 24
+hours after the move, or until the room or the guest's time in it ends, if that is sooner. An alert it already has cannot be called
+back, so one can still arrive after the game went on or ended: let the app read the list when it opens. A phone that dropped out without closing its connection still counts as present until its session's lease
+ends, two minutes by default. The server then waits for that end and looks again. The app's service worker decodes it with `decodeRoomTurnAlertMessage` from
+`@shared/api/room-move-lists/turn-alerts/room-turn-alert-message.ts`: the room, the list id, the move number and a `tag` that is the
+same for every alert of this player in this room, so that a newer alert replaces an older one. It holds no name and no move.
+
+The consent ends when the player turns it off, leaves the room or is removed from it, when a guest's time is over, when the push service
+says that the device is gone, when the room is archived or deleted, and with the account. Signing out does not end it. Deploy
+turn-alert-aware API processes everywhere before a page enables turn alerts or sends `alertSeats`.
+
 ### Running a move list in the host's browser
 
 Import `createHostedRoomMoveList` from `@shared-web/browser/rooms/move-list/host/create-hosted-room-move-list.ts`. A page whose list

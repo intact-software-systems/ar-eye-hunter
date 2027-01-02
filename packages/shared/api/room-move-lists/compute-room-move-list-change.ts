@@ -127,11 +127,19 @@ function computeRoomMove(
     if (change.action !== 'pass' && change.expectedNumber !== list.lastNumber + 1) {
         return toRefusal('number-conflict');
     }
+    if (change.action === 'append' && !canAlertSeats(list, seat, change.alertSeats ?? [])) {
+        return toRefusal('alert-seat-invalid');
+    }
     const next = { number: list.lastNumber + 1, seat, acceptedAtEpochMs: nowEpochMs };
     return computeRequestedRoomMove({ list, next, hidden }, change).fold(
         toRefusal,
         (requested) => computeMoveAcceptance(list, requested)
     );
+}
+
+/** A move alerts the other seats of its list only. */
+function canAlertSeats(list: RoomMoveListRecord, mover: number, alertSeats: readonly number[]): boolean {
+    return alertSeats.every((alerted) => alerted !== mover && list.seats.some(({ seat }) => seat === alerted));
 }
 
 function computeMoveAcceptance(

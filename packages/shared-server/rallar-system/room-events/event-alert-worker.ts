@@ -1,16 +1,14 @@
 import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 import { withoutEventAlerts } from '@shared/api/room-events/room-event-alerts.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
-import type { AppInboxMessageContext } from '../app-inbox/app-inbox-contracts.ts';
 import { AppOutboxType } from '../app-outbox/app-outbox-type.ts';
 import { installDurableDeadline, type DurableDeadlineDelivery } from '../app-outbox/install-durable-deadline.ts';
 import type { GroupStateRepository } from '../group-state/persistence/group-state-repository.ts';
-import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
-import { writeGuardedViewPublication } from '../websocket/outbox/guarded-view-publication.ts';
+import type { GuardedViewPublication } from '../websocket/outbox/guarded-view-publication.ts';
 import { deliverCourtAlert } from './deliver-court-alert.ts';
 import type { EventWebPush } from './event-web-push.ts';
+import { registerPushDeviceRetirement } from './register-push-device-retirement.ts';
 import { decodeRoomEventCourtAlert, roomEventCourtAlertRoute, ROOM_EVENT_COURT_ALERT_TOPIC, type RoomEventCourtAlert } from './room-event-court-alert.ts';
 import type { RoomEventRepository } from './room-event-repository.ts';
 
@@ -29,22 +27,13 @@ export namespace EventAlertWorker {
 /** Provider calls happen after the seat commits. A terminal response retires the exact observed device via AppInbox. */
 export class EventAlertWorker {
     private readonly dependencies: EventAlertWorker.Dependencies;
-    private readonly retire: RallarServerAppInbox.Operation<RoomEventCourtAlert, RoomEventCourtAlert>;
+    private readonly retire: (alert: RoomEventCourtAlert, traceId: string) => Promise<void>;
 
     constructor(dependencies: EventAlertWorker.Dependencies) {
         this.dependencies = dependencies;
-        this.retire = dependencies.appInbox.register({
-            type: 'app:rallar-events:retire-device', decodeEnvelope: ({ data }) => decodeRoomEventCourtAlert(data),
-            encodeEnvelope: alert => ({ data: decodeJsonWireValue(alert, 'Retire event device') }),
-            toBinding: alert => roomEventCourtAlertRoute(alert),
-            toLogicalCommand: alert => decodeJsonWireValue(alert, 'Retire event device'), materialize: alert => alert,
-            encodeResult: alert => decodeJsonWireValue(alert, 'Retired event device'),
-            decodeResult: (value, command) => {
-                const result = decodeRoomEventCourtAlert(value);
-                if (!jsonEquals(result, command)) throw new TypeError('Device retirement acknowledgement changed.');
-                return result;
-            },
-            writeQueuedCommand: (alert, context) => this.retireDevice(alert, context)
+        this.retire = registerPushDeviceRetirement({
+            appInbox: dependencies.appInbox, type: 'app:rallar-events:retire-device', route: roomEventCourtAlertRoute,
+            decode: decodeRoomEventCourtAlert, prepare: (alert, traceId) => this.prepareDeviceRemoval(alert, traceId)
         });
     }
 
@@ -56,10 +45,7 @@ export class EventAlertWorker {
                 readEvent: async lobby => (await repository.read(lobby))?.value ?? null,
                 canReceive: (lobby, principalId, now) => this.canReceive(lobby, principalId, now),
                 send: (device, current, deadline) => provider.send(device, current, deadline),
-                retireDevice: async current => {
-                    const result = await this.retire.enqueue({ command: current, traceId });
-                    if (result.left) throw new Error(result.left.message);
-                }
+                retireDevice: current => this.retire(current, traceId)
             }) });
     }
 
@@ -71,16 +57,14 @@ export class EventAlertWorker {
             (!member.guestLease || roomGuestAccessMode(group, member, now) === 'room') && await groups.isTemporaryGroupAvailable(group, now);
     }
 
-    private async retireDevice(alert: RoomEventCourtAlert, context: AppInboxMessageContext<RoomEventCourtAlert>): Promise<RoomEventCourtAlert> {
-        const { repository, appInbox, nowEpochMs, finishedRetentionMs, serviceId } = this.dependencies;
+    private async prepareDeviceRemoval(alert: RoomEventCourtAlert, traceId: string): Promise<GuardedViewPublication | null> {
+        const { repository, nowEpochMs, finishedRetentionMs, serviceId } = this.dependencies;
         const before = await repository.read(alert.lobby);
-        if (!before) return appInbox.commit(context, alert, async () => {});
+        if (!before) return null;
         const after = withoutEventAlerts(before.value, device => device.principalId === alert.principalId && device.revision === alert.consentRevision);
-        if (after === before.value) return appInbox.commit(context, alert, async () => {});
-        const publication = repository.prepare({
+        return after === before.value ? null : repository.prepare({
             before, after: { ...after, revision: after.revision + 1 }, fences: [],
-            audience: [alert.principalId], createdAtEpochMs: nowEpochMs(), retentionMs: finishedRetentionMs, serviceId, traceId: context.message.id.traceId
+            audience: [alert.principalId], createdAtEpochMs: nowEpochMs(), retentionMs: finishedRetentionMs, serviceId, traceId
         });
-        return appInbox.commit(context, alert, transaction => writeGuardedViewPublication(transaction, publication));
     }
 }
