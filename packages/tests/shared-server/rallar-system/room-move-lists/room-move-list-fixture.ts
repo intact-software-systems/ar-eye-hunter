@@ -5,14 +5,16 @@ import { RoomMoveListService } from '@shared-server/rallar-system/room-move-list
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-import type { GroupMember, GroupPresenceSession } from '@shared/api/group-types.ts';
+import type { GroupMember, GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { createAuditStampFixture, createGroupSnapshotFixture } from '../../../shared-web/authoritative-group-fixtures.ts';
+import { toCourtRoomSnapshot } from '../../../shared/to-court-room-snapshot.ts';
 import { createResourceInboxTestStorage, type ResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 import { createSqlServerAppInbox, type SqlServerAppInboxTestRuntime } from '../../rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
+import { storeCourtEvent } from '../room-events/store-court-event.ts';
 
 export const MOVE_LIST_ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 
@@ -41,15 +43,21 @@ export class RoomMoveListFixture {
     }
 
     async seedRoom(roles: Readonly<Record<string, GroupMember['role']>>): Promise<void> {
-        const principalIds = Object.keys(roles);
-        const snapshot = createGroupSnapshotFixture({ ...MOVE_LIST_ROOM, sessionIds: principalIds });
+        const snapshot = createGroupSnapshotFixture({ ...MOVE_LIST_ROOM, sessionIds: Object.keys(roles) });
+        await this.putRoom({ ...snapshot, members: snapshot.members.map((member) => ({ ...member, role: roles[member.principalId] })) });
+    }
+
+    /** Makes the seeded room the court room of an event, with a seat for each of its members. */
+    async seedCourt(): Promise<void> {
+        const court = toCourtRoomSnapshot((await this.groups.readSnapshot(MOVE_LIST_ROOM))!);
+        await storeCourtEvent(this, court.group);
+        await this.putRoom({ ...court, activeSessions: [] });
+    }
+
+    private async putRoom(snapshot: GroupSnapshot): Promise<void> {
         await this.groups.putGroup(snapshot.group);
         for (const [index, member] of snapshot.members.entries()) {
-            await this.groups.putMember({
-                ...member,
-                role: roles[member.principalId],
-                joined: createAuditStampFixture(index + 1, member.principalId)
-            } as GroupMember);
+            await this.groups.putMember({ ...member, joined: createAuditStampFixture(index + 1, member.principalId) } as GroupMember);
         }
         for (const session of snapshot.activeSessions) {
             await this.admit(session);

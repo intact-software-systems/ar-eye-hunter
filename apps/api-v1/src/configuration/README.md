@@ -163,6 +163,10 @@ maps server secrets. The notes below explain selected settings. See the
   Both policy tables support an optional `workspaceId` per application. When set,
   the API accepts creation requests only in that workspace. Event matching
   requires a workspace allowed by both policies.
+  Each entry of `courtDestinations` states in `result` where the court's result comes from:
+  `{"from":"room-save","authority":"...","namespace":"...","storeName":"..."}` when the game's server judges the
+  match and saves it, or `{"from":"player-agreement"}` when every player of the match reports the same result to
+  the room's move list. An event never shows the second kind as confirmed by the server.
   See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
   for room limits, data bindings and tournament profiles.
 - [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.

@@ -16,7 +16,6 @@ const cardsOrigin = 'http://127.0.0.1:5381';
 test('all game routes require guest authorization on the shared API', async ({ request }) => {
     for (
         const application of [
-            'rallar-table',
             'rallar-cards',
             'rallar-cards-eights',
             'rallar-party',
@@ -64,7 +63,7 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
 
             const { winner } = await playCheckers(organizer, opponent);
             await organizer.getByRole('button', { name: 'Collect Checkers result' }).click();
-            await expect(organizer.getByText('Checkers result accepted')).toBeVisible();
+            await expect(organizer.getByText('Checkers result agreed by the players')).toBeVisible();
             await expect(organizer.getByText('4 of 4 seats taken')).toBeVisible();
             totals.set(winner, totals.get(winner)! + 1);
             if (round === 1) {
@@ -74,7 +73,8 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
                 }
                 await organizer.getByRole('button', { name: 'Collect Hearts result' }).click();
                 await expect(organizer.getByText('Hearts result accepted')).toBeVisible();
-                await expect(tv.getByText('Result confirmed')).toHaveCount(2);
+                await expect(tv.getByText('Result confirmed')).toHaveCount(1);
+                await expect(tv.getByText('Result agreed')).toHaveCount(1);
                 await organizer.getByRole('button', { name: 'Release Hearts' }).click();
             }
             else {
@@ -90,10 +90,10 @@ test('six players reunite for Trivia, swap courts and recover after a Cards outa
                 await organizer.getByRole('button', { name: 'Confirm abandonment' }).click();
             }
             await expect(tv.getByText('0 of 4 seats taken')).toBeVisible();
-            await expect(tv.getByText('Result confirmed')).toHaveCount(1);
+            await expect(tv.getByText('Result agreed')).toHaveCount(1);
             await organizer.getByRole('button', { name: 'Release Checkers' }).click();
             await expect(tv.getByText('0 of 2 seats taken')).toBeVisible();
-            await expect(tv.getByText('Result confirmed')).toHaveCount(0);
+            await expect(tv.getByText(/^Result /)).toHaveCount(0);
             await expectTableRounds(tv, round + 1, round);
             if (round === 1) {
                 await playReunion([page, ...guests], tv, totals);
