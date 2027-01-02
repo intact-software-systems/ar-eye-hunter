@@ -1,0 +1,85 @@
+import '../../../setup-browser-indexeddb.ts';
+
+import { appendFileSync } from 'node:fs';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { createSendingPage } from '../../../shared-web/messages/browser-message-edge-room-fixture.ts';
+import { createRoomSend, EdgeRoom, type EdgeRoomFrame } from './edge-delivery-room-fixture.ts';
+
+/**
+ * Cases of the review that stopped 1980220ad, over the edge way and today's. Lay it into
+ * packages/tests/shared/alm/edge-delivery/ of a tree that has the edge fixtures, then
+ *   OUT=/path/gates.jsonl npx vitest run packages/tests/shared/alm/edge-delivery/gates.test.ts
+ * Each line: the case, the way, whether and when the player got the message, and what the sender read.
+ */
+const WAYS = (process.env['WAYS'] ?? 'edge,today').split(',');
+const toSending = (way: string) => way === 'today' ? [] : undefined;
+const PAIR = { a: ['b'], b: ['a'] };
+const STAR = { a: ['b', 'c', 'd', 'e', 'f'], b: ['a'], c: ['a'], d: ['a'], e: ['a'], f: ['a'] };
+// The storage answers in turns of the event loop, which no fake timer drives.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }); vi.setSystemTime(Date.parse('2026-01-01T00:00:00Z')); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+
+function withLife(livesMs: number): ALMessage { return { ...createRoomSend('a', 'x'), constraints: { expiresAtMs: Date.now() + livesMs } }; }
+function write(row: object) { appendFileSync(process.env['OUT']!, JSON.stringify(row) + '\n'); }
+
+/** Sends one message whose first frame to `player` is lost, and watches it for 31 s. */
+async function sendAndLoseOne(room: EdgeRoom, player: string, message: ALMessage, isLost: (frame: EdgeRoomFrame, atMs: number) => boolean) {
+    const sentAtMs = Date.now();
+    room.loses = (frame) => isLost(frame, Date.now() - sentAtMs);
+    await room.page('a').enqueue(message, 'hold');
+    let gotMs: number | undefined;
+    for (let i = 0; i < 620; i++) {
+        await room.run(50, 50);
+        if (gotMs === undefined && room.deliveredIds(player).includes(message.id.msgId)) { gotMs = Date.now() - sentAtMs; }
+    }
+    return { got: gotMs !== undefined, gotMs, ends: room.readEnds('a', message) };
+}
+function firstTo(player: string) { let count = 0; return ({ toPeerId }: EdgeRoomFrame) => toPeerId === player && count++ === 0; }
+
+it.each(WAYS.flatMap((way) => [1_000, 1_500, 3_000].flatMap((oneWayMs) => [30_000, 5_000, 4_000, 3_000].map((livesMs) => ({ way, oneWayMs, livesMs })))))(
+    'slow player then one lost frame $way $oneWayMs $livesMs', async ({ way, oneWayMs, livesMs }) => {
+        const room = new EdgeRoom({ layout: PAIR, sendingSessionIds: toSending(way) });
+        room.linkDelayMs = oneWayMs; await room.page('a').enqueue(createRoomSend('a', 'slow'), 'hold'); await room.run(10_000, 50);
+        room.linkDelayMs = 20;
+        write({ kase: `slow-then-lost round trip ${2 * oneWayMs} life ${livesMs}`, way, ...await sendAndLoseOne(room, 'b', withLife(livesMs), firstTo('b')) }); expect(1).toBe(1);
+    }, 60_000);
+
+it.each(WAYS.flatMap((way) => [5, 20].flatMap((fast) => [1_500, 3_000].map((oneWayMs) => ({ way, fast, oneWayMs })))))(
+    'delay spike after fast messages then one lost frame $way $fast $oneWayMs', async ({ way, fast, oneWayMs }) => {
+        const room = new EdgeRoom({ layout: PAIR, sendingSessionIds: toSending(way) });
+        room.linkDelayMs = 20; for (let i = 0; i < fast; i++) { await room.page('a').enqueue(createRoomSend('a', `f${i}`), 'hold'); await room.run(300, 50); }
+        room.linkDelayMs = oneWayMs; await room.page('a').enqueue(createRoomSend('a', 'slow'), 'hold'); await room.run(10_000, 50); room.linkDelayMs = 20;
+        write({ kase: `spike ${2 * oneWayMs} after ${fast} fast`, way, ...await sendAndLoseOne(room, 'b', withLife(30_000), firstTo('b')) }); expect(1).toBe(1);
+    }, 60_000);
+
+it.each(WAYS)('one slow player beside one that was not measured %s', async (way) => {
+    const room = new EdgeRoom({ layout: STAR, sendingSessionIds: toSending(way) });
+    let isDelayed = true; room.linkDelayMs = 1_500; room.loses = ({ fromPeerId, toPeerId }) => isDelayed && (fromPeerId === 'd' || toPeerId === 'd');
+    await room.page('a').enqueue(createRoomSend('a', 'first'), 'hold'); await room.run(10_000, 50); isDelayed = false; room.linkDelayMs = 20;
+    write({ kase: 'unmeasured player beside slow ones, away for 1 s', way, ...await sendAndLoseOne(room, 'd', withLife(30_000), ({ toPeerId }, atMs) => toPeerId === 'd' && atMs < 1_000) }); expect(1).toBe(1);
+}, 60_000);
+
+it.each(WAYS.flatMap((way) => [5_000, 8_500, 9_500, 11_000].flatMap((untilMs) => (['timers', 'messages'] as const).map((first) => ({ way, untilMs, first })))))(
+    'sender frozen from the send on $way $untilMs $first', async ({ way, untilMs, first }) => {
+        for (const isSlowBefore of [false, true]) {
+            const page = createSendingPage({ sendingSessionIds: toSending(way), serverVerdict: { kind: 'unroutable', reason: 'no-route', detail: 'no route' } });
+            const { room } = page;
+            if (isSlowBefore) { room.linkDelayMs = 1_500; await page.send(createRoomSend('a', 'slow')); await room.run(10_000, 50); }
+            room.linkDelayMs = 20; const message = createRoomSend('a', 'x'); const handle = page.send(message);
+            await room.freeze('a'); await room.run(untilMs, 50); await room.wake('a', first); await room.run(20_000, 100);
+            const got = (await room.readApplicationsWith(message)).length;
+            write({ kase: `frozen from the send until ${untilMs}, ${first} first, ${isSlowBefore ? 'slow before' : 'fast'}`, way, got: got === 4, ends: [handle.lifecycle().state], twice: got > 4 });
+        }
+        expect(1).toBe(1);
+    }, 60_000);
+
+it.each(WAYS.flatMap((way) => [false, true].map((isSlowBefore) => ({ way, isSlowBefore }))))('reload at 7 s $way $isSlowBefore', async ({ way, isSlowBefore }) => {
+    const room = new EdgeRoom({ layout: PAIR, sendingSessionIds: toSending(way), savedSendsDbName: crypto.randomUUID() });
+    if (isSlowBefore) { room.linkDelayMs = 1_500; await room.page('a').enqueue(createRoomSend('a', 'slow'), 'hold'); await room.run(10_000, 50); room.linkDelayMs = 20; }
+    room.loses = () => true; const plain = createRoomSend('a', 'x');
+    const message = { ...plain, qos: { ...plain.qos, durability: { algo: 'local-checkpoint' } } } as ALMessage;
+    const sentAtMs = Date.now(); await room.page('a').enqueue(message, 'hand-over'); await room.run(7_000, 50); await room.reload('a'); await room.run(15_000, 50);
+    const end = room.readReceipts('a', message).find(({ kind }) => kind === 'receipt-exhausted');
+    write({ kase: `reload at 7 s, ${isSlowBefore ? 'slow before' : 'fast'}`, way, endsMs: end && end.atMs - sentAtMs }); expect(1).toBe(1);
+}, 60_000);

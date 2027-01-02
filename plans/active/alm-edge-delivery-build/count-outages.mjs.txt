@@ -1,0 +1,7 @@
+import {readFileSync} from 'node:fs';
+const S='./';const ways=process.argv.slice(2);
+const g=(w)=>new Map(readFileSync(S+w+'.jsonl','utf8').trim().split('\n').map(l=>{const r=JSON.parse(l);return [r.n,r]}));const W=Object.fromEntries(ways.map(w=>[w,g(w)]));const T=W.today;
+for(const [name,f] of [['rtc alone',(r)=>r.mode==='hold'],['with a server (pairs lacking after rtc, server asked of those)',(r)=>r.mode!=='hold']]){console.log('##',name);
+ for(const w of ways){let msgs=0,lack=0,here=0,there=0,lastHere=0,lastLack=0,wrong=0,ack=0,frames=0,asked=0,unasked=0,falseAck=0;
+  for(const [n,r] of W[w]){if(!f(r))continue;frames+=r.frames;for(const m of r.row){const o=T.get(n).row[m.i];msgs++;lack+=m.lack.length;const h=m.lack.filter(p=>!o.lack.includes(p)).length;here+=h;there+=o.lack.filter(p=>!m.lack.includes(p)).length;if(m.last){lastLack+=m.lack.length;lastHere+=h;}if(m.ends[0]==='acknowledged'){ack++;if(m.lack.length)falseAck++;}else if(m.ends[0]){const miss=m.ends[0].slice(8).split(' ');if(miss.some(p=>!m.lack.includes(p)))wrong++;asked+=m.lack.length;}else unasked+=m.lack.length;}}
+  console.log(w.padEnd(7),'messages',msgs,'| lacking',lack,`[only here ${here}, only today ${there}]`,'last message:',lastLack,`[only here ${lastHere}]`,'| ack',ack,'false ack',falseAck,'| names one who has it',wrong,'| lacking without an end',unasked,'| frames',frames);}}

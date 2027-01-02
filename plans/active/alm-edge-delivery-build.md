@@ -105,8 +105,7 @@ of its own.
 - **A slow network that gets fast.** The wait comes back as SCTP's does: after a round trip of 3 s it takes 31 measurements of
   20 ms until it is 500 ms again. Until then a loss is repaired later, by 2 s at most.
 - **A network whose round trip is longer than 2 s** gets each message twice though nothing was lost, as it does today. A
-  longest wait of 4 s avoids that. It sent 321 kB a message in place of 355 (30 pages, mobile-like, two rounds), and confirmed 475 of
-  about 1,051 messages in place of 577 (7 pages, poor, three rounds). So 2 s is the choice for now.
+  longer longest wait avoids that, and was tried: see "A page that is slow for a while".
 - **A member that lies** about the copy it confirms, or how long it held the confirmation, moves the wait for itself and for
   players that were not measured yet, between 500 ms and 2 s. A number that no copy has, or a hold longer than the copy is
   out, counts for nothing.
@@ -236,6 +235,9 @@ half of the cases one player is never reached over RTC. In 440 the sender froze 
 - **Without a freeze this way is probably the worse one.** Four counts point the same way, with 33 wrong ends in 594 cases and 20 over today's
   way: 11 and 7 of 144, 11 and 5 of 160, 6 and 4 of 144, 5 and 4 of 146. No player lacks a message by it. In most of them about 6 s of loss on one
   path came first, and the next copy would have gone after the 8 s. Sending the last copy earlier was tried and gained little: 9 in place of 11.
+- 600 random cases of short outages of one player's link with random loss: over RTC alone players lacked 231 deliveries of the first 300 cases, and 239 over today's way
+  (44 only this way, 52 only today). With the server as fallback, 234 and 267 before it is asked. In the 300 cases drawn afterwards: 267 and 285 over RTC alone (59 only this way, 77 only
+  today), and 237 and 245 with the server.
 - 4,000 sequences of freezes of 0.5 to 8.75 s with a player nobody reaches: the message expired before the server was asked in 205 over today's way
   and in none this way. The server was asked after 21.8 s and 15.3 s in the middle case.
 
@@ -248,6 +250,8 @@ half of the cases one player is never reached over RTC. In 440 the sender froze 
   confirmations that wait. Without a route there the sender reads `failed`, and `acknowledged` today. Examples: a message that lives 10 s and a freeze
   until 8 s, or one that lives 30 s and a freeze until 28 s. To leave the server only half of what is left was tried. It repaired 2 of 48 such cases and
   none of the 600, and with a server that needs 0.5 s it lost 4 players whom today's way delivers. So it is left out: a lost message weighs more.
+- **A slow server.** In the 600 cases the server answered at once. If it needs 0.5 s, still no player lacks a message only this way. If it needs 1 s, 4 do, and in
+  all 28 this way and 49 over today's.
 - **A freeze of 1 to 1.5 s near the end of the 8 s.** The page is then less than 2 s late, so nothing is passed over. Both ways can end wrong there.
 - With a fallback, a page that stands still twice asks the server once for each open send. The server brings it to each player whose
   confirmation the page has not read, also to those who have it. Read from the code, not measured: if every page of a room
@@ -417,8 +421,49 @@ it arrived after 0.6 s.
 | Confirmations lost for about 6 s, no freeze                        | 5 wrong ends in 160 cases                     | 11                                                                        |
 | A page that freezes again and again, RTC alone                     | `failed` after four waits                     | Goes on until the message's own deadline                                  |
 | Reloads every 1 to 3.5 s behind a link that loses everything       | Delivered                                     | `failed`, and the player gets nothing                                     |
+| A page that is slow for 30 s, 10 pages                             | 38 % late after it, 1 of 16 rounds recovered  | 83 %, none of 16                                                          |
 | A round trip longer than 2 s                                       | Every message goes twice                      | The same                                                                  |
 | CPU on a phone, real networks, a long stay                         | Not measured here                             | Not measured                                                              |
+
+## A page that is slow for a while: a known weakness
+
+Ten browser pages, a message each 1.5 s from each. The page that most others rely on runs 8 times slower for 30 s, and the server reads
+the oldest message first. Found by the session that compares the ways. **This way does not recover.** The four copies of each message wait one behind
+the other at the slowed relay, before their admission, and the confirmations that would stop them wait behind those.
+
+**The yardstick** was set after the first runs were seen. Of the messages sent from 15 s after the page is fast again, without the pairs of that page, the median
+is under 1 s and under 10 % are later than 3 s.
+
+| On one machine                                  | Today's way | This way     | A+C: longest wait 8 s, and C | C: confirmations in the line of the controls | B+C: and no copy waits behind one that serves the same players |
+| ----------------------------------------------- | ----------- | ------------ | ---------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
+| Rounds that recovered                           | 1 of 16     | 0 of 16      | 7 of 8                       | 0 of 4                                       | 0 of 8                                                         |
+| Later than 3 s then                             | 38 %        | 83 %         | 1 %                          | 52 %                                         | 51 %                                                           |
+| Pairs of the other pages lost                   | 4           | 168          | 0                            | 85                                           | 0                                                              |
+| Pairs of the slowed page lost, all those rounds | 406         | 282          | 4                            | 646                                          | 864                                                            |
+| The same in eight paired rounds                 | 58 of 8,048 | 151 of 8,667 |                              |                                              | 864 of 7,569, more than today in each of the eight             |
+
+- The pairs of other pages were lost in 4 of 16 rounds, each after a page had closed its connection to the server as it no longer knew the server's time (D1199).
+- **Only figures of one machine can be set side by side.** On the comparing session's machine today's way recovered in most rounds, and this way in none of 6.
+
+- In the eight paired rounds more messages of the slowed page were lost this way than over today's, and over all 16 rounds fewer. So which way loses more of them is not known.
+
+**What was tried, and why it is not in.**
+
+- **A+C: a longest wait of 8 s, for silence too.** It cured the slowed page. On a poor network over RTC alone it brought 98 % within 18 s in place of 72 %, with 6.9 kB a
+  delivery in place of 11.9 (7 pages, three rounds), and on a mobile-like one 96 % within 3 s in place of 78 %. Out, as after an outage the next message has one try in its 8 s: in 300
+  random cases of short outages players lacked 327 deliveries, 239 over today's way and 231 over this way (121 only there, 33 only today).
+- **A2+C: the same for measured round trips alone.** It recovered in 1 of 7 rounds, with 33 % late, and on poor brought 96 % within 18 s in place of 73 %. It passed the outages
+  (267 against 285 over today's way). Out, as a fresh review found that one confirmation that took 3 s leaves the next message one try: one lost frame, and the message never
+  arrives, where today's way brings it after 2.2 s.
+- So a longer wait inside a fixed 8 s takes tries away. Any cure has to leave the sender its tries.
+- **C alone** leaves them. 52 % late in place of 88 in the same four rounds. Out, as it lost 85 pairs of other pages in one round, 646 of the slowed page in four, and on poor 178
+  deliveries in three rounds where this way lost 122.
+- **B+C** leaves them too, and lost no pair of other pages. Out, as it lost more of the slowed player's messages than today's way in each of eight rounds, whose page closed its server connection
+  in all eight. On poor 309 deliveries were lacking in six rounds against 214.
+- **An option, not tried:** the longest wait of 8 s and C only where the server can take over, since the loss it brings is over RTC alone.
+
+**Rounds used for choosing or confirming**, to keep out of any counted round: slowed 66931 to 66934, 66941 to 66944, 66971 to 66974, 67001 to 67004; poor 66951 to 66953, 66981 to 66983,
+67011 to 67013; mobile-like 66961 to 66963, 66991 to 66993.
 
 ## What could be deleted
 

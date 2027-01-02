@@ -1,0 +1,70 @@
+{"kase":"slow-then-lost round trip 2000 life 30000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 2000 life 5000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 2000 life 4000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 2000 life 3000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 3000 life 30000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 3000 life 5000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 3000 life 4000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 3000 life 3000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 6000 life 30000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 6000 life 5000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 6000 life 4000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 6000 life 3000","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 2000 life 30000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 2000 life 5000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 2000 life 4000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 2000 life 3000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 3000 life 30000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 3000 life 5000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 3000 life 4000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 3000 life 3000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 6000 life 30000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 6000 life 5000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 6000 life 4000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"slow-then-lost round trip 6000 life 3000","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"spike 3000 after 5 fast","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"spike 6000 after 5 fast","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"spike 3000 after 20 fast","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"spike 6000 after 20 fast","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"spike 3000 after 5 fast","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"spike 6000 after 5 fast","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"spike 3000 after 20 fast","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"spike 6000 after 20 fast","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"unmeasured player beside slow ones, away for 1 s","way":"edge","got":true,"gotMs":2100,"ends":["acknowledged"]}
+{"kase":"unmeasured player beside slow ones, away for 1 s","way":"today","got":true,"gotMs":2200,"ends":["acknowledged"]}
+{"kase":"frozen from the send until 5000, timers first, fast","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 5000, timers first, slow before","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 5000, messages first, fast","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 5000, messages first, slow before","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 8500, timers first, fast","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 8500, timers first, slow before","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 8500, messages first, fast","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 8500, messages first, slow before","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 9500, timers first, fast","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 9500, timers first, slow before","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 9500, messages first, fast","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 9500, messages first, slow before","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 11000, timers first, fast","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 11000, timers first, slow before","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 11000, messages first, fast","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 11000, messages first, slow before","way":"edge","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 5000, timers first, fast","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 5000, timers first, slow before","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 5000, messages first, fast","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 5000, messages first, slow before","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 8500, timers first, fast","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 8500, timers first, slow before","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 8500, messages first, fast","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 8500, messages first, slow before","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 9500, timers first, fast","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 9500, timers first, slow before","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 9500, messages first, fast","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 9500, messages first, slow before","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 11000, timers first, fast","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 11000, timers first, slow before","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 11000, messages first, fast","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"frozen from the send until 11000, messages first, slow before","way":"today","got":true,"ends":["acknowledged"],"twice":false}
+{"kase":"reload at 7 s, fast","way":"edge","endsMs":8000}
+{"kase":"reload at 7 s, slow before","way":"edge","endsMs":8000}
+{"kase":"reload at 7 s, fast","way":"today","endsMs":8150}
+{"kase":"reload at 7 s, slow before","way":"today","endsMs":8150}
