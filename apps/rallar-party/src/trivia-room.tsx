@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 
 import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
 import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
-import type { RoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
 import type { StartedRoomMatch } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
 
 import { replayTrivia } from './replay-trivia.ts';
@@ -11,8 +10,6 @@ import { TriviaQuestion } from './trivia-question.tsx';
 import { toDueMoveNotices } from './use-due-move.ts';
 
 export interface TriviaRoomProps extends RoomMatch {
-    /** Undefined while the page does not know its room. */
-    readonly people: RoomPeople | undefined;
     /** A court plays one quiz. Another room plays again. */
     readonly isCourt: boolean;
 }
@@ -60,9 +57,9 @@ interface StartedTriviaProps {
 }
 
 function StartedTrivia({ room, list }: StartedTriviaProps) {
-    const { view, people, isCourt, seatEnd, playAgain } = room;
+    const { view, isCourt, seatEnd, playAgain } = room;
     const quiz = useMemo(() => replayTrivia(view.moves, list), [view.moves, list]);
-    const isLate = view.seat === null && !seatEnd && people?.isWatching === false;
+    const isLate = view.seat === null && !seatEnd && view.isWatching === false;
     return (
         <>
             {isLate

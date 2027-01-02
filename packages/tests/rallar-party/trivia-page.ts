@@ -109,11 +109,7 @@ export class TriviaPage {
                 playAgain: () => match.playAgain(),
                 reconnect: null,
                 seatEnd: this.seatEnd,
-                isCourt: this.isCourt,
-                people: {
-                    playerIds: this.room.snapshot.activeSessions.map(({ principalId }) => principalId).filter((id) => id !== watcher),
-                    isWatching: this.name === watcher
-                }
+                isCourt: this.isCourt
             }))
         );
     }

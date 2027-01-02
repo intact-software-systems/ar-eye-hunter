@@ -1,3 +1,4 @@
+import type { PrincipalId } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
@@ -27,8 +28,17 @@ export interface RoomMatchView {
     readonly error: string | null;
     /** False while the room lacks a player. This player's own moves still count. */
     readonly isFull: boolean;
+    /** The room's present players, in the order in which a start seats them; empty until the page knows its room. */
+    readonly presentPlayerIds: readonly PrincipalId[];
+    /** Whether this page's own member only watches the room; null until the page knows its room. */
+    readonly isWatching: boolean | null;
     /** Whether this player may start the match now. Always false for a match that opens by itself. */
     readonly canStart: boolean;
+    /**
+     * Whether a move of this player goes out at once: the match goes on, the page is connected, the player has a seat and no
+     * earlier move, deal or pass is on its way. Whose turn it is only the app's rules know.
+     */
+    readonly canPlay: boolean;
     /**
      * Whether `playAgain` asks for the next match now: this one is over and has a report, or none of its players is
      * present any more. Always false in an event's court and for a spectator.
@@ -76,20 +86,25 @@ export namespace RoomMatchView {
 }
 
 export function computeRoomMatchView(state: RoomMatchState, rules: RoomMatchRules): RoomMatchView {
-    const { isFull, hasRead, error, list, moves, ownChange, refusal, held } = state;
+    const { isFull, presentPlayerIds, isWatching, hasRead, error, list, moves, ownChange, refusal, held } = state;
     const { matchId } = rules;
     const status = computeStatus(state, rules);
+    const isConnected = isRoomMatchConnected(state);
+    const seat = resolveRoomMatchSeat(state);
     const shareVersion = resolveRoomShareVersion(state, rules);
     return {
         status,
-        isConnected: isRoomMatchConnected(state),
+        isConnected,
         hasRead,
         error,
         isFull,
+        presentPlayerIds,
+        isWatching,
         canStart: status === 'waiting-for-start' && mayStartRoomMatch(state),
+        canPlay: status === 'playing' && isConnected && seat !== null && ownChange === null,
         canPlayAgain: mayPlayRoomMatchAgain(state, rules),
         list: list !== null && (matchId === null || matchId === list.listId) ? toStartedRoomMatch(list) : null,
-        seat: resolveRoomMatchSeat(state),
+        seat,
         moves,
         ownMove: ownChange && (ownChange.isUnanswered ? 'unanswered' : 'sending'),
         refusal,

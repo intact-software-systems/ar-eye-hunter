@@ -63,7 +63,6 @@ export function CourtBoard(
     const match = useMemo(() => replayCheckersCourt(view.moves), [view.moves]);
     const { position, result } = match;
     const seat = view.seat === null ? null : view.seat - 1 as Seat;
-    const canPlay = view.status === 'playing' && view.isConnected && view.ownMove === null && seat !== null;
     return (
         <div className="table">
             <div className="play">
@@ -71,7 +70,7 @@ export function CourtBoard(
                     position={position}
                     seat={seat ?? 0}
                     orientation={seat ?? 0}
-                    disabled={!canPlay || confirm || seat !== position.side}
+                    disabled={!view.canPlay || confirm || seat !== position.side}
                     ended={!!result}
                     onTurn={(path) => play({ path } satisfies CheckersCourtMove)}
                 />
@@ -90,7 +89,7 @@ export function CourtBoard(
                     ? <p>{result.reason}</p>
                     : (
                         <Resignation
-                            disabled={!canPlay}
+                            disabled={!view.canPlay}
                             confirm={confirm}
                             setConfirm={setConfirm}
                             resign={() => play({ resign: true } satisfies CheckersCourtMove)}

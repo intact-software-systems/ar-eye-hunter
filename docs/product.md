@@ -375,7 +375,9 @@ the same answer. Everything else a turn needs comes with the match:
 | `rules-differ`                   | The list belongs to another version of the rules.                                    |
 
 Beside it, `isConnected` is false while this page cannot hear of new moves, `isFull` is false while the room lacks a player,
-`list` says when the match started and who plays, and `ownMove` tells whether this player's move is `sending` or `unanswered`. Call `match.close()` when the page
+`list` says when the match started and who plays, and `ownMove` tells whether this player's move is `sending` or `unanswered`.
+`canPlay` is true while a move of this player goes out at once; the app adds whose turn it is. `presentPlayerIds` names who is here in the
+order in which a start seats them, and `isWatching` tells a spectator's page. Call `match.close()` when the page
 leaves the room.
 
 A court's match has its own id. In another room give `matchId: null`, and the match follows the room's list. After a

@@ -3,7 +3,6 @@ import { useMemo } from 'react';
 import { GameInvitations } from '@shared-react/temporary-game/game-invitations.tsx';
 import { gameTranslations } from '@shared-react/temporary-game/game-translations.ts';
 import { useRoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
-import { useRoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
 import { useRoomSnapshot } from '@shared-react/temporary-game/use-room-snapshot.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomMatchRules } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
@@ -39,7 +38,6 @@ interface SeatedRaceProps extends BeaconSeatProps {
 
 function SeatedRace({ seat, language, course }: SeatedRaceProps) {
     const match = useRoomMatch(seat, useMemo(() => toBeaconRules(course), [course]));
-    const people = useRoomPeople(seat.roomRef);
     return (
         <>
             {match
@@ -47,7 +45,6 @@ function SeatedRace({ seat, language, course }: SeatedRaceProps) {
                     <BeaconRoom
                         {...match}
                         roomRef={seat.roomRef}
-                        people={people}
                         ownId={rallar.session()?.clientId}
                         course={course}
                         isCourt={!!seat.court}

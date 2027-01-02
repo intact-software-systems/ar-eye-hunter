@@ -1,6 +1,5 @@
 import { GameInvitations } from '@shared-react/temporary-game/game-invitations.tsx';
 import { useRoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
-import { useRoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
 import type { TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
 
 import { triviaRulesId } from '../public-description.ts';
@@ -13,11 +12,10 @@ const matchOptions = { rulesId: triviaRulesId, minimumPlayers, computeRanks: com
 /** The quiz of this page's room. */
 export function TriviaSeat({ seat }: { readonly seat: TemporaryGameSeat; }) {
     const match = useRoomMatch(seat, matchOptions);
-    const people = useRoomPeople(seat.roomRef);
     return (
         <>
             {match
-                ? <TriviaRoom {...match} people={people} isCourt={!!seat.court} />
+                ? <TriviaRoom {...match} isCourt={!!seat.court} />
                 : <p role="status">Checking your seat…</p>}
             {match && !match.seatEnd && seat.invitationSecret && <GameInvitations seat={seat} />}
         </>

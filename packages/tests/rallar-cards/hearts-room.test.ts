@@ -28,7 +28,10 @@ function toPage(seat: Seat | null, view: Partial<RoomMatchView> = {}, room: Part
             hasRead: true,
             error: null,
             isFull: true,
+            presentPlayerIds: seats.map((index) => `player-${index + 1}`),
+            isWatching: false,
             canStart: false,
+            canPlay: true,
             canPlayAgain: false,
             list: {
                 listId: 'match-first',
@@ -73,8 +76,8 @@ describe('the Hearts page', () => {
 
     it('lets every seat deal, and nobody who watches', () => {
         seats.forEach((seat) => expect(canPress(toPage(seat), 'Deal cards')).toBe(true));
-        expect(canPress(toPage(3, { ownMove: 'sending' }), 'Deal cards')).toBe(false);
-        expect(canPress(toPage(3, { isConnected: false }), 'Deal cards')).toBe(false);
+        expect(canPress(toPage(3, { ownMove: 'sending', canPlay: false }), 'Deal cards')).toBe(false);
+        expect(canPress(toPage(3, { isConnected: false, canPlay: false }), 'Deal cards')).toBe(false);
         expect(button(toPage(null), 'Deal cards')).toBeNull();
         expect(toPage(null)).toContain('Watching');
     });
@@ -136,8 +139,8 @@ describe('the Hearts page', () => {
         const away = toPage(turn, { isFull: false });
         expect(away).toContain('Another player is away. The match goes on, and your own cards still count.');
         expect(canChoose(away)).toBe(true);
-        expect(canChoose(toPage(turn, { ownMove: 'sending' }))).toBe(false);
-        expect(canChoose(toPage(turn, { isConnected: false }))).toBe(false);
+        expect(canChoose(toPage(turn, { ownMove: 'sending', canPlay: false }))).toBe(false);
+        expect(canChoose(toPage(turn, { isConnected: false, canPlay: false }))).toBe(false);
         expect(toPage(null)).not.toContain('aria-pressed');
     });
 

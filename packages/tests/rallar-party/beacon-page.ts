@@ -176,25 +176,28 @@ export class BeaconPage {
 
     private render(): void {
         const { seat, language = 'en', course = 'en', isCourt = false, isWatching = false, seatEnd = null } = this.options;
+        const { status = 'playing', isConnected = true, ownMove = null } = this.view;
         this.root.render(createElement(BeaconRoom, {
             roomRef,
             course,
             language,
             isCourt,
-            people: { isWatching, playerIds: this.playerIds },
             ownId: seatEnd ? undefined : isWatching ? 'watcher' : seat === null ? 'late' : 'guest-' + seat,
             view: {
-                status: 'playing',
-                isConnected: true,
+                status,
+                isConnected,
                 hasRead: true,
                 error: null,
                 isFull: false,
+                presentPlayerIds: this.playerIds,
+                isWatching,
                 canStart: false,
+                canPlay: status === 'playing' && isConnected && seat !== null && ownMove === null,
                 canPlayAgain: false,
                 list: this.race.list,
                 seat,
                 moves: [...this.race.moves],
-                ownMove: null,
+                ownMove,
                 refusal: null,
                 share: null,
                 ...this.view

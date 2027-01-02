@@ -66,7 +66,9 @@ export interface RoomMatchState {
     readonly principalId: PrincipalId | undefined;
     /** Whether this page's session is one of the room's present players, and no spectator. Only then may it open a list. */
     readonly isPresentPlayer: boolean;
-    /** The room's present players, as far as this page knows. */
+    /** Whether this page's own member is a spectator; null until the page knows its room. */
+    readonly isWatching: boolean | null;
+    /** The room's present players in the order in which a start seats them, as far as this page knows. */
     readonly presentPlayerIds: readonly PrincipalId[];
     /** How many players the room seats; zero until the page knows its room. */
     readonly capacity: number;
@@ -100,6 +102,7 @@ export interface RoomMatchState {
 export const NO_ROOM_MATCH_STATE: RoomMatchState = {
     principalId: undefined,
     isPresentPlayer: false,
+    isWatching: null,
     presentPlayerIds: [],
     capacity: 0,
     isFull: false,

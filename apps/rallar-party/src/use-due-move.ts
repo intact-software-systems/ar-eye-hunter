@@ -26,8 +26,7 @@ export function useDueMove(
     const isDue = useServerTimePassed(due && due.sendsAt);
     // What the list refuses for another reason it refuses for good.
     const isRefused = view.refusal !== null && view.refusal !== 'number-conflict';
-    const canAdd = view.status === 'playing' && view.isConnected && view.seat !== null && view.ownMove === null;
-    const canSend = isDue && !isRefused && canAdd;
+    const canSend = isDue && !isRefused && view.canPlay;
     useEffect(() => {
         if (canSend && due) {
             (due.landsAnywhere ? playAnywhere : play)(due.move);

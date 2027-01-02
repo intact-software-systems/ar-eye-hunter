@@ -121,6 +121,45 @@ it('says that another move came first', async () => {
     expect(court.view('ben').refusal).toBeNull();
 });
 
+describe('what the page knows of its player', () => {
+    it('can play while the match goes on, the page is connected, it has a seat and no change is on its way', async () => {
+        court = new SimulatedCourt(createWatchedRoom(['ada', 'ben'], 2));
+        const ada = court.open('ada');
+        expect(court.view('ada').canPlay).toBe(false);
+        court.open('ben');
+        court.open('eve');
+        await court.advance(1_000);
+        const canPlay = () => court.view('ada').canPlay;
+        expect([canPlay(), court.view('eve').canPlay]).toEqual([true, false]);
+        ada.connection = 'unreachable';
+        await court.play('ada', 'first');
+        expect(canPlay()).toBe(false);
+        ada.connection = 'answers';
+        await court.advance(31_000);
+        expect(canPlay()).toBe(true);
+        ada.setSocketOpen(false);
+        expect(canPlay()).toBe(false);
+        ada.setSocketOpen(true);
+        expect(canPlay()).toBe(true);
+        await court.play('ada', 'won');
+        expect(canPlay()).toBe(false);
+    });
+
+    it('names the present players in the order of the seats, and says who watches once it knows the room', async () => {
+        court = new SimulatedCourt(createWatchedRoom(['ada', 'ben'], 6));
+        const ada = court.open('ada');
+        court.open('ben');
+        court.open('eve');
+        expect(court.view('ada')).toMatchObject({ presentPlayerIds: ['ada', 'ben'], isWatching: false });
+        expect(court.view('eve')).toMatchObject({ presentPlayerIds: ['ada', 'ben'], isWatching: true });
+        ada.setInRoom(false);
+        expect(court.view('eve')).toMatchObject({ presentPlayerIds: ['ben'], isWatching: true });
+        vi.spyOn(court, 'snapshot', 'get').mockReturnValue(undefined!);
+        court.tellRoomChange();
+        expect(court.view('eve')).toMatchObject({ presentPlayerIds: [], isWatching: null });
+    });
+});
+
 describe('a move for any place', () => {
     it('counts with one request each when both players send at the same moment', async () => {
         const [ada, ben] = await court.openBoth();

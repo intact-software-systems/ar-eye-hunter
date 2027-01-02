@@ -1,12 +1,12 @@
-import type { RoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
+import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 
 import { publicDescription } from '../public-description.ts';
 import { capacity, minimumPlayers, playerNames } from '../trivia.ts';
 import type { TriviaRoomProps } from './trivia-room.tsx';
 
 /** Before a quiz: who is here, and the start. */
-export function TriviaLobby({ view, start, people, isCourt }: TriviaRoomProps) {
-    const players = people?.playerIds ?? [];
+export function TriviaLobby({ view, start, isCourt }: TriviaRoomProps) {
+    const players = view.presentPlayerIds;
     return (
         <main>
             <h1>{publicDescription.name}</h1>
@@ -23,14 +23,18 @@ export function TriviaLobby({ view, start, people, isCourt }: TriviaRoomProps) {
             {view.refusal && view.status === 'waiting-for-start' && (
                 <p role="alert">The quiz did not start. Try again.</p>
             )}
-            {!people?.isWatching && (
+            {!view.isWatching && (
                 <button className="confirm" disabled={!view.canStart} onClick={start}>Start game</button>
             )}
         </main>
     );
 }
 
-function toStartNotice(isOpening: boolean, players: RoomPeople['playerIds'], isCourt: boolean): string {
+function toStartNotice(
+    isOpening: boolean,
+    players: RoomMatchView['presentPlayerIds'],
+    isCourt: boolean
+): string {
     const playersNeeded = minimumPlayers - players.length;
     if (isOpening) {
         return 'Starting the quiz…';

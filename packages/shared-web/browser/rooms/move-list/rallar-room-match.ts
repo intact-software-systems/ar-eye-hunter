@@ -1,5 +1,6 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { isGroupSpectator } from '@shared/api/group-spectating.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomMoveRequest } from '@shared/api/room-move-lists/compute-requested-room-move.ts';
 import {
@@ -189,7 +190,13 @@ export class RallarRoomMatch {
 
     private readRoom(): Pick<
         RoomMatchState,
-        'principalId' | 'isPresentPlayer' | 'presentPlayerIds' | 'capacity' | 'isFull' | 'hasEnoughPlayers'
+        | 'principalId'
+        | 'isPresentPlayer'
+        | 'isWatching'
+        | 'presentPlayerIds'
+        | 'capacity'
+        | 'isFull'
+        | 'hasEnoughPlayers'
     > {
         const session = this.dependencies.session();
         const principalId = session?.clientId;
@@ -199,6 +206,7 @@ export class RallarRoomMatch {
             return {
                 principalId,
                 isPresentPlayer: false,
+                isWatching: null,
                 presentPlayerIds: [],
                 capacity: 0,
                 isFull: false,
@@ -218,6 +226,7 @@ export class RallarRoomMatch {
                 { roomRef: group, principalId: session.clientId, sessionId: session.sessionId },
                 nowEpochMs
             ),
+            isWatching: isGroupSpectator(snapshot.members.find((member) => member.principalId === principalId)),
             presentPlayerIds: players.map((member) => member.principalId),
             capacity: group.maxMembers ?? 0,
             isFull,
