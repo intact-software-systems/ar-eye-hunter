@@ -86,6 +86,7 @@ function toStreamPoint(
         minReceiveRatio: 1,
         minSendSuccessRatio: 1,
         readyTimeoutMs: 45_000,
+        arrival: { kind: 'together' },
         loss: { kind: 'none' },
         churn: { kind: 'none' },
         topic: { kind: 'room' },

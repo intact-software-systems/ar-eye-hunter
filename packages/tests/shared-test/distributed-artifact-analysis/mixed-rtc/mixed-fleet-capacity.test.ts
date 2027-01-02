@@ -38,7 +38,14 @@ it('qualifies 9,900 recorded outcomes and still requires ICE from the hundredth 
     const events = join(directory, 'events.jsonl');
     const artifact = join(directory, 'ice.json');
     writeFileSync(results, trial.rows.map((row) => JSON.stringify(toObservedStart(row))).join('\n'));
-    writeFileSync(events, trial.events.map((event) => JSON.stringify(event)).join('\n'));
+    const joins = [...roster.github, ...roster.cloudflare].map((agentId) => ({
+        agentId,
+        value: {
+            topic: 'rallar.browser.connect.phase_completed',
+            payload: { data: { phase: 'room-join', roomJoin: { answered503: 0, askedAgain: 0, durationMs: 900 } } }
+        }
+    }));
+    writeFileSync(events, [...trial.events, ...joins].map((event) => JSON.stringify(event)).join('\n'));
     writeFileSync(artifact, JSON.stringify(ice));
     const replay = spawnSync(process.execPath, [
         'scripts/hosted-rallar/mixed-rtc/verify.ts',

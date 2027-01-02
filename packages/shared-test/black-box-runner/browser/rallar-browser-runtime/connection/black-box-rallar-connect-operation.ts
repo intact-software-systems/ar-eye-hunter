@@ -1,9 +1,11 @@
 import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
+import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import {
     resolveRequiredRtcCaptureFailure,
     toBrowserRtcCaptureIntent
 } from '@shared-web/browser/connection/browser-rtc-capture-intent.ts';
 import { RallarRtcCaptureUnverifiedError } from '@shared-web/browser/connection/rallar-rtc-capture-unverified-error.ts';
+import { watchPageInterruption } from '@shared-web/browser/connection/server-clock/watch-page-interruption.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 
@@ -44,7 +46,8 @@ import type { BlackBoxRallarOrderedTrackRate } from './black-box-rallar-ordered-
 import type { BlackBoxRallarPublicationLimits } from './black-box-rallar-publication-limits.ts';
 import type { BlackBoxRallarVolatileLimits } from './black-box-rallar-volatile-limits.ts';
 import { configureBlackBoxRallarConnection } from './configure-black-box-rallar-connection.ts';
-import { startBlackBoxRallarRejoin } from './start-black-box-rallar-rejoin.ts';
+import { BlackBoxRallarRoomJoin } from './room-entry/black-box-rallar-room-join.ts';
+import { startBlackBoxRallarRejoin, type BlackBoxRallarWayBack } from './room-entry/start-black-box-rallar-rejoin.ts';
 
 type LifecycleSubscriptions = Pick<
     BlackBoxRallarConnectionState.Value,
@@ -58,6 +61,7 @@ interface ConnectionAttempt {
     completion: BlackBoxBrowserRallarRuntimeDependency.ConnectCompletion | undefined;
     almDiagnostics: RallarBlackBoxAlmDiagnostics | undefined;
     phase: string;
+    roomJoin: BlackBoxRallarRoomJoin | undefined;
     lifecycleSubscriptions: LifecycleSubscriptions | undefined;
     unsubscribeConsoleDiagnostics: (() => void) | undefined;
 }
@@ -129,6 +133,7 @@ export class BlackBoxRallarConnectOperation {
             completion: undefined,
             almDiagnostics: undefined,
             phase: 'validate-config',
+            roomJoin: undefined,
             lifecycleSubscriptions: undefined,
             unsubscribeConsoleDiagnostics: undefined
         };
@@ -163,7 +168,7 @@ export class BlackBoxRallarConnectOperation {
         const previousState = connectionState.get();
         this.#recordSessionChange(config, session, previousState);
         attempt.lifecycleSubscriptions = this.#installLifecycleDiagnostics(config);
-        await this.#openConnection(attempt);
+        await this.#openConnectionOrComeBack(attempt);
         const state = this.#subscribeConnection(attempt, session);
         this.#input.subscriptions.stop({ state: previousState, config });
         if (isBlackBoxRallarTypedMessagesTransport(resolveBlackBoxRallarTransport(config))) {
@@ -209,6 +214,53 @@ export class BlackBoxRallarConnectOperation {
         diagnostics.emitConnectPhaseCompleted(config, attempt.phase, { defaults: configured.defaults });
     }
 
+    /** As the games do: a connect that failed on a page hidden or offline meanwhile is left to the way back. */
+    async #openConnectionOrComeBack(attempt: ConnectionAttempt): Promise<void> {
+        if (attempt.config.rallar.rejoin !== 'after-suspension') {
+            await this.#openConnection(attempt);
+            return;
+        }
+        const interruption = watchPageInterruption(new BrowserActivity());
+        try {
+            await this.#openConnection(attempt);
+        }
+        catch (caught) {
+            if (!interruption.stop()) {
+                throw caught;
+            }
+            await this.#comeBack(attempt, toError(caught));
+        }
+        finally {
+            interruption.stop();
+        }
+    }
+
+    async #comeBack(attempt: ConnectionAttempt, failure: Error): Promise<void> {
+        const { lifecycle, connectionState } = this.#input;
+        // A close that ended the connect waits for it, so it must not start a way back.
+        attempt.context.assertCurrent();
+        const configuration = connectionState.configuration();
+        const rejoin = this.#startRejoin(attempt);
+        const interrupted = { error: failure, roomJoin: attempt.roomJoin?.toReport() };
+        // The way back reports it, and its own joins after it, so a later failure of this connect must not.
+        attempt.roomJoin = undefined;
+        attempt.completion = await rejoin.comeBack(interrupted, lifecycle.operationSignal());
+        this.#assertRtcAttemptEligible(attempt);
+        if (configuration !== undefined) {
+            // The connection that failed can have been bound already; the one the page came back with replaces it.
+            connectionState.recordConfiguration(configuration);
+        }
+        attempt.almDiagnostics = connectionState.bindConfiguration(attempt.completion);
+        this.#assertAttemptEligible(attempt);
+    }
+
+    #startRejoin(attempt: ConnectionAttempt): BlackBoxRallarWayBack {
+        const { rallar, diagnostics } = this.#input;
+        const rejoin = startBlackBoxRallarRejoin({ rallar, diagnostics, config: attempt.config });
+        attempt.lifecycleSubscriptions = { ...attempt.lifecycleSubscriptions, rejoin };
+        return rejoin;
+    }
+
     async #openConnection(attempt: ConnectionAttempt): Promise<void> {
         const { config } = attempt;
         const { rallar, diagnostics, health } = this.#input;
@@ -243,15 +295,12 @@ export class BlackBoxRallarConnectOperation {
         };
         attempt.phase = 'room-join';
         diagnostics.emitConnectPhaseStarted(config, attempt.phase, roomContext);
-        await rallar.rooms.join(config.roomId, {
-            timeoutMs: config.rallar.timeoutMs,
-            scope: roomContext.scope,
-            rtcCaptureMode: config.rallar.rtcCaptureMode,
-            rtcCaptureContext: config.rallar.rtcCaptureContext
-        });
+        attempt.roomJoin = new BlackBoxRallarRoomJoin();
+        await attempt.roomJoin.run(rallar.rooms, config.roomId, config, { timeoutMs: config.rallar.timeoutMs });
         this.#assertAttemptEligible(attempt);
         diagnostics.emitConnectPhaseCompleted(config, attempt.phase, {
             ...roomContext,
+            roomJoin: attempt.roomJoin.toReport(),
             ...health.getStatusDiagnostics(config)
         });
     }
@@ -319,10 +368,9 @@ export class BlackBoxRallarConnectOperation {
             ...this.#input.health.getStatusDiagnostics(config)
         });
         // Only a page that is connected and in its room can be suspended from them; a connect that fails after this
-        // releases it with the attempt's other subscriptions.
-        if (config.rallar.rejoin === 'after-suspension') {
-            const rejoin = startBlackBoxRallarRejoin({ rallar: this.#input.rallar, diagnostics, config });
-            attempt.lifecycleSubscriptions = { ...attempt.lifecycleSubscriptions, rejoin };
+        // releases it with the attempt's other subscriptions. One that came back already has its way back.
+        if (config.rallar.rejoin === 'after-suspension' && attempt.lifecycleSubscriptions?.rejoin === undefined) {
+            this.#startRejoin(attempt);
         }
         return {
             config,
@@ -426,8 +474,13 @@ export class BlackBoxRallarConnectOperation {
             config,
             topic: 'rallar.browser.connect.phase_failed',
             error,
-            data: { phase }
+            data: toFailedPhase(attempt)
         });
         this.#input.diagnostics.emitError({ config, topic: 'rallar.browser.connect_failed', error, data: { phase } });
     }
+}
+
+/** Only a join that failed is part of the failure: one that succeeded was reported when its phase completed. */
+function toFailedPhase({ phase, roomJoin }: ConnectionAttempt): object {
+    return { phase, ...(phase === 'room-join' ? { roomJoin: roomJoin?.toReport() } : {}) };
 }
