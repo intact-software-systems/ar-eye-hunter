@@ -17,13 +17,13 @@ export interface RoomSaveResult {
     readonly storeName: string;
 }
 
-/** Every player of the court reported the same result to the room's move list. */
+/** Every player of the match reported the same result to the room's move list. */
 export interface PlayerAgreementResult {
     readonly from: 'player-agreement';
 }
 
 export interface CourtDestinationPolicy {
-    /** The fewest players a result may hold. Without it the result needs every seat. */
+    /** The fewest players a match may have. Without it the court needs every seat. */
     readonly minimumPlayers?: number;
     readonly destination: GroupScope;
     readonly activity: string;

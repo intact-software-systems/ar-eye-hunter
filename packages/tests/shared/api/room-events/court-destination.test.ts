@@ -1,3 +1,4 @@
+import { decodeCourtDestination } from '@shared/api/room-events/court-destination.ts';
 import { decodeRoomEvent } from '@shared/api/room-events/decode-room-event.ts';
 import { validatedRoomEventFields } from '@shared/api/room-events/room-event-binding.ts';
 import { changeRoomEvent, createRoomEvent } from '@shared/api/room-events/room-event.ts';
@@ -17,6 +18,16 @@ it('only accepts the bound application, workspace and room for an event destinat
     expect(validatedRoomEventFields(group)).toEqual(['eventRoom']);
     for (const field of Object.keys(room)) {
         expect(() => validatedRoomEventFields({ ...group, [field]: 'other' })).toThrow();
+    }
+});
+
+it('takes the fewest players of a court in its destination, or none', () => {
+    const smaller = { ...destination, minimumPlayers: 2 };
+    expect(decodeCourtDestination(smaller)).toEqual(smaller);
+    expect(decodeCourtDestination(destination)).toEqual(destination);
+    for (const minimumPlayers of [0, 1.5, '2', null]) {
+        const eventRoom = { ...group.eventRoom, destination: { ...destination, minimumPlayers } };
+        expect(() => validatedRoomEventFields({ ...group, eventRoom })).toThrow('Court minimum');
     }
 });
 

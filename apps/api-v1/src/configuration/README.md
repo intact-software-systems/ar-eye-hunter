@@ -167,6 +167,8 @@ maps server secrets. The notes below explain selected settings. See the
   `{"from":"room-save","authority":"...","namespace":"...","storeName":"..."}` when the game's server judges the
   match and saves it, or `{"from":"player-agreement"}` when every player of the match reports the same result to
   the room's move list. An event never shows the second kind as confirmed by the server.
+  Its optional `minimumPlayers` is the fewest players a match may have. Without it the court needs every seat. Change it
+  while no evening runs: a court launched before the change cannot be entered again.
   See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
   for room limits, data bindings and tournament profiles.
 - [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.

@@ -21,7 +21,8 @@ const SAVED_SHOW_KEYS = [
     'show',
     'rightChoice',
     'votes',
-    'questions'
+    'questions',
+    'isBetweenQuestions'
 ] as const satisfies readonly (
     keyof SavedShow
 )[];
@@ -48,14 +49,14 @@ export function decodeSavedShow(saved: ApiJsonValue): SavedShow | undefined {
     if (!isApiJsonObject(saved) || !hasExactKeys(saved, SAVED_SHOW_KEYS)) {
         return undefined;
     }
-    const { roomId, rightChoice } = saved;
+    const { roomId, rightChoice, isBetweenQuestions } = saved;
     const show = decodeShowState(saved.show);
     const invitation = decodeStageInvitation(saved.invitation);
     const votes = decodeEach(saved.votes, decodeReceivedVote);
     const questions = decodeEach(saved.questions, decodeReceivedQuestion);
     return typeof roomId === 'string' && roomId.length > 0 && show && invitation && votes && questions &&
-            (rightChoice === null || typeof rightChoice === 'number')
-        ? { roomId, invitation, show, rightChoice, votes, questions }
+            (rightChoice === null || typeof rightChoice === 'number') && typeof isBetweenQuestions === 'boolean'
+        ? { roomId, invitation, show, rightChoice, votes, questions, isBetweenQuestions }
         : undefined;
 }
 

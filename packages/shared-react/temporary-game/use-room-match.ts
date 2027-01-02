@@ -11,7 +11,7 @@ import { isLostConnectionEnd } from '@shared-web/browser/session/is-lost-connect
 import { rejoinTemporaryGame, type TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 
-type RoomMatchActions = Pick<RallarRoomMatch, 'play' | 'deal' | 'pass' | 'playAgain'>;
+type RoomMatchActions = Pick<RallarRoomMatch, 'start' | 'play' | 'deal' | 'pass' | 'playAgain'>;
 
 export interface RoomMatch extends RoomMatchActions {
     readonly view: RoomMatchView;
@@ -52,6 +52,7 @@ export function useRoomMatch(
         const wayBack = startSeatReturn(seat, setStranded);
         setOpened({
             actions: {
+                start: () => match.start(),
                 play: (value, proof) => match.play(value, proof),
                 deal: (deal) => match.deal(deal),
                 pass: (deal, values) => match.pass(deal, values),
