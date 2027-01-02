@@ -22,6 +22,7 @@ import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-in
 import { computeALInboundWorkEntry, decodeALInboundWorkEntry, toALInboundWorkKey } from './al-inbound-work-entry.ts';
 import { toALInboundGapRenewalsDueAt } from './gap-renewal/compute-al-inbound-gap-renewal.ts';
 import { toALInboundFirstAdmission } from './lane/al-inbound-live-id-marker.ts';
+import { toALInboundAdmissionAcceptance } from './live-value/to-al-inbound-admission-acceptance.ts';
 import { readALInboundEffectFacts, type ALInboundEffectFacts } from './prepare-al-inbound-commit-bundle.ts';
 import { readALInboundMessageAuthorization, toALInboundReceiver } from './read-al-inbound-message-authorization.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
@@ -289,7 +290,7 @@ export class ALInboundMessageAdmission {
         this.recordOrderingPosition(msg, source, plan);
         return Either.ofRight({
             kind: 'completed',
-            acceptance: toAdmissionAcceptance(plan, decision.duplicateCause),
+            acceptance: toALInboundAdmissionAcceptance(plan, decision.duplicateCause),
             wroteWork: signed.durableEffects.length > 0
         });
     }
@@ -529,27 +530,4 @@ function toPendingAdmission(
     source: ALInboundMessageRuntime.Source
 ): ALInboundPendingAdmission {
     return { kind: 'admit-message', msg: toALInboundMessageWithDeadline(msg, deadline), source };
-}
-
-function toAdmissionAcceptance(
-    plan: ALMessageHandlingPlan,
-    duplicateCause: ALInboundDuplicateCause | undefined
-): ALInboundMessageRuntime.Acceptance {
-    if (plan.orderingRuntime.status === 'resync-required') {
-        return { kind: 'resync-required' };
-    }
-    if (plan.dropReasonCode === 'duplicate') {
-        if (duplicateCause === undefined) {
-            throw new TypeError('An arrival planned as a duplicate names no duplicate cause');
-        }
-        return { kind: 'duplicate', cause: duplicateCause };
-    }
-    if (!plan.dropReason) {
-        return { kind: 'admitted' };
-    }
-    return {
-        kind: 'not-admitted',
-        reason: plan.dropReason,
-        ...(plan.dropReasonCode === undefined ? {} : { dropReasonCode: plan.dropReasonCode })
-    };
 }

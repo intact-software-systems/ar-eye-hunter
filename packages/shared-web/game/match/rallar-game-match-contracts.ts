@@ -87,7 +87,10 @@ export interface RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPres
     readonly onSyncRequest?: RallarGameEnvelopeListener<object>;
     /** Paces the director's live values; absent, the match declares no live channel. */
     readonly livePublication?: ALPublicationPolicy;
-    /** Receives the fresh director's live values; one no newer than a value already received is dropped. */
+    /**
+     * Receives the fresh director's live values; one no newer than a value already received is dropped. It is called as
+     * each value arrives, also while an earlier call has not ended (D1527).
+     */
     readonly onLive?: RallarGameEnvelopeListener<TLive>;
 }
 
