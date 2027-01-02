@@ -129,7 +129,7 @@ test('an invited friend who leaves before the game starts ends the table, which 
     await Promise.all([host.close(), guest.close()]);
 });
 
-test('the library drops a private table when the time of its seat is over', async ({ browser }) => {
+test('the library hides a private table when the time of its seat is over by the clock of the device', async ({ browser }) => {
     test.setTimeout(60000);
     const host = await browser.newContext();
     const creating = await host.newPage();
@@ -146,10 +146,14 @@ test('the library drops a private table when the time of its seat is over', asyn
     await expect(late.getByRole('button', { name: 'Play with friends' })).toBeVisible();
     await late.waitForTimeout(1000);
     await expect(continueButton(late)).toHaveCount(0);
+    await late.close();
+    const corrected = await host.newPage();
+    await corrected.goto('/');
+    await expect(continueButton(corrected)).toBeVisible({ timeout: 15000 });
     await host.close();
 });
 
-test('a player who leaves while the table is created leaves no table behind', async ({ page }) => {
+test('a player who leaves while the table is created can play on at once, and leaves no table behind', async ({ page }) => {
     test.setTimeout(60000);
     await signUp(page);
     await openFriendPage(page);
@@ -165,6 +169,9 @@ test('a player who leaves while the table is created leaves no table behind', as
     await page.getByRole('button', { name: 'Create table' }).click();
     await created.promise;
     await page.getByRole('button', { name: 'Game library' }).click();
+    await openFriendPage(page);
+    await expect(page.getByRole('button', { name: 'Create table' })).toBeEnabled();
+    await expect(page.getByRole('alert')).toHaveCount(0);
     answered.resolve();
     await page.waitForTimeout(3000);
     await page.reload();

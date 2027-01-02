@@ -3,6 +3,7 @@ import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts'
 import {
     DEFAULT_REALTIME_DATA_CHANNEL_LANE,
     rallar,
+    type RallarRoomJoinPartialFailureError,
     type RallarRoomSession,
     type RallarStartOptions
 } from '@shared-web/browser/rallar.ts';
@@ -92,26 +93,59 @@ interface RoomOptions {
     readonly joinMode: 'code' | 'invite-only';
 }
 
-/** A player who leaves does not stop this, because the server can have the room already. The caller then closes it. */
-export async function openRoom({ game, playerCount, joinMode }: RoomOptions) {
-    const created = await rallar.rooms.create({
-        ...scope,
-        displayName: game.name,
-        metadata: { gameId: game.id, rulesVersion: game.version, playerCount },
-        joinMode,
-        directoryListing: 'unlisted',
-        maxMembers: playerCount,
-        maxSpectators: 0,
-        maxSessionsPerMember: 1
-    });
-    return rallar.rooms.session(created.group);
+/**
+ * Rejects at once when the player leaves. The request goes on without `signal`, because the server can have the room
+ * already, and only its answer names the room. That room then closes, whatever the page opened meanwhile.
+ */
+export async function openRoom(options: RoomOptions, signal: AbortSignal): Promise<RallarRoomSession> {
+    signal.throwIfAborted();
+    const opened = Promise.withResolvers<RallarRoomSession>();
+    signal.addEventListener('abort', () => opened.reject(signal.reason), { once: true });
+    void createRoom(options).then(async (room) => {
+        if (signal.aborted) {
+            await rallar.rooms.archive(room.roomRef);
+        }
+        else {
+            opened.resolve(room);
+        }
+    }).catch(opened.reject);
+    return await opened.promise;
 }
+
+/** Leaves no room behind that the server created and the page could not enter. */
+async function createRoom({ game, playerCount, joinMode }: RoomOptions): Promise<RallarRoomSession> {
+    try {
+        const created = await rallar.rooms.create({
+            ...scope,
+            displayName: game.name,
+            metadata: { gameId: game.id, rulesVersion: game.version, playerCount },
+            joinMode,
+            directoryListing: 'unlisted',
+            maxMembers: playerCount,
+            maxSpectators: 0,
+            maxSessionsPerMember: 1
+        });
+        return rallar.rooms.session(created.group);
+    }
+    catch (cause) {
+        const error = toError(cause);
+        if (isCreatedRoomFailure(error)) {
+            await rallar.rooms.archive(error.joinedRoom.group);
+        }
+        throw error;
+    }
+}
+
+function isCreatedRoomFailure(error: Error): error is RallarRoomJoinPartialFailureError {
+    return error.name === 'RallarRoomJoinPartialFailureError';
+}
+
 export async function createTable(
     game: TableRoom['game'],
     signal: AbortSignal,
     playerCount = 2
 ): Promise<Either<string, TableRoom>> {
-    const room = await openRoom({ game, playerCount, joinMode: 'code' });
+    const room = await openRoom({ game, playerCount, joinMode: 'code' }, signal);
     try {
         const code = await rallar.rooms.rotateJoinCode(room.roomRef, { signal });
         const link = toRoomEntryUrl(invitationBase().href, {

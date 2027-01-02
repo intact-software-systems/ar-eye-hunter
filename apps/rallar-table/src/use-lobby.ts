@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { needsInvitationCode } from '@shared-web/browser/auth/to-sign-in-failure.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 import type { TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -129,8 +130,8 @@ function useAccountEntry({ run, setUser, setError, open }: AccountEntryPort) {
             setAsksInvitationCode((asked) => asked || (left !== undefined && needsInvitationCode(left)));
             setUser(right);
             const visit = gameNightNavigation.friendTable;
-            if (right && visit?.principalId) {
-                // The sign-in of this table ended, and the page still knows the way back.
+            if (right && visit && visit.principalId === rallar.session()?.clientId) {
+                // The sign-in of this player ended at the table, and the page still knows the way back.
                 open(await resumeTable(visit, signal));
             }
         }, 'Signed in, but the connection failed. Try again.');

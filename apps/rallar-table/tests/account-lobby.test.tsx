@@ -5,10 +5,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { PlayedRoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
-import { rallar, type RallarRoomSession } from '@shared-web/browser/rallar.ts';
+import {
+    rallar,
+    type RallarCreateRoomInput,
+    type RallarRoomJoinPartialFailureError,
+    type RallarRoomSession
+} from '@shared-web/browser/rallar.ts';
 import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { createApiMutationDenial } from '../../../packages/tests/shared-web/api/create-api-mutation-denial.ts';
 
 import { FriendLobby } from '../src/friend-lobby.tsx';
@@ -46,23 +51,17 @@ let snapshot: GroupSnapshot;
 /** The rooms that the server holds open. */
 let open: string[];
 let endSession: () => void;
+let isLocked: boolean;
 
 beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    vi.stubGlobal('navigator', {
-        locks: {
-            request: async (_name: string, _options: object, hold: (lock: object) => Promise<void>) => await hold({})
-        }
-    });
+    vi.stubGlobal('navigator', { locks: { request: requestLock } });
+    isLocked = false;
     account = 'ada';
     snapshot = tableOf({ sessionIds: ['ada'] });
     open = ['table'];
     list.view = waiting;
-    const room = {
-        roomRef: { ...scope, groupId: 'table' },
-        refresh: async () => room,
-        snapshot: () => snapshot
-    } as Partial<RallarRoomSession> as RallarRoomSession;
+    const room = roomOf('table');
     vi.spyOn(rallar, 'setup').mockResolvedValue({} as Awaited<ReturnType<typeof rallar.setup>>);
     vi.spyOn(rallar, 'isConnected').mockReturnValue(true);
     vi.spyOn(rallar, 'session').mockImplementation(() =>
@@ -82,11 +81,11 @@ beforeEach(() => {
         return () => {};
     });
     vi.spyOn(rallar.rooms, 'onChange').mockReturnValue(() => {});
-    vi.spyOn(rallar.rooms, 'session').mockReturnValue(room);
+    vi.spyOn(rallar.rooms, 'session').mockImplementation((ref) => roomOf((ref as GroupRef).groupId));
     vi.spyOn(rallar.rooms, 'enter').mockResolvedValue(room);
     vi.spyOn(rallar.rooms, 'join').mockImplementation(async () => snapshot);
-    vi.spyOn(rallar.rooms, 'archive').mockImplementation(async () => {
-        open = [];
+    vi.spyOn(rallar.rooms, 'archive').mockImplementation(async (ref) => {
+        open = open.filter((groupId) => groupId !== (ref as GroupRef).groupId);
         return snapshot;
     });
     container = document.createElement('div');
@@ -101,6 +100,30 @@ afterEach(async () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
+
+/** As Web Locks: one holder at a time. Nobody here waits for the next turn. */
+async function requestLock(_name: string, options: LockOptions, hold: (lock: object | null) => Promise<void>) {
+    if (isLocked) {
+        await (options.ifAvailable ? hold(null) : new Promise(() => {}));
+        return;
+    }
+    isLocked = true;
+    try {
+        await hold({});
+    }
+    finally {
+        isLocked = false;
+    }
+}
+
+function roomOf(groupId: string): RallarRoomSession {
+    const room: Partial<RallarRoomSession> = {
+        roomRef: { ...scope, groupId },
+        refresh: async () => roomOf(groupId),
+        snapshot: () => snapshot
+    };
+    return room as RallarRoomSession;
+}
 
 async function openLobby(options: { readonly link?: string; readonly game?: TableRoom['game']; }) {
     await act(async () =>
@@ -165,6 +188,17 @@ it('leads the player whose sign-in ended at the table through the account form b
     expect(open).toEqual(['table']);
 });
 
+it('keeps the way back of a player whose sign-in ended when another account signs in', async () => {
+    await joinWithLink();
+    await act(async () => endSession());
+    fill('username', 'ben');
+    fill('password', 'secret');
+    await press('Sign in');
+    expect(container.textContent).toContain('Signed in as ben');
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(gameNightNavigation.friendTable).toEqual({ groupId: 'table', principalId: 'ada', series: '' });
+});
+
 it('opens the account form for a player who created the table from the page of its game', async () => {
     gameNightNavigation.rememberFriendTable({ groupId: 'table', principalId: 'ada', series: '' });
     await openLobby({ game: checkers });
@@ -172,23 +206,44 @@ it('opens the account form for a player who created the table from the page of i
     expect(container.querySelector<HTMLInputElement>('input[name=username]')?.closest('details')).toBeNull();
 });
 
-it('closes the table that the server created while the player left', async () => {
-    const answered = Promise.withResolvers<void>();
-    vi.spyOn(rallar.rooms, 'rotateJoinCode').mockImplementation(async (_room, options) => {
-        options?.signal?.throwIfAborted();
-        return { joinCode: 'code' } as Awaited<ReturnType<typeof rallar.rooms.rotateJoinCode>>;
-    });
-    vi.spyOn(rallar.rooms, 'create').mockImplementation(async (input) => {
-        open = ['created'];
-        await answered.promise;
+it('opens friend play again while the server still creates a table, and then closes only that one', async () => {
+    const answered = Promise.withResolvers<GroupSnapshot>();
+    vi.spyOn(rallar.rooms, 'rotateJoinCode')
+        .mockResolvedValue({ joinCode: 'code' } as Awaited<ReturnType<typeof rallar.rooms.rotateJoinCode>>);
+    vi.spyOn(rallar.rooms, 'create').mockImplementationOnce(async (input) => {
+        const created = await answered.promise;
         // The answer to a request that the page gave up never reaches it.
-        (input as { readonly signal?: AbortSignal; }).signal?.throwIfAborted();
-        return snapshot;
+        (input as RallarCreateRoomInput).signal?.throwIfAborted();
+        return created;
+    }).mockImplementation(async () => {
+        open.push('next');
+        return tableOf({ groupId: 'next', sessionIds: ['ada'] });
     });
     await openLobby({ game: checkers });
     await press('Create table');
     await press('← Game library');
-    expect(container.textContent).toBe('Library');
-    await act(async () => answered.resolve());
-    expect(open).toEqual([]);
+    await openLobby({ game: checkers });
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    await press('Create table');
+    open.push('late');
+    await act(async () => answered.resolve(tableOf({ groupId: 'late', sessionIds: ['ada'] })));
+    expect(open).toEqual(['table', 'next']);
+    expect(container.textContent).toContain('Waiting for your friend.');
+});
+
+it('closes a table that the server created but the page could not enter', async () => {
+    vi.spyOn(rallar.rooms, 'create').mockImplementation(async () => {
+        open.push('created');
+        throw Object.assign(
+            new Error('Joined the room, but entering it failed.'),
+            {
+                name: 'RallarRoomJoinPartialFailureError',
+                joinedRoom: tableOf({ groupId: 'created' })
+            } satisfies Pick<RallarRoomJoinPartialFailureError, 'name' | 'joinedRoom'>
+        );
+    });
+    await openLobby({ game: checkers });
+    await press('Create table');
+    expect(container.querySelector('[role=alert]')?.textContent).toBe('Could not create the table. Try again.');
+    expect(open).toEqual(['table']);
 });

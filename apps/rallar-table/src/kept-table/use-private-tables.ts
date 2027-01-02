@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { guestRoomProofKey } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
 import { readGuestEventAccess } from '@shared-web/browser/rooms/events/guest-event-access.ts';
 
-import { forgetRoomVisit, useDatedRoomVisits, type RoomVisit } from '../game-night/game-night-visits.ts';
+import { useDatedRoomVisits, type RoomVisit } from '../game-night/game-night-visits.ts';
 import { scope } from '../table-participants.ts';
 import type { RunningTable } from './running-tables.ts';
 
@@ -23,10 +23,9 @@ export function usePrivateTables(): readonly RunningTable[] {
     return tables;
 }
 
-/** Undefined when the time of the seat is over. The library then forgets the visit too. */
+/** Undefined when the time of the seat is over by the clock of this device. That can be wrong, so the visit stays. */
 async function readPrivateTable({ groupId, atEpochMs }: RoomVisit): Promise<RunningTable | undefined> {
     if (await isSeatOver(groupId)) {
-        await forgetRoomVisit('friend-table', groupId);
         return undefined;
     }
     return { visit: { groupId, series: '', privateSeat: 'playing' }, openedAtEpochMs: atEpochMs, friend: undefined };

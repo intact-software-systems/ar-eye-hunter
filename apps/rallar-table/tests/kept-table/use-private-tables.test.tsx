@@ -55,7 +55,7 @@ it.each<readonly [string, () => Promise<RoomGuestAccess | null>]>([
     expect(forgetRoomVisit).not.toHaveBeenCalled();
 });
 
-it('forgets a table when the time of its seat is over', async () => {
+it('hides a table whose time is over by the clock of this device, which can be wrong, and keeps the way back', async () => {
     expect(await readLibrary(seatUntil(1))).toBe('');
-    expect(forgetRoomVisit).toHaveBeenCalledWith('friend-table', 'table');
+    expect(forgetRoomVisit).not.toHaveBeenCalled();
 });
