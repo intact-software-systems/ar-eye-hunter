@@ -33,7 +33,7 @@ const destinations: Readonly<Record<'trivia' | 'hearts' | 'checkers', Destinatio
         name: 'Hearts',
         app: 'Cards',
         description: 'Four players. Each player opens their own hand in Cards.',
-        resultReady: 'the match in Cards is finished'
+        resultReady: 'the match in Cards is finished and all four pages confirmed its result'
     },
     checkers: {
         name: 'Checkers',

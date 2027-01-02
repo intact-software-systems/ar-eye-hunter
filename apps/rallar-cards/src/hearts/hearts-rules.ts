@@ -16,29 +16,45 @@ export interface TrickState {
     readonly heartsBroken: boolean;
 }
 
-export function computePlayError(state: TrickState, cards: readonly Card[], card: Card): string | undefined {
-    if (!cards.includes(card)) {
-        return 'Choose a card in your hand.';
-    }
-    const lead = state.trick[0];
-    if (!lead) {
-        if (state.tricksPlayed === 0 && card !== '♣2') {
-            return 'Open with the 2 of clubs.';
-        }
-        if (!state.heartsBroken && card.startsWith('♥') && cards.some((other) => !other.startsWith('♥'))) {
-            return 'Hearts are unbroken. Lead another suit.';
-        }
-        return undefined;
-    }
+/** A rule against a card, which holds while the hand has one of the cards that `isBetter` names. */
+interface PlayRule {
+    readonly error: string;
+    readonly isBetter: (card: Card) => boolean;
+}
 
+/** Every rule against this card at this point of the hand. Everyone sees the trick, so everyone finds the same rules. */
+export function findPlayRules(state: TrickState, card: Card): readonly PlayRule[] {
+    const lead = state.trick[0];
+    const isFirstTrick = state.tricksPlayed === 0;
+    if (!lead) {
+        if (isFirstTrick && card !== '♣2') {
+            return [{ error: 'Open with the 2 of clubs.', isBetter: (other) => other === '♣2' }];
+        }
+        return !state.heartsBroken && card.startsWith('♥')
+            ? [{
+                error: 'Hearts are unbroken. Lead another suit.',
+                isBetter: (other) => !other.startsWith('♥')
+            }]
+            : [];
+    }
     const suit = lead.card[0];
-    if (card[0] !== suit && cards.some((other) => other[0] === suit)) {
-        return `Follow suit with ${suitNames[suit]}.`;
+    const rules: PlayRule[] = [];
+    if (card[0] !== suit) {
+        rules.push({ error: `Follow suit with ${suitNames[suit]}.`, isBetter: (other) => other[0] === suit });
     }
-    if (state.tricksPlayed === 0 && computePenalty(card) > 0 && cards.some((other) => computePenalty(other) === 0)) {
-        return 'Save penalty cards until after the first trick.';
+    if (isFirstTrick && computePenalty(card) > 0) {
+        rules.push({
+            error: 'Save penalty cards until after the first trick.',
+            isBetter: (other) => computePenalty(other) === 0
+        });
     }
-    return undefined;
+    return rules;
+}
+
+export function computePlayError(state: TrickState, cards: readonly Card[], card: Card): string | undefined {
+    return cards.includes(card)
+        ? findPlayRules(state, card).find(({ isBetter }) => cards.some(isBetter))?.error
+        : 'Choose a card in your hand.';
 }
 
 export function computePenalty(card: Card): number {

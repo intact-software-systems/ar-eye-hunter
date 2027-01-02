@@ -1601,3 +1601,38 @@ schema-and-capabilities.md describes the field, the rallar.browser.rejoin diagno
 Verification:
 npx vitest run packages/tests/shared-test/rallar-browser-runtime/rejoin-after-suspension.test.ts packages/tests/shared-test/rallar-browser-runtime/messaging.test.ts packages/tests/shared-test/rallar-browser-runtime/delivery.test.ts
 ```
+
+```text
+Title: a connect may ask again for its room join, and comes back from a page hidden meanwhile
+Date: 2027-01-01
+Owner: rallar-bb-test hosted runs of 50 to 100 players
+
+Change type:
+- Compatible optional addition (a page-validated connect field, a field of five page events and one diagnostic)
+
+Affected schemas:
+- None: the recipe schema and the control validator treat rtc.connect.rallar as a free record, and no result value
+  changes
+
+Old shape:
+A connect asked for its room join once. A connect with rejoin 'after-suspension' failed when its page was hidden
+meanwhile.
+
+New shape:
+rtc.connect.rallar.roomJoinAttempts may be a whole number of at least 1. The room-join phase events of a connect state
+data.roomJoin { answered503, askedAgain, durationMs }, as do rallar.browser.rejoin.attempt_failed and completed. With rejoin 'after-suspension' a connect that failed on a page
+hidden or offline meanwhile states rallar.browser.rejoin.connect_interrupted and ends connected once the page is back.
+
+Migration:
+None: a connect that names neither field asks once and fails as before. An agent built before this change ignores the
+new one.
+
+Golden corpus updates:
+None.
+
+Prompt/documentation updates:
+schema-and-capabilities.md describes the field, data.roomJoin and the new diagnostic.
+
+Verification:
+npx vitest run packages/tests/shared-test/rallar-browser-runtime/room-join-attempts.test.ts packages/tests/shared-test/rallar-browser-runtime/rejoin-after-suspension.test.ts
+```

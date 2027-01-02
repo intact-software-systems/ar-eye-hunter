@@ -4,6 +4,7 @@ import {
     type RoomMoveListWrite
 } from '@shared/api/room-move-lists/compute-room-move-list-change.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
+import type { RoomSharesRecord } from '@shared/api/room-move-lists/room-shares.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
 import { computeRuntimeStateGuardedBatchWrite } from '../../runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
@@ -30,7 +31,13 @@ import {
     type ViewInvalidationPublication
 } from '../websocket/outbox/compute-view-invalidation-publication.ts';
 import type { RoomMoveListRead, RoomMoveListService } from './room-move-list-service.ts';
-import { ROOM_MOVE_LISTS_NAMESPACE, ROOM_MOVES_NAMESPACE, roomMoveStorageKey } from './room-move-list-storage.ts';
+import {
+    ROOM_MOVE_LISTS_NAMESPACE,
+    ROOM_MOVES_NAMESPACE,
+    ROOM_SHARES_NAMESPACE,
+    roomMoveStorageKey,
+    roomSharesStorageKey
+} from './room-move-list-storage.ts';
 
 export interface RoomMoveListMutation {
     /** Set when a list opens: rows a concurrent room deletion has not read must lose to it through the room's own row. */
@@ -54,7 +61,8 @@ export function computeRoomMoveListMutation(
         {
             snapshot: read.room?.group.snapshot ?? null,
             nowEpochMs: read.nowEpochMs,
-            list: read.list?.value ?? null
+            list: read.list?.value ?? null,
+            hidden: { shuffled: read.command.shuffled ?? null, shares: read.shares?.value ?? null }
         },
         read.command,
         read.command.change
@@ -96,7 +104,7 @@ export function computeRoomMoveListMutation(
 
 function computeStorage(
     read: RoomMoveListRead,
-    { list, move }: RoomMoveListWrite,
+    { list, move, shares }: RoomMoveListWrite,
     provenance: readonly RuntimeStateGuardedBatchEffect[]
 ): RuntimeStateConditionalBatch {
     const { roomRef } = read.command;
@@ -110,10 +118,10 @@ function computeStorage(
         ? { ...row, operation: 'insert' }
         : { ...row, operation: 'update', expectedRevision: read.list.entry.revision };
     const moves: readonly RuntimeStateGuardedBatchEffect[] = move === null
-        ? read.replacedMoves.map((entry) => ({
+        ? read.replacedRows.map(({ namespace, entry }) => ({
             effectId: `replaced:${entry.key}`,
             operation: 'delete',
-            namespace: ROOM_MOVES_NAMESPACE,
+            namespace,
             key: entry.key,
             expectedRevision: entry.revision
         }))
@@ -125,11 +133,29 @@ function computeStorage(
             value: JSON.stringify({ roomRef, move }),
             expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
         }];
+    const sharesEffects = shares === null ? [] : [computeSharesEffect(shares, read.shares)];
     return {
         creation: null,
-        batch: computeRuntimeStateGuardedBatchWrite({ guard, effects: [...moves, ...provenance] }),
+        batch: computeRuntimeStateGuardedBatchWrite({ guard, effects: [...moves, ...sharesEffects, ...provenance] }),
         inserts: []
     };
+}
+
+/** A deal inserts its shares and a pass rewrites them. */
+function computeSharesEffect(
+    shares: RoomSharesRecord,
+    stored: RoomMoveListRead['shares']
+): RuntimeStateGuardedBatchEffect {
+    const row = {
+        effectId: 'shares',
+        namespace: ROOM_SHARES_NAMESPACE,
+        key: roomSharesStorageKey(shares.roomRef, shares.deal),
+        value: JSON.stringify(shares),
+        expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
+    };
+    return stored === null
+        ? { ...row, operation: 'insert' }
+        : { ...row, operation: 'update', expectedRevision: stored.entry.revision };
 }
 
 /** One notice for each active member. The receiving sockets are resolved after the commit, so a late joiner is told. */

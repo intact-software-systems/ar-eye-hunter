@@ -15,6 +15,7 @@ import type {
 
 import { RESTORED_SESSION_RALLAR } from '../alm-conformance-session-commands.ts';
 import { computeCommandsTimeoutMs } from '../cell/compute-commands-timeout-ms.ts';
+import { toPauseWait } from '../to-pause-command.ts';
 import { createAlmCohortBarrier } from './create-alm-cohort-barrier.ts';
 import { toAlmCohortCommandPrefix } from './to-alm-cohort-command-prefix.ts';
 
@@ -43,6 +44,16 @@ export interface AlmCohortQueuedTimeouts {
     readonly acceptedLayoutMs: number;
 }
 
+/** When a role's agents connect once the group exists, and how often each may ask for its room join. */
+export interface AlmCohortMemberArrival {
+    /** What this role's agents wait before their connect. */
+    readonly delayMs: number;
+    /** The longest such wait of the cohort, which every role's connected barrier waits out. */
+    readonly lastDelayMs: number;
+    /** The connect's `rallar.roomJoinAttempts`. */
+    readonly roomJoinAttempts: number;
+}
+
 export interface AlmCohortSetupInput {
     readonly group: RallarBlackBoxDistributedGroupRef;
     /** The owner and every member. */
@@ -56,6 +67,7 @@ export interface AlmCohortSetupInput {
      * between the entry and the gathering. One that leaves them uncovered states 0.
      */
     readonly groupCreatedExtraWaitMs: number;
+    readonly memberArrival: AlmCohortMemberArrival;
     readonly almDiagnostics: RallarBlackBoxAlmDiagnostics;
     /** The cohort's name: it names the barriers, and with a role's name that role's commands and connection. */
     readonly scope: string;
@@ -72,6 +84,13 @@ export interface AlmCohortSetupCommands {
     /** The accepted-layout gate, the stable-layout wait and the setup-complete barrier. */
     readonly settling: readonly RallarBlackBoxTestCommand[];
 }
+
+/** Every member connects at once and asks for its room join once. */
+export const ALM_COHORT_ARRIVES_TOGETHER: AlmCohortMemberArrival = {
+    delayMs: 0,
+    lastDelayMs: 0,
+    roomJoinAttempts: 1
+};
 
 /** A readiness whose layout is replaced is read again this soon, since its quiet window may already have elapsed. */
 const LAYOUT_RECHECK_INTERVAL_MS = 500;
@@ -108,11 +127,12 @@ export function createAlmCohortSetupCommands(input: AlmCohortSetupInput, role: A
                 phase: 'group-created',
                 timeoutMs: input.queuedTimeouts.requestMs + input.groupCreatedExtraWaitMs
             }),
-            ...(role === 'member' ? [memberConnect] : []),
+            ...(role === 'member' ? [...createArrivalWaits(input, prefix), memberConnect] : []),
             createAlmCohortBarrier({
                 ...barrier,
                 phase: 'connected',
-                timeoutMs: computeCommandsTimeoutMs([memberConnect], 'the connected barrier')
+                timeoutMs: input.memberArrival.lastDelayMs +
+                    computeCommandsTimeoutMs([memberConnect], 'the connected barrier')
             }),
             createAudienceWait(input, prefix)
         ],
@@ -192,6 +212,11 @@ function createSignInCommand(input: AlmCohortSetupInput, prefix: string): Rallar
     };
 }
 
+function createArrivalWaits(input: AlmCohortSetupInput, prefix: string): readonly RallarBlackBoxTestCommand[] {
+    const { delayMs } = input.memberArrival;
+    return delayMs === 0 ? [] : [toPauseWait(`${prefix}-arrival`, delayMs)];
+}
+
 /**
  * Only a member connects after a peer exists: the owner's readiness would wait on members the barrier still holds.
  * The runtime connects under the connect's own timeout and only then waits for readiness under the readiness's, so the
@@ -228,6 +253,10 @@ function createConnectCommand(
             almDiagnostics: input.almDiagnostics,
             username: '{auth.username}',
             timeoutMs: input.queuedTimeouts.requestMs,
+            // The owner joins alone. One attempt is the default, which a connect does not state.
+            ...(readiness === undefined || input.memberArrival.roomJoinAttempts === 1
+                ? {}
+                : { roomJoinAttempts: input.memberArrival.roomJoinAttempts }),
             ...input.channel
         }
     };
