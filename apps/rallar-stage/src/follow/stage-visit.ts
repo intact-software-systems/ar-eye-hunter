@@ -20,7 +20,7 @@ export namespace StageVisit {
     export type State =
         | { readonly phase: 'opening'; }
         | { readonly phase: 'asks-name'; readonly refusal: JoinRefusal | undefined; readonly isJoining: boolean; }
-        | { readonly phase: 'following'; readonly view: ShowFollower.State; }
+        | { readonly phase: 'following'; readonly follower: ShowFollower; readonly view: ShowFollower.State; }
         | { readonly phase: 'over'; }
         /** This browser could not go on, for example because it keeps nothing for the page. */
         | { readonly phase: 'failed'; };
@@ -58,10 +58,6 @@ export class StageVisit {
 
     join(displayName: string): Promise<void> {
         return this.attempt(() => this.takeSeat(displayName));
-    }
-
-    reconnect(): void {
-        this.follower?.reconnect();
     }
 
     isFollowing(roomId: string): boolean {
@@ -148,7 +144,7 @@ export class StageVisit {
                     this.endVisit();
                 }
                 else {
-                    this.change({ phase: 'following', view });
+                    this.change({ phase: 'following', follower, view });
                 }
             }
         });

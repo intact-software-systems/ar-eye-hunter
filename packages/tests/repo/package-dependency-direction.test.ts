@@ -40,6 +40,23 @@ const ALIAS_BY_PACKAGE: Readonly<Record<string, string>> = {
     'relic-hunters': '@relic-hunters'
 };
 
+const API_PACKAGES = ['packages/shared', 'packages/shared-server', 'packages/shared-graph'];
+
+// Temporary (RM19): files outside api-v1 and its packages that they still import. Delete a line
+// together with its last import, and delete this list when it is empty. The rule below stays.
+const REMAINING_OUTSIDE_IMPORTS: readonly string[] = [
+    'apps/rallar-cards/public-description.ts',
+    'apps/rallar-cards/server/eights-game.ts',
+    'apps/rallar-cards/server/hearts-game.ts',
+    'apps/rallar-cards/src/card-seats.ts',
+    'apps/rallar-game-night/night-event-policy.ts',
+    'apps/rallar-party/server/sketch-game.ts',
+    'apps/rallar-party/server/trivia-game.ts',
+    'apps/rallar-party/sketch.ts',
+    'apps/rallar-party/trivia.ts',
+    'scripts/public-apps/public-root.ts'
+];
+
 function readSourceFiles(directory: string): string[] {
     const entries = readdirSync(path.join(repoRoot, directory), { withFileTypes: true });
     return entries.flatMap((entry) => {
@@ -65,6 +82,37 @@ function readImportedSpecifiers(filePath: string): readonly string[] {
         ...analysis.exports.flatMap((entry) => entry.specifier ? [entry.specifier] : []),
         ...analysis.dynamicImports.flatMap((entry) => entry.specifier ? [entry.specifier] : [])
     ];
+}
+
+/** Where each bare name of repository code leads: workspace package names first, then the tsconfig aliases. */
+function readRepositoryDirectoryByName(): ReadonlyMap<string, string> {
+    const workspaces = ['apps', 'packages']
+        .flatMap((parent) => readdirSync(path.join(repoRoot, parent)).map((name) => `${parent}/${name}`))
+        .filter((directory) => existsSync(path.join(repoRoot, directory, 'package.json')))
+        .map((directory) => [String(readJsonObject(`${directory}/package.json`).name), directory] as const);
+    const aliases = ['tsconfig.json', 'apps/api-v1/tsconfig.json'].flatMap((configPath) => {
+        const { paths } = requireObject(readJsonObject(configPath).compilerOptions);
+        return Object.entries(requireObject(paths)).map(([alias, targets]) =>
+            [
+                alias.replace(/\/\*$/u, ''),
+                path.join(path.dirname(configPath), String(targets).replace(/\/\*$/u, ''))
+            ] as const
+        );
+    });
+    return new Map([...workspaces, ...aliases]);
+}
+
+/** The repository path an import leads to, or undefined for an npm package or a runtime built-in. */
+function resolveRepositoryPath(
+    importer: string,
+    specifier: string,
+    directoryByName: ReadonlyMap<string, string>
+): string | undefined {
+    if (specifier.startsWith('.')) {
+        return path.join(path.dirname(importer), specifier);
+    }
+    const named = [...directoryByName].find(([name]) => specifier === name || specifier.startsWith(`${name}/`));
+    return named && path.join(named[1], specifier.slice(named[0].length));
 }
 
 function toAllowedAliases(packageName: string, filePath: string): ReadonlySet<string> {
@@ -172,18 +220,31 @@ describe('package dependency direction', () => {
         }
     );
 
-    // packages/shared-test ships products (the black-box runner); packages/tests is test code only.
-    // A test may use either, but application source may reach neither.
-    it('keeps api-v1 application source free of test code and test products', () => {
-        const offenders = readSourceFiles('apps/api-v1/src')
-            .filter((filePath) => {
-                const source = readFileSync(path.join(repoRoot, filePath), 'utf8');
-                return source.includes('packages/shared-test') || source.includes('packages/tests');
+    it('keeps app code out of api-v1 and the packages it is built from', () => {
+        const directoryByName = readRepositoryDirectoryByName();
+        const allowedDirectories = ['apps/api-v1', ...API_PACKAGES];
+        const outsideImports = ['apps/api-v1/src', ...API_PACKAGES].flatMap(readSourceFiles).flatMap((importer) =>
+            readImportedSpecifiers(importer).flatMap((specifier) => {
+                const target = resolveRepositoryPath(importer, specifier, directoryByName);
+                return target && !allowedDirectories.some((directory) => target.startsWith(`${directory}/`))
+                    ? [{ importer, target }]
+                    : [];
             })
-            .toSorted();
+        );
+        const importedTargets = new Set(outsideImports.map(({ target }) => target));
 
-        expect(offenders).toEqual([]);
-    });
+        expect(
+            {
+                newImports: outsideImports
+                    .filter(({ target }) => !REMAINING_OUTSIDE_IMPORTS.includes(target))
+                    .map(({ importer, target }) => `${importer} imports ${target}`),
+                staleLines: REMAINING_OUTSIDE_IMPORTS.filter((target) => !importedTargets.has(target))
+            },
+            'Rallar Server holds no app code (RM19). newImports: remove the import, do not add it to ' +
+                'REMAINING_OUTSIDE_IMPORTS; for a file already listed there, write the import with its file extension. ' +
+                'staleLines: nothing imports the file any more, delete its line there'
+        ).toEqual({ newImports: [], staleLines: [] });
+    }, 20_000);
 });
 
 function readJsonObject(filePath: string): ApiJsonObject {

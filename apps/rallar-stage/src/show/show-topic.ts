@@ -3,7 +3,7 @@ import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 
 export const STAGE_SCOPE: GroupScope = { applicationId: 'rallar-stage', workspaceId: 'default' };
 
-/** Also read by `scripts/start-rallar.ts`, which declares this one topic to the local server. */
+/** The start of the name makes it a topic with rights on every server (D1515). */
 export const SHOW_TOPIC_ID = 'room.granted.stage.show';
 
 export function toShowChannel(roomRef: GroupRef): RallarRoomMessageChannelDefinition {
