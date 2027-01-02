@@ -36,6 +36,7 @@ import {
     useLocalPath,
     type TableSelection
 } from './local/use-local-path.tsx';
+import { answerFriendPlayQuestion } from './online/hold-friend-play.ts';
 import './table.css';
 
 const Diagnostics = import.meta.env.VITE_TABLE_DIAGNOSTICS === 'true'
@@ -217,6 +218,7 @@ function Library({ setCurrent, openTable, visits }: Pick<ScreenProps, 'setCurren
         </GameLibrary>
     );
 }
+answerFriendPlayQuestion();
 void startTableWorker();
 const root = createRoot(document.getElementById('root')!);
 const query = new URLSearchParams(location.search);

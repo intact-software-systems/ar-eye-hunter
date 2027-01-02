@@ -6,6 +6,7 @@ import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import type { HeldTable } from './kept-table/held-table.ts';
 import { resumeTable } from './kept-table/resume-table.ts';
 import { friendPlayLock } from './online/friend-play-lock.ts';
+import { holdFriendPlay } from './online/hold-friend-play.ts';
 import { startAccount, type TableRoom } from './table-room.ts';
 
 interface LobbySession {
@@ -79,9 +80,9 @@ async function requestSession(
             return;
         }
         if (lock) {
-            return holdSession();
+            return holdFriendPlay(holdSession);
         }
         setError('Friend play is already open in another tab. Waiting for it to close.');
-        return navigator.locks.request(friendPlayLock, { signal }, holdSession);
+        return navigator.locks.request(friendPlayLock, { signal }, () => holdFriendPlay(holdSession));
     });
 }

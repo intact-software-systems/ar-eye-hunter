@@ -8,7 +8,7 @@ import {
     toTurnAlertNotification,
     TURN_ALERT_SHOWN
 } from '../kept-table/turn-alerts/turn-alert-click.ts';
-import { friendPlayLock } from '../online/friend-play-lock.ts';
+import { FRIEND_PLAY_QUESTION, friendPlayLock } from '../online/friend-play-lock.ts';
 import { isTableRoom } from '../table-participants.ts';
 import { alertSupport } from './alert-support.ts';
 
@@ -66,7 +66,7 @@ self.addEventListener('notificationclick', (event) => {
         event.waitUntil(openMatchCall(message.clientId, message.tag));
     }
     else if (isTurnAlert(message)) {
-        event.waitUntil(openTurnAlertClick(toAlertClick(message)));
+        event.waitUntil(openTurnAlertClick({ ...toAlertClick(message), windows: readFriendPlayWindows }));
     }
     else if (message?.type === 'rallar-court-ready') {
         event.waitUntil(openCourtAlertClick(toAlertClick<CourtAlertMessage>(message)));
@@ -139,14 +139,43 @@ async function showTableNotification({ title, options }: TableNotification) {
     }
 }
 
-/** The tab that holds friend play comes first, because no other tab can open the table. A TV screen has no seats. */
+/** A TV screen has no seats. */
 async function readWindows() {
     const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    return tabs.filter(({ url }) => !['display', 'station'].some((screen) => new URL(url).searchParams.has(screen)));
+}
+
+/** The tab that holds friend play comes first, because no other tab can open the table. */
+async function readFriendPlayWindows() {
+    const tabs = await readWindows();
     const { held = [] } = await self.navigator.locks.query();
-    const holder = held.find(({ name }) => name === friendPlayLock)?.clientId;
-    return tabs
-        .filter(({ url }) => !['display', 'station'].some((screen) => new URL(url).searchParams.has(screen)))
-        .toSorted((a, b) => Number(b.id === holder) - Number(a.id === holder));
+    if (!held.some(({ name }) => name === friendPlayLock)) {
+        return tabs;
+    }
+    const holder = await findFriendPlayHolder(tabs);
+    return holder ? [holder, ...tabs.filter((tab) => tab !== holder)] : tabs;
+}
+
+/** The lock names its holder by another id than the worker does, so the tabs answer for themselves. A sleeping one holds no lock. */
+async function findFriendPlayHolder(tabs: readonly WindowClient[]): Promise<WindowClient | undefined> {
+    const holder = Promise.withResolvers<WindowClient | undefined>();
+    void Promise.all(tabs.map(async (tab) => {
+        if (await holdsFriendPlay(tab)) {
+            holder.resolve(tab);
+        }
+    })).then(() => holder.resolve(undefined));
+    return await holder.promise;
+}
+
+async function holdsFriendPlay(tab: WindowClient): Promise<boolean> {
+    const answer = Promise.withResolvers<boolean>();
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => {
+        answer.resolve(data === true);
+        port1.close();
+    };
+    tab.postMessage(FRIEND_PLAY_QUESTION, [port2]);
+    return await answer.promise;
 }
 
 async function repairLibrary(response: Response) {
