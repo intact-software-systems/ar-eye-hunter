@@ -38,6 +38,8 @@ export interface HeartsMatch {
     readonly winner: Seat | null;
 }
 
+const handSize = 13;
+
 const newMatch: HeartsMatch = {
     phase: 'deal',
     handNumber: 0,
@@ -67,7 +69,7 @@ export function findHeartsDeal(moves: readonly RoomMoveList.Move[]): number | nu
 
 /** The only deal that counts next. */
 export function computeNextHeartsDeal({ handNumber }: HeartsMatch): RoomDeal {
-    return { values: deck, pass: toPassRule(createHeartsTable(handNumber + 1)) };
+    return { values: deck, handSize, pass: toPassRule(createHeartsTable(handNumber + 1)) };
 }
 
 /** What a seat must lack to play this card now. Cards already played do not matter, because everyone saw them. */
@@ -97,11 +99,19 @@ function applyMove(match: HeartsMatch, move: RoomMoveList.Move): HeartsMatch {
 }
 
 /** Later deals of the same hand do not count, so nobody who saw a bad hand can deal again. */
-function applyDeal(match: HeartsMatch, number: number, { values, pass }: RoomDeal): HeartsMatch {
+function applyDeal(match: HeartsMatch, number: number, dealt: RoomDeal): HeartsMatch {
     const handNumber = match.handNumber + 1;
     const table = createHeartsTable(handNumber);
-    return isDeck(values) && jsonEquals(pass, toPassRule(table))
-        ? { ...match, phase: pass ? 'pass' : 'play', handNumber, deal: number, table, passedSeats: [], playedCards: [] }
+    return isDeck(dealt.values) && dealt.handSize === handSize && jsonEquals(dealt.pass, toPassRule(table))
+        ? {
+            ...match,
+            phase: dealt.pass ? 'pass' : 'play',
+            handNumber,
+            deal: number,
+            table,
+            passedSeats: [],
+            playedCards: []
+        }
         : match;
 }
 
@@ -117,7 +127,7 @@ function applyPlay(match: HeartsMatch, move: RoomMoveList.Move): HeartsMatch {
     }
     const table = computeTable(match.table, { seat: toSeat(move), card });
     const played = { ...match, table, playedCards: [...match.playedCards, card] };
-    if (table.tricksPlayed < 13) {
+    if (table.tricksPlayed < handSize) {
         return played;
     }
     const { hand, total, winner } = computeScores(table.penalties, match.scores);

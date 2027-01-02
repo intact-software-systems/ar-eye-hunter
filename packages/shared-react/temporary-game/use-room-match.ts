@@ -56,7 +56,7 @@ export function useRoomMatch(
         setOpened({
             actions: {
                 start: () => match.start(),
-                play: (value, proof) => match.play(value, proof),
+                play: (value, facts) => match.play(value, facts),
                 deal: (deal) => match.deal(deal),
                 pass: (deal, values) => match.pass(deal, values),
                 playAgain: () => match.playAgain()

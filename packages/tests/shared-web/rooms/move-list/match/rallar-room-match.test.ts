@@ -65,6 +65,35 @@ it('plays on while the other player is away, who then finds the whole match', as
     expect(valuesOf('ada')).toEqual(['first', 'second', 'third']);
 });
 
+it('shows both pages the same roll, drawn once also when the answer of the move that asked for it was lost', async () => {
+    const [ada] = await court.openBoth();
+    const roll = { dice: 2, sides: 6 };
+    ada.connection = 'loses-answers';
+    ada.hearsNotices = false;
+    ada.match.play('go', { roll });
+    await court.advance(1_000);
+    expect(court.view('ada')).toMatchObject({ ownMove: 'unanswered', moves: [] });
+    ada.connection = 'answers';
+    await court.advance(31_000);
+    ada.read();
+    const [move] = court.view('ben').moves;
+    expect(move).toMatchObject({ seat: 1, value: 'go', roll, rolled: [expect.any(Number), expect.any(Number)] });
+    expect(court.view('ben').moves).toHaveLength(1);
+    expect(court.view('ada')).toMatchObject({ ownMove: null, refusal: null, moves: [move] });
+    expect(new Set(court.sentBy('ada', 'append').map(({ requestId }) => requestId)).size).toBe(1);
+});
+
+it('does not take a move with another roll for its own', async () => {
+    const [ada] = await court.openBoth();
+    ada.hearsNotices = false;
+    const change = { action: 'append', listId: COURT_MATCH_ID, expectedNumber: 1, value: 'go', roll: { dice: 1, sides: 6 } } as const;
+    court.decide({ by: 'ada', change });
+    ada.match.play('go', { roll: { dice: 2, sides: 6 } });
+    await court.advance(1_000);
+    ada.read();
+    expect(court.view('ada')).toMatchObject({ ownMove: null, refusal: 'number-conflict', moves: [{ roll: { dice: 1 } }] });
+});
+
 it('sends an unanswered move again under its request id, so it counts once', async () => {
     const [ada] = await court.openBoth();
     ada.connection = 'unreachable';

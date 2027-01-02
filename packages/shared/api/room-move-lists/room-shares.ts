@@ -1,7 +1,13 @@
 import { Either } from '../../resilience/Either.ts';
 import { requireExactKeys, requirePositiveInteger, requireRecord } from '../exact-object-decoding.ts';
 import type { GroupRef } from '../group-types.ts';
-import { decodeRoomDealTexts, type RoomDeal, type RoomPassRule, type RoomShareProof } from './room-deal.ts';
+import {
+    decodeRoomDealTexts,
+    type RoomDeal,
+    type RoomPassRule,
+    type RoomShareProof,
+    type RoomTake
+} from './room-deal.ts';
 import type { RoomMoveListChange } from './room-move-list-change.ts';
 
 /** What one deal hid. Whoever runs the list keeps it beside the list, and no move, outcome or notice carries it. */
@@ -10,13 +16,15 @@ export interface RoomSharesRecord {
     /** The number of the deal's entry in the list. */
     readonly deal: number;
     readonly pass: RoomPassRule | null;
-    /** What each seat was dealt, in seat order. */
+    /** What each seat was dealt and what it took, in seat order. */
     readonly dealt: readonly (readonly string[])[];
     /** What each seat passed, in seat order; null until it did. */
     readonly passed: readonly (readonly string[] | null)[];
+    /** What no seat has yet, in the order it is taken. */
+    readonly pile: readonly string[];
 }
 
-/** One seat's own view of a deal. `values` changes once, when the last seat has passed. */
+/** One seat's own view of a deal. `values` changes when the last seat has passed and when this seat takes from the pile. */
 export interface RoomShare {
     readonly deal: number;
     readonly values: readonly string[];
@@ -27,6 +35,8 @@ export interface RoomShare {
 export interface RoomHiddenState {
     /** The values of the asked deal in the order they are given out; null for every other change. */
     readonly shuffled: readonly string[] | null;
+    /** The values of the asked roll, which nobody sees before the list takes the move; null for every other change. */
+    readonly rolled: readonly number[] | null;
     /** The shares of the deal that the change names; null when it names none or there is no such deal. */
     readonly shares: RoomSharesRecord | null;
 }
@@ -40,24 +50,24 @@ export interface RoomSharesInput {
     readonly seatCount: number;
 }
 
-/** Every seat gets the same number of values, and a pass must fit a share and leave its seat. */
+/** There is a value to give out, and a pass fits a hand and leaves its seat. */
 export function computeRoomShares(
-    { roomRef, number, deal: { values, pass }, shuffled, seatCount }: RoomSharesInput
+    { roomRef, number, deal: { values, handSize, pass }, shuffled, seatCount }: RoomSharesInput
 ): Either<RoomMoveListChange.Refusal, RoomSharesRecord> {
-    const shareSize = values.length / seatCount;
+    const handedOut = handSize * seatCount;
     if (
-        shareSize === 0 || !Number.isInteger(shareSize) ||
-        pass !== null && (pass.count > shareSize || pass.offset >= seatCount)
+        values.length < Math.max(handedOut, 1) || pass !== null && (pass.count > handSize || pass.offset >= seatCount)
     ) {
-        return Either.ofLeft('uneven-deal');
+        return Either.ofLeft('deal-too-small');
     }
     const seats = Array.from({ length: seatCount }, (_, index) => index);
     return Either.ofRight({
         roomRef,
         deal: number,
         pass,
-        dealt: seats.map((index) => shuffled.slice(index * shareSize, (index + 1) * shareSize)),
-        passed: seats.map(() => null)
+        dealt: seats.map((index) => shuffled.slice(index * handSize, (index + 1) * handSize)),
+        passed: seats.map(() => null),
+        pile: shuffled.slice(handedOut)
     });
 }
 
@@ -77,12 +87,38 @@ export function computeRoomSharesPass(
     return Either.ofRight({ ...shares, passed: shares.passed.with(index, values) });
 }
 
+/** The shares after this seat took the next `count` values of the pile. */
+export function computeRoomSharesTake(
+    shares: RoomSharesRecord | null,
+    seat: number,
+    { count }: RoomTake
+): Either<RoomMoveListChange.Refusal, RoomSharesRecord> {
+    if (shares === null) {
+        return Either.ofLeft('deal-unavailable');
+    }
+    if (isPassOpen(shares)) {
+        return Either.ofLeft('pass-open');
+    }
+    if (count > shares.pile.length) {
+        return Either.ofLeft('pile-empty');
+    }
+    const index = seat - 1;
+    return Either.ofRight({
+        ...shares,
+        dealt: shares.dealt.with(index, [...shares.dealt[index], ...shares.pile.slice(0, count)]),
+        pile: shares.pile.slice(count)
+    });
+}
+
 /** Why a move with this proof is refused, or null when the proof is true. */
 export function findRoomShareProofRefusal(
-    shares: RoomSharesRecord,
+    shares: RoomSharesRecord | null,
     seat: number,
     { holds, lacks }: RoomShareProof
 ): RoomMoveListChange.Refusal | null {
+    if (shares === null) {
+        return 'deal-unavailable';
+    }
     if (isPassOpen(shares)) {
         return 'pass-open';
     }

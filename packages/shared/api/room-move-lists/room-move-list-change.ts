@@ -12,10 +12,11 @@ import { decodeRoomMoveListId } from './decode-room-move-list-id.ts';
 import {
     decodeRoomDeal,
     decodeRoomDealTexts,
-    decodeRoomShareProof,
+    decodeRoomProofAndTake,
     type RoomDeal,
     type RoomPass,
-    type RoomShareProof
+    type RoomShareProof,
+    type RoomTake
 } from './room-deal.ts';
 import {
     decodeRoomMove,
@@ -24,6 +25,7 @@ import {
     ROOM_MOVE_LIST_LIMITS,
     type RoomMoveList
 } from './room-move-list.ts';
+import { decodeRoomRoll, type RoomRoll } from './room-roll.ts';
 
 export namespace RoomMoveListChange {
     export interface Open {
@@ -41,13 +43,23 @@ export namespace RoomMoveListChange {
         readonly value: ApiJsonValue;
         readonly proof?: RoomShareProof;
         /**
+         * Takes values from the pile of a deal into this seat's share, all of them or none. A `proof` beside it names the
+         * same deal and speaks about the share before. Only a list on the server has a pile.
+         */
+        readonly take?: RoomTake;
+        /**
+         * Asks the server to roll dice for this move. It draws the values once the move is fixed, and everyone reads them
+         * in the accepted move. Only a list on the server rolls.
+         */
+        readonly roll?: RoomRoll;
+        /**
          * The seats whose away players the server shall tell about this move; absent when it tells nobody. The mover's
          * page names them, because the server does not know whose turn it is. Only a list on the server takes them.
          */
         readonly alertSeats?: readonly RoomMoveList.Seat['seat'][];
     }
 
-    /** Shuffles the values and gives every seat the same number of them. */
+    /** Shuffles the values and gives every seat `handSize` of them. The rest is the pile. */
     export interface Deal extends RoomDeal {
         readonly action: 'deal';
         readonly listId: string;
@@ -120,12 +132,13 @@ export const ROOM_MOVE_LIST_REFUSALS = [
     'alert-seat-invalid',
     'alerts-need-server',
     'server-only',
-    'uneven-deal',
+    'deal-too-small',
     'deal-unavailable',
     'pass-open',
     'pass-closed',
     'values-not-held',
-    'values-held'
+    'values-held',
+    'pile-empty'
 ] as const;
 
 export function decodeRoomMoveListChange(value: unknown): RoomMoveListChange {
@@ -174,16 +187,26 @@ function decodeAppend(value: unknown): Omit<RoomMoveListChange.Append, 'action' 
     requireExactOptionalKeys({
         value: change,
         required: ['action', 'listId', 'expectedNumber', 'value'],
-        optional: ['proof', 'alertSeats'],
+        optional: ['proof', 'take', 'roll', 'alertSeats'],
         label: 'Room move'
     });
     requirePositiveInteger(change.expectedNumber, 'Expected room move number');
     return {
         expectedNumber: change.expectedNumber,
         value: decodeJsonPayload(change.value, 'move'),
-        ...(change.proof === undefined ? {} : { proof: decodeRoomShareProof(change.proof) }),
+        ...decodeRoomProofAndTake(change),
+        ...(change.roll === undefined ? {} : { roll: decodeAskedRoll(change.roll) }),
         ...(change.alertSeats === undefined ? {} : { alertSeats: decodeAlertSeats(change.alertSeats) })
     };
+}
+
+function decodeAskedRoll(value: unknown): RoomRoll {
+    const roll = decodeRoomRoll(value);
+    const { rollDice, rollSides } = ROOM_MOVE_LIST_LIMITS;
+    if (roll.dice > rollDice || roll.sides > rollSides) {
+        throw new TypeError(`Room roll must be at most ${rollDice} dice with ${rollSides} sides`);
+    }
+    return roll;
 }
 
 function decodeDeal(value: unknown): Omit<RoomMoveListChange.Deal, 'action' | 'listId'> {

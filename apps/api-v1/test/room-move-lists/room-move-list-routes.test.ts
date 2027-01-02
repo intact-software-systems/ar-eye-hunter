@@ -74,18 +74,30 @@ function createRoutes(snapshot: GroupSnapshot, sendsPush = true) {
 }
 
 const append = { action: 'append', listId: 'list-1', expectedNumber: 2, value: { step: 2 } };
+const rolling = { ...append, roll: { dice: 2, sides: 6 } };
 
 test('a change reaches the service under the caller\'s own identity, and a refusal is a typed answer', async () => {
     const routes = createRoutes(createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active'));
     const response = await routes.send(JSON.stringify(append));
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { status: 'refused', code: 'number-conflict' });
-    assert.deepEqual(routes.commands, [{ roomRef, principalId: 'ada', sessionId: 'ada-session', requestId: 'move-list-request-0001', change: append }]);
+    assert.equal((await routes.send(JSON.stringify(rolling))).status, 200);
+    const command = { roomRef, principalId: 'ada', sessionId: 'ada-session', requestId: 'move-list-request-0001' };
+    assert.deepEqual(routes.commands, [{ ...command, change: append }, { ...command, change: rolling }]);
 });
 
 test('a malformed change, page or request id is refused before the service', async () => {
     const routes = createRoutes(createGroupStateRouteSnapshotWithMember('room-1', 'ada', 'active'));
-    for (const body of ['{', '{}', JSON.stringify({ ...append, seat: 1 }), JSON.stringify({ ...append, expectedNumber: 0 })]) {
+    for (
+        const body of [
+            '{',
+            '{}',
+            JSON.stringify({ ...append, seat: 1 }),
+            JSON.stringify({ ...append, expectedNumber: 0 }),
+            JSON.stringify({ ...rolling, rolled: [6, 6] }),
+            JSON.stringify({ ...append, take: { deal: 1, count: 1, values: ['a'] } })
+        ]
+    ) {
         assert.equal((await routes.send(body)).status, 400);
     }
     assert.equal((await routes.send(JSON.stringify(append), { 'x-client-id': 'ada' }, `${path}/requests/short`)).status, 400);

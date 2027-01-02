@@ -75,7 +75,7 @@ it('plays a discard with the cards that the hand must lack for it', async () => 
     // West has the three lowest clubs now and opens; North has only spades and diamonds.
     list.play(1, '♣2');
     const plays: object[] = [];
-    await showRoom(list, 2, { play: (value, proof) => plays.push({ value, proof }) });
+    await showRoom(list, 2, { play: (value, facts) => plays.push({ value, ...facts }) });
     await act(() => container.querySelector<HTMLButtonElement>('[aria-label="Ace of spades"]')?.click());
     const confirm = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Play card');
     await act(() => confirm?.click());

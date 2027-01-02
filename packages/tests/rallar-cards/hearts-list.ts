@@ -112,7 +112,7 @@ export class HeartsList {
             snapshot,
             nowEpochMs: 1_000,
             list: this.record,
-            hidden: { shuffled, shares: this.shares.find((shares) => shares.deal === deal) ?? null }
+            hidden: { shuffled, rolled: null, shares: this.shares.find((shares) => shares.deal === deal) ?? null }
         };
         const player = { roomRef, principalId: players[seat], sessionId: players[seat] };
         const { outcome, write } = computeRoomMoveListChange(state, player, change);

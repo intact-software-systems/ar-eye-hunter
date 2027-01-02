@@ -1641,7 +1641,8 @@ paths:
       summary: Read the caller's own share of a deal
       description: >-
         Answers a current room member who holds a seat in the room's current list, and only with that seat's share. The
-        share after a pass holds what the seat kept and received, once every seat has passed. A member without a seat
+        share after a pass holds what the seat kept and received, once every seat has passed, and then also what the
+        seat takes from the pile. The pile itself is never answered. A member without a seat
         and a former member receive 403. A deal that the current list does not have is a 404.
       security:
         - bearerAuth: []
@@ -1691,7 +1692,9 @@ paths:
         fixes the seats from the players present when the list opens, and assigns each move its number, seat and time.
         It never judges a move, a turn or a result. A refusal is a 200 outcome with a code. An accepted move removes
         the reports made before it. The players' word is the only basis of a result. A deal is shuffled once, so a
-        retry changes no share. The server does not interpret dealt values, and only the read of a share shows one.
+        retry changes no share, and a retried take takes nothing more. The server does not interpret dealt values, and only the read of a share shows one. A
+        move with a `roll` gets its dice from the server, drawn once for its request ID after the move was fixed. The
+        request cannot name the values, and a refusal does not show them.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -11220,7 +11223,9 @@ components:
       type: object
       additionalProperties: false
       required: [number, seat, acceptedAtEpochMs, value]
-      description: One entry of the list. It holds at most one of `dealt`, `passed` and `proof`.
+      description: >-
+        One entry of the list: a deal with `dealt`, a pass with `passed`, or a move. Only a move can have a `proof`, a
+        `take` and a `roll`, in any combination. `roll` and `rolled` come together.
       properties:
         number: { type: integer, minimum: 1, maximum: 2000 }
         seat: { type: integer, minimum: 1, maximum: 32 }
@@ -11231,6 +11236,24 @@ components:
         dealt: { $ref: '#/components/schemas/RoomDeal' }
         passed: { $ref: '#/components/schemas/RoomPass' }
         proof: { $ref: '#/components/schemas/RoomShareProof' }
+        take: { $ref: '#/components/schemas/RoomTake' }
+        roll: { $ref: '#/components/schemas/RoomRoll' }
+        rolled:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { type: integer, minimum: 1, maximum: 100 }
+          description: >-
+            What the server rolled for `roll`, one value from one to `sides` for each of the dice. Every member can read it.
+
+    RoomRoll:
+      type: object
+      additionalProperties: false
+      required: [dice, sides]
+      description: The dice that a player asks the server to roll with a move.
+      properties:
+        dice: { type: integer, minimum: 1, maximum: 20 }
+        sides: { type: integer, minimum: 2, maximum: 100 }
 
     RoomDealTexts:
       type: array
@@ -11250,14 +11273,29 @@ components:
     RoomDeal:
       type: object
       additionalProperties: false
-      required: [values, pass]
+      required: [values, handSize, pass]
       description: A deal as everyone sees it, with the values in the order that the player named them.
       properties:
         values: { $ref: '#/components/schemas/RoomDealTexts' }
+        handSize:
+          type: integer
+          minimum: 0
+          description: How many values each seat gets. The rest is the pile, which nobody sees.
         pass:
           oneOf:
             - $ref: '#/components/schemas/RoomPassRule'
             - type: 'null'
+
+    RoomTake:
+      type: object
+      additionalProperties: false
+      required: [deal, count]
+      description: >-
+        The seat takes this many values from the pile of a deal into its share. Everyone can read the number, and only the
+        seat its values.
+      properties:
+        deal: { type: integer, minimum: 1 }
+        count: { type: integer, minimum: 1 }
 
     RoomPass:
       type: object
@@ -11273,7 +11311,8 @@ components:
       required: [deal, holds, lacks]
       description: >-
         The server takes the move only when the seat's share contains all of `holds` and none of `lacks`. Both are
-        public. The share stays as it is, so a value that was played before is still held.
+        public. The share stays as it is, so a value that was played before is still held. With a `take` in the same move
+        the proof speaks about the share before it.
       properties:
         deal: { type: integer, minimum: 1 }
         holds: { $ref: '#/components/schemas/RoomDealTexts' }
@@ -11382,9 +11421,15 @@ components:
             expectedNumber: { type: integer, minimum: 1 }
             value:
               description: >-
-                A JSON value. It and the proof together hold at most 4096 bytes, and all moves of a list together at
-                most 1048576 bytes.
+                A JSON value. It, the proof, the take and the roll together hold at most 4096 bytes, and all moves of a list
+                together at most 1048576 bytes. A roll counts with its longest values.
             proof: { $ref: '#/components/schemas/RoomShareProof' }
+            take:
+              description: >-
+                All of it or nothing: `pile-empty` refuses more than the pile has left. Before the last pass of the deal it
+                is refused as `pass-open`. A proof beside it names the same deal.
+              $ref: '#/components/schemas/RoomTake'
+            roll: { $ref: '#/components/schemas/RoomRoll' }
             alertSeats:
               type: array
               minItems: 1
@@ -11397,15 +11442,17 @@ components:
                 The server tells a named player who enabled alerts and is away, and sends nothing without a Web Push key.
         - type: object
           additionalProperties: false
-          required: [action, listId, expectedNumber, values, pass]
+          required: [action, listId, expectedNumber, values, handSize, pass]
           description: >-
-            Shuffles the values and gives every seat the same number of them. The entry may hold at most 4096 bytes.
-            `uneven-deal` refuses values that do not divide by the seats and a pass that does not fit.
+            Shuffles the values and gives every seat `handSize` of them. The rest is the pile. The entry may hold at most
+            4096 bytes. `deal-too-small` refuses a deal without values, fewer values than the hands need, and a pass of more
+            values than a hand has or to a seat that the list does not have.
           properties:
             action: { type: string, const: deal }
             listId: { $ref: '#/components/schemas/RoomMoveListId' }
             expectedNumber: { type: integer, minimum: 1 }
             values: { $ref: '#/components/schemas/RoomDealTexts' }
+            handSize: { type: integer, minimum: 0 }
             pass:
               oneOf:
                 - $ref: '#/components/schemas/RoomPassRule'
@@ -11479,12 +11526,13 @@ components:
         - alert-seat-invalid
         - alerts-need-server
         - server-only
-        - uneven-deal
+        - deal-too-small
         - deal-unavailable
         - pass-open
         - pass-closed
         - values-not-held
         - values-held
+        - pile-empty
 
     RoomTurnAlertChange:
       oneOf:

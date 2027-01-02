@@ -11,7 +11,7 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
 import type { GroupMember, GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
-import type { RoomDeal } from '@shared/api/room-move-lists/room-deal.ts';
+import type { RoomDeal, RoomTake } from '@shared/api/room-move-lists/room-deal.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { drawForDeal } from '@shared/random/draw-for-deal.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
@@ -37,7 +37,7 @@ export class RoomMoveListFixture {
     readonly turnAlerts: RoomTurnAlertRepository;
     readonly queue: SqlServerAppInboxTestRuntime;
     readonly service: RoomMoveListService;
-    /** Every draw of a shuffle. */
+    /** Every draw, of a shuffle and of dice. */
     readonly draws: number[] = [];
     private requests = 0;
 
@@ -200,6 +200,10 @@ export class RoomMoveListFixture {
 
     pass(principalId: string, deal: number, values: readonly string[]) {
         return this.run(this.command(principalId, { action: 'pass', listId: 'list-1', deal, values }));
+    }
+
+    take(principalId: string, expectedNumber: number, take: RoomTake) {
+        return this.run(this.command(principalId, { action: 'append', listId: 'list-1', expectedNumber, value: 'take', take }));
     }
 
     report(principalId: string, lastNumber: number, value: ApiJsonValue) {

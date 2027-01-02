@@ -51,12 +51,12 @@ export interface OwnRoomChange {
     readonly isUnanswered: boolean;
 }
 
-/** One deal of one list, before or after the passing. A share differs between the two. */
+/** A deal of one list, and the number of the last entry that changed this seat's share of it. */
 export interface RoomShareVersion {
     readonly listId: string;
     readonly openedAtEpochMs: number;
     readonly deal: number;
-    readonly isPassed: boolean;
+    readonly changedBy: number;
 }
 
 /** What a page knows of its match. */
@@ -157,23 +157,28 @@ export function toNextRoomMatchListId({ openedAtEpochMs }: RoomMoveList): string
     return `match-after-${openedAtEpochMs}`;
 }
 
-/** The share that belongs to the moves shown now; null for a page without a seat and while no deal is in play. */
+/**
+ * The share that belongs to the moves shown now; null for a page without a seat and while no deal is in play. The last
+ * seat's pass changes it, and so does each take of this seat, also from another page and when the rules ignore the move.
+ */
 export function resolveRoomShareVersion(
     state: RoomMatchState,
     { findDeal }: RoomMatchRules
 ): RoomShareVersion | null {
     const { list, moves } = state;
     const deal = findDeal?.(moves) ?? null;
-    if (list === null || deal === null || resolveRoomMatchSeat(state) === null) {
+    const seat = resolveRoomMatchSeat(state);
+    if (list === null || deal === null || seat === null) {
         return null;
     }
-    const rule = moves[deal - 1].dealt?.pass ?? null;
-    const passes = moves.filter(({ passed }) => passed?.deal === deal).length;
+    const passes = moves.filter(({ passed }) => passed?.deal === deal);
+    const lastPass = passes.length === list.seats.length ? passes.at(-1)!.number : deal;
+    const lastTake = moves.findLast((move) => move.seat === seat && move.take?.deal === deal)?.number ?? deal;
     return {
         listId: list.listId,
         openedAtEpochMs: list.openedAtEpochMs,
         deal,
-        isPassed: rule === null || passes === list.seats.length
+        changedBy: Math.max(lastPass, lastTake)
     };
 }
 
@@ -199,7 +204,8 @@ function resolveOwnChange(state: RoomMatchState): RoomMatchState {
         return state;
     }
     const isOwn = request.action === 'append' && taken.seat === seat && jsonEquals(taken.value, request.value) &&
-        jsonEquals(taken.proof, request.proof);
+        jsonEquals(taken.proof, request.proof) && jsonEquals(taken.take, request.take) &&
+        jsonEquals(taken.roll, request.roll);
     // Whoever deals first deals for everyone, so a player whose deal came second has lost nothing.
     return { ...state, ownChange: null, refusal: isOwn || request.action === 'deal' ? null : 'number-conflict' };
 }

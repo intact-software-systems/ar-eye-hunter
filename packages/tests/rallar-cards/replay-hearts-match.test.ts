@@ -119,17 +119,18 @@ describe('Hearts from the public list', () => {
 
     it('takes only the whole deck with the passing of that hand, and only when a hand is due', () => {
         const due = computeNextHeartsDeal(list.match);
-        list.deal({ ...due, values: due.values.slice(4) }, due.values.slice(4));
+        list.deal({ ...due, values: due.values.slice(4), handSize: 12 }, due.values.slice(4));
         list.deal({ ...due, values: due.values.map((card) => card.toLowerCase()) }, due.values);
         list.deal({ ...due, pass: null }, due.values);
         list.deal({ ...due, pass: { count: 3, offset: 3 } }, due.values);
         list.deal({ ...due, pass: { count: 2, offset: 1 } }, due.values);
-        expect(list.moves).toHaveLength(5);
+        list.deal({ ...due, handSize: 12 }, due.values);
+        expect(list.moves).toHaveLength(6);
         expect(list.match).toMatchObject({ phase: 'deal', handNumber: 0 });
         expect(findHeartsDeal(list.moves)).toBeNull();
         list.deal({ ...due, values: due.values.toReversed() });
-        expect(list.match).toMatchObject({ phase: 'pass', handNumber: 1, deal: 6 });
-        expect(findHeartsDeal(list.moves)).toBe(6);
+        expect(list.match).toMatchObject({ phase: 'pass', handNumber: 1, deal: 7 });
+        expect(findHeartsDeal(list.moves)).toBe(7);
     });
 
     it('keeps the first deal of a hand, so nobody who saw a bad hand can deal another', () => {

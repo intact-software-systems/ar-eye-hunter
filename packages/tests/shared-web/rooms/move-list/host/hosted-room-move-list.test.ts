@@ -39,9 +39,19 @@ describe('a list that a browser hosts', () => {
 
     it('hides no values', async () => {
         const room = await openRoom(['ada', 'ben']);
-        const deal = { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], pass: null } as const;
+        const deal = { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], handSize: 1, pass: null } as const;
         expect(await room.answer(room.browser('ben').change(deal, 'deal-request-number-0001'))).toEqual({ status: 'refused', code: 'server-only' });
         await expect(room.browser('ben').list.readShare()).rejects.toThrow(/deals no values/);
+    });
+
+    it('rolls no dice, because the player who hosts could choose them', async () => {
+        const room = await openRoom(['ada', 'ben']);
+        const append = { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'go', roll: { dice: 2, sides: 6 } } as const;
+        for (const player of ['ada', 'ben']) {
+            expect(await room.answer(room.browser(player).change(append, `roll-request-number-${player}`)))
+                .toEqual({ status: 'refused', code: 'server-only' });
+        }
+        expect(valuesOf(room, 'ben')).toEqual([]);
     });
 
     it('sends nothing and reads nothing from the server while no one plays', async () => {

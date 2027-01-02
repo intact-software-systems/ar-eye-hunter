@@ -31,7 +31,7 @@ export interface RoomMoveListState {
     readonly snapshot: GroupSnapshot | null;
     readonly nowEpochMs: number;
     readonly list: RoomMoveListRecord | null;
-    /** Null where the list runs without a place for hidden values: a deal, a pass and a proof are refused there. */
+    /** Null where the list runs without a place for hidden values, which refuses a deal, a pass, a proof, a take and a roll. */
     readonly hidden: RoomHiddenState | null;
 }
 
@@ -39,7 +39,7 @@ export interface RoomMoveListState {
 export interface RoomMoveListWrite {
     readonly list: RoomMoveListRecord;
     readonly move: RoomMoveList.Move | null;
-    /** The shares that a deal made or a pass changed; null for every other change. */
+    /** The shares that a deal made, or that a pass or a take changed; null for every other change. */
     readonly shares: RoomSharesRecord | null;
 }
 

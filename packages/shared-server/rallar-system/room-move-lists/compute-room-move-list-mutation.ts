@@ -63,7 +63,11 @@ export function computeRoomMoveListMutation(
             snapshot: read.room?.group.snapshot ?? null,
             nowEpochMs: read.nowEpochMs,
             list: read.list?.value ?? null,
-            hidden: { shuffled: read.command.shuffled ?? null, shares: read.shares?.value ?? null }
+            hidden: {
+                shuffled: read.command.shuffled ?? null,
+                rolled: read.command.rolled ?? null,
+                shares: read.shares?.value ?? null
+            }
         },
         read.command,
         read.command.change
@@ -151,7 +155,7 @@ function computeAlerts(
     return move === null ? [] : computeRoomTurnAlertSignals({ list, move, consents, serviceId, traceId });
 }
 
-/** A deal inserts its shares and a pass rewrites them. */
+/** A deal inserts its shares, and a pass or a take rewrites them. */
 function computeSharesEffect(
     shares: RoomSharesRecord,
     stored: RoomMoveListRead['shares']

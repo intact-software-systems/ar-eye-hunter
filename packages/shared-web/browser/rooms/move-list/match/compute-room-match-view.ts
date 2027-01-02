@@ -52,7 +52,8 @@ export interface RoomMatchView {
     readonly refusal: RoomMoveListChange.Refusal | null;
     /**
      * What this player's seat holds of the deal in play, as it is after the moves shown. Null while this page reads it,
-     * without a seat, and without such a deal.
+     * which it does again after each change, without a seat, and without such a deal. It can already hold what an entry on
+     * its way to this page adds.
      */
     readonly share: RoomShare | null;
 }

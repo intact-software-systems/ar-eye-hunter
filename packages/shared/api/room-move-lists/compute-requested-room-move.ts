@@ -6,6 +6,7 @@ import type { RoomMoveList } from './room-move-list.ts';
 import {
     computeRoomShares,
     computeRoomSharesPass,
+    computeRoomSharesTake,
     findRoomShareProofRefusal,
     type RoomHiddenState,
     type RoomSharesRecord
@@ -16,7 +17,7 @@ export type RoomMoveRequest = RoomMoveListChange.Append | RoomMoveListChange.Dea
 
 export interface RequestedRoomMove {
     readonly move: RoomMoveList.Move;
-    /** The shares that a deal makes or a pass changes; null for every other move. */
+    /** The shares that a deal makes, and that a pass or a take changes; null for every other move. */
     readonly shares: RoomSharesRecord | null;
 }
 
@@ -31,21 +32,22 @@ export function computeRequestedRoomMove(
     { list, next, hidden }: RoomMoveRequestState,
     change: RoomMoveRequest
 ): Either<RoomMoveListChange.Refusal, RequestedRoomMove> {
-    if (change.action === 'append' && change.proof === undefined) {
+    if (change.action === 'append' && (change.proof ?? change.take ?? change.roll) === undefined) {
         return Either.ofRight({ move: { ...next, value: change.value }, shares: null });
     }
     if (hidden === null) {
         return Either.ofLeft('server-only');
     }
     if (change.action === 'deal') {
-        return computeDealMove({ list, next, hidden }, { values: change.values, pass: change.pass });
-    }
-    if (hidden.shares === null) {
-        return Either.ofLeft('deal-unavailable');
+        return computeDealMove({ list, next, hidden }, {
+            values: change.values,
+            handSize: change.handSize,
+            pass: change.pass
+        });
     }
     return change.action === 'pass'
         ? computePassMove(hidden.shares, next, change)
-        : computeProvedMove(hidden.shares, next, change);
+        : computeServerMove(hidden, next, change);
 }
 
 function computeDealMove(
@@ -65,21 +67,42 @@ function computeDealMove(
 }
 
 function computePassMove(
-    held: RoomSharesRecord,
+    held: RoomSharesRecord | null,
     next: RoomMoveRequestState['next'],
     { deal, values }: RoomMoveListChange.Pass
 ): Either<RoomMoveListChange.Refusal, RequestedRoomMove> {
+    if (held === null) {
+        return Either.ofLeft('deal-unavailable');
+    }
     return computeRoomSharesPass(held, next.seat, values)
         .mapRight((shares) => ({ move: { ...next, value: null, passed: { deal } }, shares }));
 }
 
-function computeProvedMove(
-    held: RoomSharesRecord,
+/** A move with what only the server can add: it checks the claim, then gives from the pile and rolls the dice. */
+function computeServerMove(
+    { shares, rolled }: RoomHiddenState,
     next: RoomMoveRequestState['next'],
-    { value, proof }: RoomMoveListChange.Append
+    { value, proof, take, roll }: RoomMoveListChange.Append
 ): Either<RoomMoveListChange.Refusal, RequestedRoomMove> {
-    const refusal = findRoomShareProofRefusal(held, next.seat, proof!);
-    return refusal === null
-        ? Either.ofRight({ move: { ...next, value, proof }, shares: null })
-        : Either.ofLeft(refusal);
+    const refusal = proof === undefined ? null : findRoomShareProofRefusal(shares, next.seat, proof);
+    if (refusal !== null) {
+        return Either.ofLeft(refusal);
+    }
+    const move: RoomMoveList.Move = {
+        ...next,
+        value,
+        ...(proof && { proof }),
+        ...(take && { take }),
+        ...(roll && { roll, rolled: requireRolledValues(rolled) })
+    };
+    return take === undefined
+        ? Either.ofRight({ move, shares: null })
+        : computeRoomSharesTake(shares, next.seat, take).mapRight((changed) => ({ move, shares: changed }));
+}
+
+function requireRolledValues(rolled: RoomHiddenState['rolled']): readonly number[] {
+    if (rolled === null) {
+        throw new TypeError('A room roll needs its drawn values');
+    }
+    return rolled;
 }

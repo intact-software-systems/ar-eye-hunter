@@ -8,6 +8,6 @@ export const publicDescription = {
 export const cardsScope = { applicationId: 'rallar-cards', workspaceId: 'default' } as const;
 
 /** Names the rules by which every page replays a match. A change of them needs a new version. */
-export const heartsRulesId = publicDescription.id + '.v2';
+export const heartsRulesId = publicDescription.id + '.v3';
 
 export const publicArtwork = '/hearts.webp';

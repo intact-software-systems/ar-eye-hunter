@@ -1,4 +1,8 @@
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
+
 import {
     canonicalStoredGroupSessionIntent,
     GROUP_SESSION_INTENTS_NAMESPACE
@@ -9,9 +13,7 @@ import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-stat
 import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import { decodeJsonWireValue, type JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import {
-    canonicalStoredRoomMove,
     canonicalStoredRoomMoveList,
-    canonicalStoredRoomShares,
     ROOM_MOVE_LISTS_NAMESPACE,
     ROOM_MOVES_NAMESPACE,
     ROOM_SHARES_NAMESPACE
@@ -82,8 +84,8 @@ const RETIREMENT_ROW_CHECKS = new Map<string, RetirementRowCheck>([
     [GROUP_SESSION_RESERVATIONS_NAMESPACE, canonicalStoredGroupSessionReservations],
     [GROUP_CHECKPOINTS_NAMESPACE, canonicalStoredGroupCheckpoint],
     [ROOM_MOVE_LISTS_NAMESPACE, canonicalStoredRoomMoveList],
-    [ROOM_MOVES_NAMESPACE, canonicalStoredRoomMove],
-    [ROOM_SHARES_NAMESPACE, canonicalStoredRoomShares],
+    [ROOM_MOVES_NAMESPACE, validateOwnGroupRow],
+    [ROOM_SHARES_NAMESPACE, validateOwnGroupRow],
     [ROOM_TURN_ALERTS_NAMESPACE, canonicalStoredRoomTurnAlerts],
     [SUBSCRIPTIONS_NAMESPACE, canonicalStoredTopicSubscription],
     [GROUP_LIFECYCLE_POLICIES_NAMESPACE, validateLifecyclePolicy],
@@ -160,6 +162,14 @@ function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, re
             entry.key,
             error instanceof Error ? error.message : 'Invalid retirement child'
         );
+    }
+}
+
+/** Nothing reads a move or a share after its room, so one of an earlier version goes as well. It must name this room. */
+function validateOwnGroupRow({ value }: RuntimeStateEntryValue<JsonWireValue>, ref: GroupRef): void {
+    const { roomRef } = requireRecord(value, 'Row of a room');
+    if (!isSameGroupRef(decodeExactGroupRef(roomRef, 'Row of a room'), ref)) {
+        throw new TypeError('Row belongs to another room');
     }
 }
 

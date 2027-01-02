@@ -7,7 +7,7 @@ import {
     hasEnoughRoomPlayers,
     isPresentRoomPlayer
 } from '@shared/api/room-move-lists/present-room-players.ts';
-import type { RoomDeal, RoomShareProof } from '@shared/api/room-move-lists/room-deal.ts';
+import type { RoomDeal } from '@shared/api/room-move-lists/room-deal.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
@@ -44,6 +44,9 @@ export namespace RallarRoomMatch {
         /** Calls the listener when the room, its players or this page's connection changed. */
         readonly onRoomChange: (listener: () => void) => () => void;
     }
+
+    /** What the list learns of a move besides its value. */
+    export type MoveFacts = Pick<RoomMoveListChange.Append, 'proof' | 'take' | 'roll'>;
 
     export type Options = RallarRoomMoveList.Options & RoomMatchRules;
 }
@@ -109,15 +112,12 @@ export class RallarRoomMatch {
 
     /**
      * Plays this player's move after the moves shown now. `proof` says what it claims about this player's own share, and
-     * the server refuses a false one. Like `deal` and `pass`, it does nothing while an earlier one is on its way.
+     * the server refuses a false one. `take` moves values from a deal's pile into that share. `roll` asks the server for
+     * dice, whose values come with the move as `rolled`. Like `deal` and `pass`, it does nothing while an earlier one is on
+     * its way.
      */
-    play(value: ApiJsonValue, proof?: RoomShareProof): void {
-        this.send((list) => ({
-            action: 'append',
-            ...toNextPlace(list),
-            value,
-            ...(proof === undefined ? {} : { proof })
-        }));
+    play(value: ApiJsonValue, facts: RallarRoomMatch.MoveFacts = {}): void {
+        this.send((list) => ({ action: 'append', ...toNextPlace(list), value, ...facts }));
     }
 
     /** Deals the values. Another player's deal can come first, and then this one is dropped without a word. */
