@@ -347,7 +347,7 @@ it('sends a valid snapshot of a full room in which everybody walks', () => {
     host.advance(tick, idleInput);
     const data = readSnapshot(link.signals[0].data);
     expect(data.players).toHaveLength(16);
-    expect(isTransmission({ epoch: 7, recipient: '', seq: 1, data })).toBe(true);
+    expect(isTransmission({ roomRef: identity.roomRef, epoch: 7, recipient: '', seq: 1, data })).toBe(true);
 });
 
 it('sends a single validated snapshot with distinct controls to fifteen guests', () => {
@@ -361,7 +361,7 @@ it('sends a single validated snapshot with distinct controls to fifteen guests',
     expect(link.signals).toHaveLength(1);
     const { data, to } = link.signals[0];
     expect(to).toBeUndefined();
-    expect(isTransmission({ epoch: 7, recipient: '', seq: 1, data })).toBe(true);
+    expect(isTransmission({ roomRef: identity.roomRef, epoch: 7, recipient: '', seq: 1, data })).toBe(true);
     for (const own of ['guest2', 'guest14']) {
         const guest = new RoomPlay(world, { ...identity, own }, { round: 3, link });
         guest.signal('host', data);
@@ -442,7 +442,7 @@ it('publishes a valid scoreboard after more than sixteen guests take turns in tw
         play.command(id, { kind: 'depart', round: 3 });
     }
     const data = readSnapshot(link.signals.at(-1)!.data);
-    expect(isTransmission({ epoch: 7, seq: 17, recipient: '', data })).toBe(true);
+    expect(isTransmission({ roomRef: identity.roomRef, epoch: 7, seq: 17, recipient: '', data })).toBe(true);
     expect(data.views.map((view) => view.id)).toEqual(['visitor16']);
     expect(data.views[0].game?.scores.map((score) => score.name)).toEqual(['host', 'visitor16']);
 });
@@ -468,5 +468,5 @@ it('only sends camera pose when a guest uses the chase view', () => {
     const { camera } = data.views[0];
     expect(camera.yaw).toBeGreaterThan(0);
     expect(camera).not.toHaveProperty('heading');
-    expect(isTransmission({ epoch: 7, recipient: '', seq: 1, data })).toBe(true);
+    expect(isTransmission({ roomRef: identity.roomRef, epoch: 7, recipient: '', seq: 1, data })).toBe(true);
 });

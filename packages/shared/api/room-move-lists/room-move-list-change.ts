@@ -40,6 +40,11 @@ export namespace RoomMoveListChange {
         readonly expectedNumber: number;
         readonly value: ApiJsonValue;
         readonly proof?: RoomShareProof;
+        /**
+         * The seats whose away players the server shall tell about this move; absent when it tells nobody. The mover's
+         * page names them, because the server does not know whose turn it is. Only a list on the server takes them.
+         */
+        readonly alertSeats?: readonly RoomMoveList.Seat['seat'][];
     }
 
     /** Shuffles the values and gives every seat the same number of them. */
@@ -112,6 +117,8 @@ export const ROOM_MOVE_LIST_REFUSALS = [
     'result-too-large',
     'move-limit',
     'list-too-large',
+    'alert-seat-invalid',
+    'alerts-need-server',
     'server-only',
     'uneven-deal',
     'deal-unavailable',
@@ -167,14 +174,15 @@ function decodeAppend(value: unknown): Omit<RoomMoveListChange.Append, 'action' 
     requireExactOptionalKeys({
         value: change,
         required: ['action', 'listId', 'expectedNumber', 'value'],
-        optional: ['proof'],
+        optional: ['proof', 'alertSeats'],
         label: 'Room move'
     });
     requirePositiveInteger(change.expectedNumber, 'Expected room move number');
     return {
         expectedNumber: change.expectedNumber,
         value: decodeJsonPayload(change.value, 'move'),
-        ...(change.proof === undefined ? {} : { proof: decodeRoomShareProof(change.proof) })
+        ...(change.proof === undefined ? {} : { proof: decodeRoomShareProof(change.proof) }),
+        ...(change.alertSeats === undefined ? {} : { alertSeats: decodeAlertSeats(change.alertSeats) })
     };
 }
 
@@ -205,6 +213,22 @@ export function decodeRoomMoveListOutcome(value: unknown): RoomMoveListChange.Ou
             requireExactKeys(outcome, ['status', 'code'], 'Refused room move list change');
             return { status, code: requireOneOf(outcome.code, ROOM_MOVE_LIST_REFUSALS, 'Room move list refusal') };
     }
+}
+
+function decodeAlertSeats(value: unknown): readonly number[] {
+    const limit = ROOM_MOVE_LIST_LIMITS.seats;
+    if (
+        !Array.isArray(value) || value.length === 0 || value.length > limit || new Set(value).size !== value.length
+    ) {
+        throw new TypeError(`Alerted seats must be 1 to ${limit} different seats`);
+    }
+    for (const seat of value) {
+        requirePositiveInteger(seat, 'Alerted seat');
+        if (seat > limit) {
+            throw new TypeError(`Alerted seat must be at most ${limit}`);
+        }
+    }
+    return value;
 }
 
 /** The general payload limit applies here; the smaller limit of a move or a result is a typed refusal. */

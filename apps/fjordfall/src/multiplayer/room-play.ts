@@ -24,7 +24,7 @@ interface PendingSound {
 
 export namespace RoomPlay {
     export interface Link {
-        send(data: Signal, to?: string): Promise<void | Awaited<ReturnType<RoomLink['send']>>>;
+        send(data: Signal, to?: string): Promise<void>;
         command: RoomLink['command'];
     }
     export interface Options {

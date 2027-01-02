@@ -1626,7 +1626,7 @@
           }
         ]
       },
-      "description": "Temporary room opt-in, bounded grace, empty discovery and Quick Join exclusion, scoped admission, server-owned metadata, deadline rejection, and explicit archival."
+      "description": "Temporary room opt-in, bounded grace, empty discovery and Quick Join exclusion, scoped admission, server-owned metadata, deadline rejection, explicit archival, a room name that stays taken from its purge time, and operator reads that pass over the retired name."
     },
     {
       "id": "api-v1-group-quick-join",
@@ -3220,7 +3220,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 shared move list with two players. The server seats both from their presence and numbers and times each move; a stale number, other rules, a running list and a move after the end each get their own refusal code. A retried move returns its first receipt. One report leaves the result unconfirmed, equal reports agree, and a new list then replaces the finished one. A deal gives each seat a share that only it can read, both seats pass a value, a move's claim about a share is checked, and the shares go with their list."
+      "description": "No-browser API-v1 shared move list with two players. The server seats both from their presence and numbers and times each move; a stale number, other rules, a running list and a move after the end each get their own refusal code. So does a move that asks to alert the mover's own seat; one that names the other seat is accepted, also on this server, which has no Web Push key and therefore answers a turn alert request as unavailable. A retried move returns its first receipt. One report leaves the result unconfirmed, equal reports agree, and a new list then replaces the finished one. A deal gives each seat a share that only it can read, both seats pass a value, a move's claim about a share is checked, and the shares go with their list."
     },
     {
       "id": "api-v1-group-publication-grants",
