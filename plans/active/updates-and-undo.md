@@ -149,6 +149,30 @@ Three migrations came since 1 December. The code before them works with each: `2
 may be empty and `20261222120000` changes a counter's step (both read). Older ones would break the rule below: `20260902150000` rewrites queued rows,
 `20260723170000` makes columns required.
 
+### Caddy asks every second, measured
+
+Run on 2027-01-02 for question 4: the Caddyfile that `write_rallar_role_caddyfile` writes, Caddy 2.11.9, three API processes, PostgreSQL 16, and two players of Dropworks in a browser.
+Each time all servers stopped together for about 6 s and Caddy went on, without a reload.
+
+| Caddy asks | Stops | From the last server's answer to the player's return | The player was away |
+| ---------- | ----: | ---------------------------------------------------- | ------------------- |
+| every 5 s  |     5 | 1.4 to 5.4 s, over 2 s after two of the five         | 7.2 to 11.3 s       |
+| every 1 s  |     5 | 1.3 to 1.7 s                                         | 7.1 to 7.5 s        |
+
+Is the reload at the end of a rollout still needed? It loads the new Caddyfile, so yes. Is its moment still right? The same servers stopped for about 2 s, and `/api/time` was read about every 50 ms:
+
+| Caddy asks | Caddy reloads             | Times | From the last server's answer to the first good read |
+| ---------- | ------------------------- | ----: | ---------------------------------------------------- |
+| every 1 s  | when every server answers |     5 | 0.05 to 0.11 s                                       |
+| every 1 s  | right after the start     |     5 | 0.26 to 0.39 s                                       |
+| every 1 s  | not                       |     5 | at most 0.86 s                                       |
+| every 5 s  | when every server answers |     3 | at most 0.14 s                                       |
+| every 5 s  | right after the start     |     3 | 4.3 s                                                |
+| every 5 s  | not                       |     3 | at once: no question of Caddy fell in the stop       |
+
+So the reload stays where it is. A stop that is shorter than the interval can pass between two questions; then Caddy never takes the servers out of use.
+That is likelier with 5 s than with 1 s, and the price of 5 s is the long wait when a question does fall in the stop.
+
 ## Options
 
 | Option                                                                                                  | Players                                             | Price                                                                                             |
@@ -192,7 +216,9 @@ the form of stored messages stays as the upgrade rule says.
    ([D1516](../../docs/decisions/alm/d1516.md)).
 3. Shall every database change keep the version before it working, so undo always works? **Answered on 2027-01-01: "Yes, for the database"**
    ([D1519](../../docs/decisions/alm/d1519.md)). Stored messages stay outside: undo can lose messages and commands under way.
-4. **May Caddy check the servers' health every second in place of every 5 s?** Withdrawn on 2027-01-01 before it was answered: since slice 3 a rollout gains nothing from it, so the interval stays 5 s.
+4. **May Caddy check the servers' health every second in place of every 5 s?** Asked again on 2027-01-02 ([D1531](../../docs/decisions/alm/d1531.md)). It was withdrawn on 2027-01-01 because since slice 3
+   a rollout gains nothing from it. That still holds, but every other restart of all servers does. Yes (recommended): players are back at most about 1.7 s after the servers, here.
+   No: up to 5.4 s here.
 5. **Shall servers be replaced one after another when the check allows it?** It opens again when players are away for over about 5 s live, or
    when games lose rounds. With slice 3 a rollout left at most 7.8 s without an answer live, with slice 7 at most 5.6 s. How long players were away was not recorded. Here one after another cost a
    player 0.1 to 1.5 s, up to three times; the shorter stop costs 1.6 to 4.0 s once, for much less work. Yes, now. No: the short stop is enough.

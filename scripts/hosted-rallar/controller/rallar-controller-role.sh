@@ -317,7 +317,7 @@ ${RALLAR_API_HOST:-${RALLAR_API_HOST_DEFAULT}} {
 		lb_policy round_robin
 		lb_try_duration 5s
 		health_uri /api/config
-		health_interval 5s
+		health_interval 1s
 $(print_rallar_caller_address_headers)
 	}
 }
