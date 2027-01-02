@@ -857,6 +857,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
         this.liveValues = dependencies.liveValueCarrier && new ALOutboundLiveValues({
             ...dependencies.liveValueCarrier,
             clock: dependencies.clock,
+            random: dependencies.random,
             sendPreparedMessage: dependencies.sendPreparedMessage,
             signAdmittedMessage: dependencies.signAdmittedMessage,
             settlements: (fact) => this.emitSettlement(fact, 'volatile'),

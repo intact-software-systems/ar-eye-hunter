@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage, type ALNackReason } from '@shared/al-contracts/al-control.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS, toALMessageEnvelopeBytes } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type {
@@ -24,6 +25,7 @@ const LIFETIME_MS = 1_000;
 /** Past the next offer of a copy its channel did not take. */
 const RETRIED_MS = 60;
 
+type Channel = ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['sendPreparedMessage'];
 type Signer = ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['signAdmittedMessage'];
 
 interface PageInput {
@@ -32,6 +34,8 @@ interface PageInput {
     readonly sign?: Signer;
     /** Absent, nothing is counted. */
     readonly budget?: ALVolatileSessionBudget;
+    /** What a channel does with a value; absent, it takes the value unless it is closed. */
+    readonly offer?: Channel;
 }
 
 interface Page {
@@ -50,6 +54,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
 });
 
@@ -167,12 +172,11 @@ describe('a live value a page sends', () => {
 
     it.each(
         [
-            { source: 'trusted-server', reason: 'no-route', kind: 'not-handled' },
-            { source: 'trusted-server', reason: 'overloaded', kind: 'not-handled' },
-            { source: 'trusted-server', reason: 'unsupported', kind: 'committed' },
-            { source: 'peer', reason: 'no-route', kind: 'not-handled' }
+            { reason: 'no-route', kind: 'not-handled' },
+            { reason: 'overloaded', kind: 'not-handled' },
+            { reason: 'unsupported', kind: 'committed' }
         ] as const
-    )('has the $reason of a $source answered in memory, also after many values passed on', async ({ source, reason, kind }) => {
+    )('has the $reason of its server answered in memory, also after many values passed on', async ({ reason, kind }) => {
         const page = openPage({ neighbours: ['b'] });
         const value = createValue(1);
         await page.runtime.enqueueIfAbsent(value);
@@ -182,11 +186,20 @@ describe('a live value a page sends', () => {
         const refusal = createRefusal(value, reason);
         const readsBefore = page.durableReads();
 
-        const answers = [await page.runtime.acceptControlMessage(refusal, source), await page.runtime.acceptServerControl(refusal)];
+        const answers = [await page.runtime.acceptControlMessage(refusal, 'trusted-server'), await page.runtime.acceptServerControl(refusal)];
 
         expect(answers[0]).toEqual({ kind });
         expect(page.durableReads()).toBe(readsBefore);
         expect(page.settlements.filter((settled) => settled.kind === 'relay-rejected')).toHaveLength(kind === 'committed' ? 2 : 0);
+    });
+
+    it('takes a refusal only from the page\'s own server', async () => {
+        const page = openPage({ neighbours: ['b'] });
+        const value = createValue(1);
+        await page.runtime.enqueueIfAbsent(value);
+
+        expect(await page.runtime.acceptControlMessage(createRefusal(value, 'unsupported'), 'peer')).toEqual({ kind: 'not-handled' });
+        expect(page.settlements.map(({ kind }) => kind)).not.toContain('relay-rejected');
     });
 
     it('reads sent, not superseded, when a newer one comes while its channel takes it', async () => {
@@ -196,6 +209,96 @@ describe('a live value a page sends', () => {
 
         expect(page.sent).toEqual(['b 1', 'b 2']);
         expect(readEnds(page)).toEqual(['1 sent', '2 sent']);
+    });
+
+    it('is taken back from a channel that still waits to open when a newer one comes', async () => {
+        const page = openPage({
+            neighbours: ['b'],
+            offer: async (_prepared, _phase, { signal }) => ({
+                status: 'queued',
+                submissionAttempted: false,
+                settled: new Promise((resolve) => signal.addEventListener('abort', () => resolve({ status: 'cancelled', submissionAttempted: false })))
+            })
+        });
+        for (const n of [1, 2]) {
+            await page.runtime.enqueueIfAbsent(createValue(n));
+        }
+
+        expect(readEnds(page)).toEqual(['1 superseded']);
+    });
+
+    it.each<{ fault: string; offer: Channel; offeredAtMs: readonly number[]; }>([
+        {
+            fault: 'throws',
+            offer: async () => {
+                throw new Error('native');
+            },
+            offeredAtMs: [0, 1, 3, 7, 15, 31]
+        },
+        {
+            fault: 'answers failed',
+            offer: async () => ({ status: 'failed', submissionAttempted: true, retryAfterMs: 50 }),
+            offeredAtMs: [0, 1, 3, 7, 15, 31]
+        },
+        {
+            fault: 'loses what it queued',
+            offer: async () => ({ status: 'queued', submissionAttempted: false, settled: Promise.reject(new Error('gone')) }),
+            offeredAtMs: [0, 1, 3, 7, 15, 31]
+        },
+        {
+            fault: 'names its own wait',
+            offer: async () => ({ status: 'not-ready', submissionAttempted: false, retryAfterMs: 400 }),
+            offeredAtMs: [0, 400, 800]
+        }
+    ])('is offered again until its deadline, after a failure ever later, to a channel that $fault', async ({ offer, offeredAtMs }) => {
+        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        const page = openPage({ neighbours: ['b'], offer });
+
+        await page.runtime.enqueueIfAbsent(createValue(0));
+        await vi.advanceTimersByTimeAsync(LIFETIME_MS);
+
+        expect(page.settlements.flatMap(({ kind, atMs }) => kind === 'attempt-started' ? [atMs - START_MS] : [])).toEqual(offeredAtMs);
+        expect(page.settlements.at(-1)).toMatchObject({ kind: 'expired', atMs: START_MS + LIFETIME_MS });
+    });
+
+    it('does not leave when its signature takes it over the size limit', async () => {
+        const value = createValue(1, 'pose', '"'.repeat(AL_MESSAGE_RESOURCE_LIMITS.payloadBytes / 2 - 300));
+        const room = AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes - toALMessageEnvelopeBytes(value);
+        const page = openPage({
+            neighbours: ['b'],
+            sign: async (message) => Either.ofRight({ ...message, id: { ...message.id, traceId: 'x'.repeat(room + 2) } })
+        });
+
+        const { verdict } = await page.runtime.enqueueIfAbsent(value);
+
+        expect(room).toBeGreaterThan(0);
+        expect(verdict).toEqual({ kind: 'failed', detail: 'AL envelope exceeds the byte limit' });
+        expect(page.sent).toEqual([]);
+    });
+
+    it.each(
+        [
+            { event: 'its deadline passes', act: () => vi.setSystemTime(START_MS + 2 * LIFETIME_MS), verdict: { kind: 'admitted', queuedAttempts: 0 } },
+            { event: 'the page cancels it', act: (page: Page, { id }: ALMessage) => page.runtime.cancel(id.msgId, id.traceId), verdict: { kind: 'admitted' } },
+            { event: 'the page closes', act: (page: Page) => page.runtime.dispose(), verdict: { kind: 'skipped', reason: 'disposed' } }
+        ] as const
+    )('is not sent when $event while it is signed', async ({ act, verdict }) => {
+        let finishSigning = (): void => {};
+        const page = openPage({
+            neighbours: ['b'],
+            sign: async (message) => {
+                await new Promise<void>((resolve) => (finishSigning = resolve));
+                return Either.ofRight(message);
+            }
+        });
+        const value = createValue(1);
+        const sending = page.runtime.enqueueIfAbsent(value);
+        const acting = act(page, value);
+        finishSigning();
+        await acting;
+
+        expect((await sending).verdict).toMatchObject(verdict);
+        expect(page.sent).toEqual([]);
     });
 
     it('ends at its deadline while its channel stays closed', async () => {
@@ -216,12 +319,33 @@ describe('a live value a page sends', () => {
         page.closed.add('b');
         const value = createValue(1);
         await page.runtime.enqueueIfAbsent(value);
+        await page.runtime.enqueueIfAbsent(createValue(2, 'other'));
 
         await page.runtime[call](value.id.msgId, value.id.traceId);
         page.closed.clear();
         await vi.advanceTimersByTimeAsync(LIFETIME_MS);
 
-        expect(page.sent).toEqual([]);
+        expect(page.sent).toEqual(call === 'dispose' ? [] : ['b 2']);
+    });
+
+    it('takes the place of the oldest one while the unsent ones are too large together, and not once they left', async () => {
+        const page = openPage({ neighbours: ['b'] });
+        const createLarge = (n: number): ALMessage => createValue(n, `stream-${n}`, 'x'.repeat(60_000));
+        const fitting = Math.floor(AL_VOLATILE_SESSION_LIMITS.maxBytes / toALMessageEnvelopeBytes(createLarge(100)));
+        const sendOnceOpen = async (values: readonly ALMessage[]): Promise<void> => {
+            page.closed.add('b');
+            for (const value of values) {
+                await page.runtime.enqueueIfAbsent(value);
+            }
+            page.closed.clear();
+            await vi.advanceTimersByTimeAsync(RETRIED_MS);
+        };
+
+        await sendOnceOpen(Array.from({ length: fitting + 1 }, (_, index) => createLarge(100 + index)));
+        await sendOnceOpen(Array.from({ length: fitting }, (_, index) => createLarge(300 + index)));
+
+        expect(readEnds(page).filter((end) => !end.endsWith('sent'))).toEqual(['100 failed']);
+        expect(page.sent).toHaveLength(2 * fitting);
     });
 
     it('takes the place of the oldest one once the page holds too many unsent', async () => {
@@ -279,7 +403,7 @@ describe('a live value a page sends', () => {
     });
 });
 
-function openPage({ neighbours, sign, budget }: PageInput): Page {
+function openPage({ neighbours, sign, budget, offer }: PageInput): Page {
     const page = { sent: [] as string[], closed: new Set<string>(), settlements: [] as ALDeliverySettlement[] };
     const { stores, readCount } = createCountedStores();
     const runtime = createDefaultOutboundTestRuntime({
@@ -290,13 +414,13 @@ function openPage({ neighbours, sign, budget }: PageInput): Page {
         planOutgoingMessage: (message) => toPlan(message, neighbours),
         signAdmittedMessage: sign,
         liveValueCarrier: { timers: createDefaultTimers(), toHopPeerId: (prepared) => prepared.hop! },
-        sendPreparedMessage: async ({ hop, value }): Promise<ALOutboundSettledSendResult> => {
+        sendPreparedMessage: offer ?? (async ({ hop, value }): Promise<ALOutboundSettledSendResult> => {
             if (page.closed.has(hop!)) {
                 return { status: 'not-ready', submissionAttempted: false, retryAfterMs: 50 };
             }
             page.sent.push(`${hop} ${value}`);
             return { status: 'sent', submissionAttempted: true };
-        }
+        })
     });
     return { ...page, runtime, durableReads: readCount };
 }
@@ -335,14 +459,14 @@ function toPlan(msg: ALMessage, hops: readonly string[]): ALOutboundDispatchPlan
 }
 
 /** Value `n` of its stream, `n` milliseconds newer than value 0. */
-function createValue(n: number, stream = 'pose'): ALMessage {
+function createValue(n: number, stream = 'pose', text = ''): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: START_MS + n,
         senderId: 'a',
         route: { topicId: 'position', resourceId: `${n}`, contextId: 'room' },
         groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
         typeId: 'position.frame.v1',
-        resource: {},
+        resource: { text },
         options: {
             reliability: 'best-effort',
             ack: 'none',

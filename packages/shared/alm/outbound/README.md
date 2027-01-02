@@ -280,8 +280,9 @@ every server message keeps its one backend.
 - **A page's live values take no lane.** [`ALOutboundLiveValues`](./live-value/al-outbound-live-values.ts) sends each at
   once, the page's own and one it passes on (D1530). It plans and signs the value and offers it to each neighbour's
   channel before the send answers; it writes no row. A copy the channel does not take waits in memory as the newest of its stream
-  for that neighbour, and is offered again after the delay the carrier names, until a newer one takes its place, its
-  deadline passes, or its message or the page ends. Attempts, replacements and expiries are stated as a lane states them, so a fallback
+  for that neighbour, and is offered again after the delay the carrier names, or after the lane's growing one each time the
+  channel failed, until a newer one takes its place, its deadline passes, or its message or the page ends. A value whose
+  signed form is over the envelope limit is not sent and answers `failed`. Attempts, replacements and expiries are stated as a lane states them, so a fallback
   carrier is chosen as before (D56). The page's own
   values are known until their deadline: one given again is a duplicate, and a control about one is answered in memory, which states the WS server's refusal (D482). A value made, or given, before
   one of its stream that was offered already does not leave. Which messages are live values is

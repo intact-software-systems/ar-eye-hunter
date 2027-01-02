@@ -1,10 +1,11 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { decodeALControlMessage } from '../../../al-contracts/al-control.ts';
-import { toALMessageEnvelopeBytes } from '../../../al-contracts/al-message-resource-limits.ts';
+import { computeALMessageEnvelopeBytes } from '../../../al-contracts/al-message-resource-limits.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { toALMessageCreatedAtMs } from '../../../al-contracts/expiry/to-al-message-created-at-ms.ts';
 import { isALDirectLiveValue } from '../../../al-contracts/publication/is-al-direct-live-value.ts';
 import { LatestRepository } from '../../../cache/LatestRepository.ts';
+import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY, retryAfterAttempt } from '../../../queuebox/ResourceInboxRetryPolicy.ts';
 import type { Timers } from '../../../resilience/timers.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import type { ALDeliveryAdmissionVerdict } from '../../delivery/al-delivery-lifecycle.ts';
@@ -39,6 +40,8 @@ interface UnsentCopy<TPrepared> {
     readonly expiresAtMs: number;
     /** Aborts once the copy ends unsent. */
     readonly ending: AbortController;
+    /** How many offers its channel failed on; a channel that is not ready yet did not fail. */
+    failedOffers: number;
     /** What ended the copy before its channel took it. */
     endedBy: ALOutboundSettledSendResult | undefined;
     /** Set while the copy waits to be offered again; unset while its channel has it. */
@@ -77,7 +80,7 @@ export namespace ALOutboundLiveValues {
             Carrier<TPrepared>,
             Pick<
                 ALOutboundMessageRuntime.Dependencies<TPrepared>,
-                'clock' | 'sendPreparedMessage' | 'signAdmittedMessage'
+                'clock' | 'random' | 'sendPreparedMessage' | 'signAdmittedMessage'
             > {
         readonly settlements: ALOutboundSettlementEmitter;
         /** Whether the page cancelled the message or handed it to another carrier. */
@@ -174,10 +177,14 @@ export class ALOutboundLiveValues<TPrepared> {
             return toResult(msg, { kind: 'skipped', reason: 'disposed', detail: 'The page closed.' }, undefined);
         }
         const message = signed?.right ?? plan.msg;
+        const size = computeALMessageEnvelopeBytes(message);
+        if (size.left !== undefined) {
+            return toResult(message, { kind: 'failed', detail: size.left.message }, undefined);
+        }
         if (!this.acceptAsNewest(message, sendOrder)) {
             return toResult(message, { kind: 'superseded', detail: NEWER_VALUE_DETAIL }, plan);
         }
-        const copies = this.dependencies.isEnded(message.id.msgId) ? [] : this.toCopies(message, plan);
+        const copies = this.dependencies.isEnded(message.id.msgId) ? [] : this.toCopies(message, size.right!, plan);
         await Promise.all(copies.map(async (copy) => await this.take(copy)));
         const queuedAttempts = copies.filter((copy) => this.unsentCopies.get(copy.key) === copy).length;
         return toResult(message, { kind: 'admitted', durable: false, queuedAttempts }, plan);
@@ -241,9 +248,12 @@ export class ALOutboundLiveValues<TPrepared> {
         [...this.unsentCopies.values()].forEach((copy) => this.endUnsent(copy, ENDED_MESSAGE));
     }
 
-    private toCopies(message: ALMessage, plan: ALOutboundDispatchPlan<TPrepared>): readonly UnsentCopy<TPrepared>[] {
+    private toCopies(
+        message: ALMessage,
+        bytes: number,
+        plan: ALOutboundDispatchPlan<TPrepared>
+    ): readonly UnsentCopy<TPrepared>[] {
         const plannedAtMs = this.dependencies.clock.nowMs();
-        const bytes = toALMessageEnvelopeBytes(message);
         const expiresAtMs = toExpiresAtMs(message);
         return plan.preparedMessages.map((prepared) => ({
             key: JSON.stringify([toLiveStreamKey(message), this.dependencies.toHopPeerId(prepared)]),
@@ -253,6 +263,7 @@ export class ALOutboundLiveValues<TPrepared> {
             plannedAtMs,
             expiresAtMs,
             ending: new AbortController(),
+            failedOffers: 0,
             endedBy: undefined,
             cancelRetry: undefined
         }));
@@ -292,7 +303,9 @@ export class ALOutboundLiveValues<TPrepared> {
         });
         const result = await this.submit(copy);
         if (result.status === 'queued') {
-            void result.settled.then((settled) => this.settleOffer(copy, settled));
+            void result.settled
+                .catch((caught) => toUnsentResult('failed', toError(caught).message))
+                .then((settled) => this.settleOffer(copy, settled));
             return;
         }
         this.settleOffer(copy, result);
@@ -310,7 +323,7 @@ export class ALOutboundLiveValues<TPrepared> {
             });
         }
         catch (caught) {
-            return { status: 'failed', submissionAttempted: false, reason: toError(caught).message };
+            return toUnsentResult('failed', toError(caught).message);
         }
     }
 
@@ -320,19 +333,33 @@ export class ALOutboundLiveValues<TPrepared> {
             this.stateAttempt(copy, result.status === 'sent' ? result : copy.endedBy, false);
             return;
         }
-        const willRetry = result.status === 'not-ready' || result.status === 'failed';
-        this.stateAttempt(copy, result, willRetry);
-        if (willRetry) {
+        const retryDelayMs = this.nextRetryDelayMs(copy, result);
+        this.stateAttempt(copy, result, retryDelayMs !== null);
+        if (retryDelayMs !== null) {
+            const leftMs = Math.max(0, copy.expiresAtMs - this.dependencies.clock.nowMs());
             copy.cancelRetry = this.dependencies.timers.schedule(async () => {
                 copy.cancelRetry = undefined;
                 await this.offer(copy);
-            }, result.retryAfterMs ?? AL_SUBMISSION_NOT_READY_RETRY_MS);
+            }, Math.min(retryDelayMs, leftMs));
             return;
         }
         this.remove(copy);
         if (result.status === 'expired') {
             this.stateExpired(copy);
         }
+    }
+
+    /** The short wait of a channel that is not ready, or the lane's growing one after each failure; `null` ends the copy. */
+    private nextRetryDelayMs(copy: UnsentCopy<TPrepared>, result: ALOutboundSettledSendResult): number | null {
+        if (result.status === 'not-ready') {
+            return result.retryAfterMs ?? AL_SUBMISSION_NOT_READY_RETRY_MS;
+        }
+        if (result.status !== 'failed') {
+            return null;
+        }
+        copy.failedOffers += 1;
+        return retryAfterAttempt(DEFAULT_RESOURCE_INBOX_RETRY_POLICY, copy.failedOffers, this.dependencies.random())
+            .delayMs;
     }
 
     /** A copy its channel has states its end with the channel's answer. */

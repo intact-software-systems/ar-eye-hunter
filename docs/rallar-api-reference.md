@@ -1944,6 +1944,12 @@ a player leaves that player with nothing: with 350 ms between players, 250 ms
 delivered no value over `ws` and the default of 1,000 ms delivered all. Leave the
 default unless an older value is worse than none.
 
+The handle of a live value goes from `submitted` or `staged` straight to
+`transport-accepted` when its channel takes the value at once. It reads `queued`
+only while no channel has taken it yet, so wait for `AL_DELIVERY_ADMITTED_STATES`
+and not for `queued`. Its admission is then stated after its end and counts in
+`lateSettlementCount`.
+
 A live value asks for no receipt, so its handle reads `transport-accepted` also
 when a far player refused every copy. An app that sets a short lifetime declares
 `onNoneKept`, which ALM 1.0 supports, to hear of that:
