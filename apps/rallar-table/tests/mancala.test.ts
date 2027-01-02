@@ -2,7 +2,11 @@ import { expect, it } from 'vitest';
 
 import { chooseTurn } from '../src/mancala/choose-turn.ts';
 import { isAction, isPosition } from '../src/mancala/is-position.ts';
-import { legalTurns, mancala, type Position } from '../src/mancala/mancala.ts';
+import {
+    legalTurns,
+    mancala,
+    type Position
+} from '../src/mancala/mancala.ts';
 
 it('starts with four in each pit, grants a store bonus and rejects empty, opposing and store choices', () => {
     const initial = mancala.initial();
@@ -45,7 +49,20 @@ it('accepts only actual pits and positions matching the canonical move list', ()
     expect(isPosition({ ...position, result: { winner: 0, reason: 'Win' } }, ['Pit 3'])).toBe(false);
 });
 
-it.each(['Easy', 'Medium', 'Hard'] as const)('finishes a %s game with both seats preserving all 48 seeds', (level) => {
+it.each(
+    [
+        { side: 0, board: [1, 2, 6, 6, 6, 2, 1, 0, 0, 1, 7, 7, 7, 2] },
+        { side: 1, board: [5, 5, 0, 1, 2, 7, 3, 7, 0, 6, 5, 5, 0, 2] }
+    ] as const
+)('offers distinct legal choices at both ends of the range for seat $side', (position) => {
+    for (const [level, adjacent] of [['Beginner', 'Easy'], ['Expert', 'Hard']] as const) {
+        const pit = chooseTurn(position, level, 0.9);
+        expect(legalTurns(position)).toContain(pit);
+        expect(pit).not.toBe(chooseTurn(position, adjacent, 0.9));
+    }
+});
+
+it.each(['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'] as const)('finishes a %s game with both seats preserving all 48 seeds', (level) => {
     let position: Position = mancala.initial();
     for (let turn = 0; turn < 200 && !position.result; turn++) {
         const pit = chooseTurn(position, level, 0.37)!;

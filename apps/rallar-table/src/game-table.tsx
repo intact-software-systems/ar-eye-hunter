@@ -96,6 +96,16 @@ export function History({ match }: Pick<GameTableProps, 'match'>) {
 }
 
 export function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | 'onRematch' | 'onResign'>) {
+    return (
+        <div className="actions">
+            {props.match.result
+                ? <FinishedActions pending={props.pending} onRematch={props.onRematch} />
+                : <ResignControl pending={props.pending} onResign={props.onResign} />}
+        </div>
+    );
+}
+
+export function ResignControl({ pending, onResign }: Pick<GameTableProps, 'pending' | 'onResign'>) {
     const navigation = useContext(LocalPath);
     const local = navigation?.screen === 'playing';
     const [asking, setAsking] = useState(false);
@@ -108,11 +118,11 @@ export function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | '
             opener.current?.focus();
             if (accepted.current) {
                 accepted.current = false;
-                props.onResign();
+                onResign();
             }
         }
         wasAsking.current = confirm;
-    }, [confirm, props.onResign]);
+    }, [confirm, onResign]);
     function dismiss() {
         if (local) {
             navigation.back();
@@ -121,50 +131,59 @@ export function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | '
             setAsking(false);
         }
     }
-    const confirmation = (
-        <>
-            <button onClick={dismiss}>Cancel</button>
+    if (!confirm) {
+        return (
             <button
-                disabled={props.pending}
-                onClick={() => {
-                    accepted.current = true;
-                    dismiss();
-                }}
+                ref={opener}
+                disabled={pending}
+                onClick={() => local ? navigation.show('resign') : setAsking(true)}
             >
-                Confirm resignation
+                Resign
             </button>
+        );
+    }
+    return (
+        <ResignConfirmation
+            pending={pending}
+            modal={local}
+            onCancel={dismiss}
+            onConfirm={() => {
+                accepted.current = true;
+                dismiss();
+            }}
+        />
+    );
+}
+
+interface ResignConfirmationProps {
+    readonly pending: boolean | undefined;
+    readonly modal: boolean;
+    onCancel(): void;
+    onConfirm(): void;
+}
+
+function ResignConfirmation({ pending, modal, onCancel, onConfirm }: ResignConfirmationProps) {
+    const choices = (
+        <>
+            <button onClick={onCancel}>Cancel</button>
+            <button disabled={pending} onClick={onConfirm}>Confirm resignation</button>
         </>
     );
+    if (!modal) {
+        return choices;
+    }
     return (
-        <div className="actions">
-            {props.match.result
-                ? <FinishedActions pending={props.pending} onRematch={props.onRematch} />
-                : !confirm
-                ? (
-                    <button
-                        ref={opener}
-                        disabled={props.pending}
-                        onClick={() => local ? navigation.show('resign') : setAsking(true)}
-                    >
-                        Resign
-                    </button>
-                )
-                : local
-                ? (
-                    <dialog
-                        ref={showResignation}
-                        aria-labelledby="resign-prompt"
-                        onCancel={(event) => {
-                            event.preventDefault();
-                            dismiss();
-                        }}
-                    >
-                        <h2 id="resign-prompt">Resign this game?</h2>
-                        {confirmation}
-                    </dialog>
-                )
-                : confirmation}
-        </div>
+        <dialog
+            ref={showResignation}
+            aria-labelledby="resign-prompt"
+            onCancel={(event) => {
+                event.preventDefault();
+                onCancel();
+            }}
+        >
+            <h2 id="resign-prompt">Resign this game?</h2>
+            {choices}
+        </dialog>
     );
 }
 

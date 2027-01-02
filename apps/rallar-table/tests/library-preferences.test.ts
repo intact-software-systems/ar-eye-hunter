@@ -4,6 +4,7 @@ import {
     it
 } from 'vitest';
 
+import { catalogue } from '../src/catalogue.ts';
 import { readLibraryPreferences, recordPlay } from '../src/library/library-preferences.ts';
 
 const setup = { id: 'mancala', count: 2, seat: 1, level: 'Easy' } as const;
@@ -18,7 +19,7 @@ describe('Library preferences', () => {
                 { ...setup, count: 3 },
                 { ...setup, seat: 2 },
                 { ...setup, seat: 0.5 },
-                { ...setup, level: 'Beginner' },
+                { ...setup, level: 'Unknown' },
                 { ...setup, extra: true },
                 setup
             ]
@@ -38,9 +39,9 @@ describe('Library preferences', () => {
     });
 });
 
-it('restores qualified difficulty choices without promoting another game to five levels', () => {
-    const beginner = { ...setup, id: 'hex', level: 'Beginner' };
-    const expert = { ...setup, id: 'four-in-a-row', level: 'Expert' };
-    const recent = [beginner, { ...setup, level: 'Expert' }, expert, setup];
-    expect(readLibraryPreferences({ recent }).recent).toEqual([beginner, expert, setup]);
+it.each(['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'])('restores the second seat on %s for every game', (level) => {
+    for (const { id } of catalogue) {
+        const recent = [{ ...setup, id, level }];
+        expect(readLibraryPreferences({ recent }).recent).toEqual(recent);
+    }
 });

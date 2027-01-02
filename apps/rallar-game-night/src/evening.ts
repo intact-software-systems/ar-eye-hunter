@@ -14,6 +14,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
+import { isReplayedGame, type ReplayedGame } from '../../rallar-table/public-description.ts';
 import { courtCapacities } from '../night-activities.ts';
 
 export interface Evening {
@@ -25,13 +26,18 @@ export interface Evening {
 }
 
 export type Entry =
-    | { readonly kind: 'host'; }
+    | { readonly kind: 'host'; readonly game: ReplayedGame; }
     | { readonly kind: 'join'; readonly invitation: TemporaryGameLink; }
     | { readonly kind: 'return'; readonly lobby: GroupRef; }
     | { readonly kind: 'invalid'; };
 
 interface Admission extends Omit<Evening, 'event' | 'connection'> {
     readonly access: TemporaryRoomCreation.Created['access'];
+}
+
+interface PendingEvening {
+    readonly kind: 'pending';
+    readonly game: ReplayedGame;
 }
 
 const scope = { applicationId: 'rallar-game-night', workspaceId: 'default' };
@@ -56,7 +62,7 @@ export function readEntry(): Entry {
     if (isApiJsonObject(state) && typeof state.groupId === 'string' && validateRallarRouteId(state.groupId).ok) {
         return { kind: 'return', lobby: { ...scope, groupId: state.groupId } };
     }
-    return { kind: 'host' };
+    return { kind: 'host', game: 'checkers' };
 }
 
 export async function startEvening(signal: AbortSignal) {
@@ -78,7 +84,7 @@ export async function enterEvening(
     entry: Entry,
     displayName: string,
     signal: AbortSignal
-): Promise<Evening | undefined> {
+): Promise<Evening | PendingEvening | undefined> {
     if (entry.kind === 'invalid' || (entry.kind !== 'return' && !isRoomGuestDisplayName(displayName))) {
         return;
     }
@@ -86,13 +92,52 @@ export async function enterEvening(
         const admission = await readEveningAdmission(entry, displayName, signal);
         return admission && openLobby(admission, signal);
     }
-    const creation = new TemporaryRoomCreation(scope);
-    const { room: lobby, invitationSecret, access } = await creation.startEvent({
+    return hostEvening(entry.game, displayName, signal);
+}
+
+async function hostEvening(
+    game: ReplayedGame,
+    displayName: string,
+    signal: AbortSignal
+): Promise<Evening | PendingEvening> {
+    const settings = {
         displayName: 'Game Night',
         capacity: courtCapacities.trivia,
-        courtActivities: Object.keys(courtCapacities),
-        courtCapacities: Object.values(courtCapacities)
-    }, signal);
+        courtActivities: [game, 'hearts', 'trivia'],
+        courtCapacities: [courtCapacities.table, courtCapacities.hearts, courtCapacities.trivia]
+    };
+    let pending: PendingEvening | undefined;
+    const creation = new TemporaryRoomCreation(scope, {
+        async readOrCreate(key, candidate) {
+            const saved = await browserCredentialStore.readOrCreate(key, candidate);
+            const request: ApiJsonValue = JSON.parse(saved);
+            const original = isApiJsonObject(request) && Array.isArray(request.courtActivities)
+                ? request.courtActivities[0]
+                : undefined;
+            if (!isReplayedGame(original)) {
+                // No court plays that game any more, so the request has nothing to recover.
+                await browserCredentialStore.removeIfEqual(key, saved);
+                return this.readOrCreate(key, candidate);
+            }
+            if (original !== game) {
+                pending = { kind: 'pending', game: original };
+                throw new DOMException('Choose the pending game before retrying.', 'AbortError');
+            }
+            return saved;
+        },
+        removeIfEqual: browserCredentialStore.removeIfEqual
+    });
+    let created: TemporaryRoomCreation.Created;
+    try {
+        created = await creation.startEvent(settings, signal);
+    }
+    catch (error) {
+        if (pending && !signal.aborted) {
+            return pending;
+        }
+        throw error;
+    }
+    const { room: lobby, invitationSecret, access } = created;
     await writeEvening(guestRoomProofKey(lobby), displayName, invitationSecret);
     const evening = await openLobby({ lobby, displayName, invitationSecret, access }, signal);
     await creation.clear();

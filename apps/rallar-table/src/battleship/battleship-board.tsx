@@ -13,15 +13,26 @@ import {
 } from './fleet.ts';
 import './battleship.css';
 
+interface ChartLayout {
+    readonly cells: readonly number[];
+    readonly ticks: readonly number[];
+    readonly reversed: boolean;
+}
+
+const ticks = waters.slice(0, 10);
+const fixed: ChartLayout = { cells: waters, ticks, reversed: false };
+const turned: ChartLayout = { cells: waters.toReversed(), ticks: ticks.toReversed(), reversed: true };
+
 function shotMarks(shots: View['shots']) {
     return new Map(shots.map(({ cell, mark }) => [cell, mark]));
 }
 
-export function BattleshipBoard({ position, ended, disabled, onTurn }: BoardProps<View, Action, number>) {
+export function BattleshipBoard({ position, ended, disabled, onTurn, orientation }: BoardProps<View, Action, number>) {
     const [{ home = false }, save] = usePrivateDraft();
+    const layout = orientation === 1 ? turned : fixed;
     const { settingUp, fleet, shots, incoming } = position;
     if (settingUp && !fleet.length && !ended) {
-        return <Deployment disabled={disabled} deploy={onTurn} />;
+        return <Deployment layout={layout} disabled={disabled} deploy={onTurn} />;
     }
     const own = settingUp || home;
     const visibleShots = own ? incoming : shots;
@@ -37,8 +48,8 @@ export function BattleshipBoard({ position, ended, disabled, onTurn }: BoardProp
                     </div>
                 )}
             {own
-                ? <FleetGrid fleet={fleet} marks={marks} />
-                : <ShotChart name="Target waters" marks={marks} disabled={disabled} onTurn={onTurn} />}
+                ? <FleetGrid layout={layout} fleet={fleet} marks={marks} />
+                : <ShotChart layout={layout} name="Target waters" marks={marks} disabled={disabled} onTurn={onTurn} />}
             <div className="naval-key">
                 <span>
                     <Pin mark="Miss" /> Miss
@@ -55,16 +66,17 @@ export function BattleshipBoard({ position, ended, disabled, onTurn }: BoardProp
 }
 
 interface ShotChartProps {
+    readonly layout: ChartLayout;
     readonly name: string;
     readonly marks: ReadonlyMap<number, View['shots'][number]['mark']>;
     readonly disabled: boolean;
     readonly onTurn?: (cell: number) => void;
 }
 
-function ShotChart({ name, marks, disabled, onTurn }: ShotChartProps) {
+function ShotChart({ name, layout, marks, disabled, onTurn }: ShotChartProps) {
     return (
-        <Chart name={name}>
-            {waters.map((cell) => {
+        <Chart ticks={layout.ticks} name={name}>
+            {layout.cells.map((cell) => {
                 const mark = marks.get(cell);
                 return (
                     <button
@@ -99,17 +111,18 @@ export function PublicWaters({ position, ended }: PublicWatersProps) {
                 <button aria-pressed={!gold} onClick={() => showGold(false)}>Navy shots</button>
                 <button aria-pressed={gold} onClick={() => showGold(true)}>Gold shots</button>
             </div>
-            <ShotChart name={gold ? 'Gold shots' : 'Navy shots'} marks={marks} disabled />
+            <ShotChart layout={fixed} name={gold ? 'Gold shots' : 'Navy shots'} marks={marks} disabled />
         </div>
     );
 }
 
 interface DeploymentProps {
+    readonly layout: ChartLayout;
     readonly disabled: boolean;
     readonly deploy: (fleet: readonly number[]) => void;
 }
 
-function Deployment({ disabled, deploy }: DeploymentProps) {
+function Deployment({ layout, disabled, deploy }: DeploymentProps) {
     const [draft, save] = usePrivateDraft();
     const [initial] = useState(() => {
         if (draft.deployment) {
@@ -143,7 +156,7 @@ function Deployment({ disabled, deploy }: DeploymentProps) {
     }
     return (
         <FleetEditor
-            {...{ disabled, deploy, fleet, ship, vertical, error, select, place }}
+            {...{ layout, disabled, deploy, fleet, ship, vertical, error, select, place }}
             rotate={() => edit({ ...deployment, vertical: !vertical })}
         />
     );
@@ -159,7 +172,11 @@ interface FleetEditorProps extends DeploymentProps {
     rotate(): void;
 }
 
-function FleetEditor({ disabled, deploy, fleet, ship, vertical, error, select, place, rotate }: FleetEditorProps) {
+function FleetEditor(
+    { layout, disabled, deploy, fleet, ship, vertical, error, select, place, rotate }: FleetEditorProps
+) {
+    const direction = vertical ? (layout.reversed ? 'up' : 'down') : (layout.reversed ? 'left' : 'right');
+    const arrows = { up: '↑', down: '↓', left: '←', right: '→' };
     return (
         <div className="naval">
             <div className="naval-tools">
@@ -168,32 +185,33 @@ function FleetEditor({ disabled, deploy, fleet, ship, vertical, error, select, p
                         <option key={name} value={index}>{name + ' · ' + length}</option>
                     ))}
                 </select>
-                <button aria-label="Rotate" onClick={rotate}>Rotate {vertical ? '↓' : '→'}</button>
+                <button aria-label="Rotate" onClick={rotate}>Rotate {arrows[direction]}</button>
                 <button onClick={() => select(ship, createFleet(Math.random))}>Shuffle fleet</button>
             </div>
             <p aria-live="polite">
                 {error ||
-                    'Tap where the ' + ships[ship].name + ' should start, pointing ' + (vertical ? 'down' : 'right') +
+                    'Tap where the ' + ships[ship].name + ' should start, pointing ' + direction +
                         '.'}
             </p>
-            <FleetGrid fleet={fleet} selected={ship} place={place} />
+            <FleetGrid layout={layout} fleet={fleet} selected={ship} place={place} />
             <button className="primary" disabled={disabled} onClick={() => deploy(fleet)}>Deploy fleet</button>
         </div>
     );
 }
 
 interface FleetGridProps {
+    readonly layout: ChartLayout;
     readonly fleet: readonly number[];
     readonly marks?: ReadonlyMap<number, View['shots'][number]['mark']>;
     readonly selected?: number;
     readonly place?: (cell: number) => void;
 }
 
-function FleetGrid({ fleet, marks, selected, place }: FleetGridProps) {
+function FleetGrid({ layout, fleet, marks, selected, place }: FleetGridProps) {
     const cells = fleet.map(shipCells);
     return (
-        <Chart name="Your fleet">
-            {waters.map((cell) => {
+        <Chart ticks={layout.ticks} name="Your fleet">
+            {layout.cells.map((cell) => {
                 const ship = cells.findIndex((points) => points.includes(cell));
                 const mark = marks?.get(cell);
                 const label = coordinate(cell) + ' ' + (ships[ship]?.name ?? 'Water') + (mark ? ' ' + mark : '');
@@ -201,7 +219,7 @@ function FleetGrid({ fleet, marks, selected, place }: FleetGridProps) {
                     <button key={cell} disabled={!place} aria-label={label} onClick={() => place?.(cell)}>
                         {ship >= 0 && cells[ship][0] === cell && (
                             <Hull
-                                vertical={fleet[ship] >= 100}
+                                angle={(fleet[ship] >= 100 ? 90 : 0) + (layout.reversed ? 180 : 0)}
                                 length={cells[ship].length}
                                 selected={ship === selected}
                             />
@@ -215,7 +233,7 @@ function FleetGrid({ fleet, marks, selected, place }: FleetGridProps) {
 }
 
 function Hull(
-    { vertical, length, selected }: { readonly vertical: boolean; readonly length: number; readonly selected: boolean; }
+    { angle, length, selected }: { readonly angle: number; readonly length: number; readonly selected: boolean; }
 ) {
     const span = length * 100 + '%';
     const width = length * 40;
@@ -223,7 +241,7 @@ function Hull(
         <svg
             aria-hidden="true"
             className={selected ? 'hull selected' : 'hull'}
-            style={{ width: span, transform: vertical ? 'rotate(90deg)' : 'none' }}
+            style={{ width: span, transform: 'rotate(' + angle + 'deg)' }}
             viewBox={'0 0 ' + width + ' 40'}
         >
             <path
@@ -239,12 +257,18 @@ function Hull(
     );
 }
 
-function Chart({ name, children }: { readonly name: string; readonly children: React.ReactNode; }) {
+interface ChartProps {
+    readonly name: string;
+    readonly ticks: readonly number[];
+    readonly children: React.ReactNode;
+}
+
+function Chart({ name, ticks, children }: ChartProps) {
     return (
         <div className="naval-chart" role="group" aria-label={name}>
-            <div className="naval-columns">{waters.slice(0, 10).map((i) => <span key={i}>{i + 1}</span>)}</div>
+            <div className="naval-columns">{ticks.map((i) => <span key={i}>{i + 1}</span>)}</div>
             <div className="naval-rows">
-                {waters.slice(0, 10).map((i) => <span key={i}>{coordinate(i * 10)[0]}</span>)}
+                {ticks.map((i) => <span key={i}>{coordinate(i * 10)[0]}</span>)}
             </div>
             <div className="naval-cells">{children}</div>
         </div>

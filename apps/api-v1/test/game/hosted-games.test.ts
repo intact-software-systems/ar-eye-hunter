@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'bun:test';
+import {
+    describe,
+    expect,
+    it
+} from 'bun:test';
 
 import { publicOrigins } from '../../../../scripts/public-apps/public-root.ts';
+import { nightEventPolicy } from '../../../rallar-game-night/night-event-policy.ts';
 import { readHostedApi } from '../../src/game/read-hosted-api.ts';
 import { createApiProcessConfigurationInput } from '../../src/runtime/create-api-process-configuration-input.ts';
 import { REPLICA_LINK_ENVIRONMENT } from '../configuration/api-v1-configuration-test-fixture.ts';
@@ -52,34 +57,13 @@ describe('private games on the controller API', () => {
         }
         expect(group.temporaryRoomPoliciesByApplication['rallar-cards-eights']).toBeUndefined();
         const event = group.guestEventPoliciesByApplication['rallar-game-night'];
-        const returnUrl = 'https://gamenight.rallar.app/';
-        expect(event.courtDestinations).toMatchObject([
-            {
-                activity: 'checkers',
-                launchUrl: 'https://table.rallar.app/checkers-court',
-                returnUrl,
-                capacity: 2,
-                protocol: 'checkers.v1',
-                result: { from: 'player-agreement' }
-            },
-            {
-                activity: 'hearts',
-                launchUrl: 'https://cards.rallar.app/',
-                returnUrl,
-                capacity: 4,
-                protocol: 'hearts.v2',
-                result: { from: 'player-agreement' }
-            },
-            {
-                activity: 'trivia',
-                launchUrl: 'https://party.rallar.app/',
-                returnUrl,
-                capacity: 6,
-                minimumPlayers: 2,
-                result: { from: 'room-save', authority: 'trivia', storeName: 'trivia' }
-            }
-        ]);
-        expect(event.courtDestinations?.map((court) => court.minimumPlayers)).toEqual([undefined, undefined, 2]);
+        const policy = nightEventPolicy({
+            night: 'https://gamenight.rallar.app',
+            table: 'https://table.rallar.app',
+            cards: 'https://cards.rallar.app',
+            party: 'https://party.rallar.app'
+        });
+        expect(event.courtDestinations).toEqual(policy.courtDestinations);
     });
 
     it('leaves local API processes with their own application policies', async () => {

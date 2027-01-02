@@ -2,7 +2,7 @@ import { computeShuffledOrder } from '../../../../packages/shared/random/compute
 import { drawForDeal } from '../../../../packages/shared/random/draw-for-deal.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { dominoesGame } from '../party/games.ts';
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import type { Outcome, TableRules, TurnState } from '../table-match.ts';
 
@@ -29,7 +29,7 @@ const doubleSix = Array.from({ length: 7 }, (_, low) => Array.from({ length: 7 -
     .flat();
 
 export const dominoes: PartyGame<Position, Action, View> = {
-    ...dominoesGame,
+    ...serverGames.dominoes,
     colours: () => names,
     rules: () => createDominoes(drawForDeal),
     view: toView,
@@ -42,7 +42,7 @@ export const dominoes: PartyGame<Position, Action, View> = {
 
 export function createDominoes(random: () => number): TableRules<Position, Action> {
     return {
-        ...dominoesGame,
+        ...serverGames.dominoes,
         initial() {
             const shuffled = computeShuffledOrder(doubleSix, random);
             return {

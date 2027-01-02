@@ -18,11 +18,14 @@ import {
 import './chinese-checkers.css';
 
 export function ChineseCheckersBoard(
-    { position, seat, onTurn, disabled, ended, onActionPending }: BoardProps<Position, Action, number>
+    { position, seat, onTurn, disabled, ended, onActionPending, orientation }: BoardProps<Position, Action, number>
 ) {
     const [selected, setSelected] = useState<number>();
     const camps = starts(position.count);
-    const pieces = position.board.map((owner) => camps[owner] ?? -1);
+    const turned = orientation === 1;
+    // The holes run left to right, top to bottom, so reversing the list turns the star.
+    const order = holes.map((_, i) => turned ? holes.length - 1 - i : i);
+    const pieces = order.map((index) => camps[position.board[index]] ?? -1);
     const { canvas, visible } = useBoardScene(pieces, loadScene);
     const options = disabled ? [] : holes.map((_, i) => destinations(position, i));
     const from = selected !== undefined && options[selected]?.length ? selected : undefined;
@@ -42,13 +45,14 @@ export function ChineseCheckersBoard(
         <div className="star-race" role="group" aria-label="Chinese Checkers board">
             <div className="board-frame">
                 <div className="board">
-                    <Star goalCamp={goal(position.count, seat)} />
+                    <Star goalCamp={goal(position.count, seat)} turned={turned} />
                     <canvas ref={canvas} hidden={!visible} aria-hidden="true" />
-                    {pieces.map((piece, index) => (
+                    {order.map((index, slot) => (
                         <Marble
                             key={index}
                             index={index}
-                            piece={piece}
+                            piece={pieces[slot]}
+                            centre={centres[slot]}
                             flat={!visible}
                             choose={choose}
                             selected={index === from}
@@ -94,6 +98,7 @@ function TurnGuide({ disabled, from, choices, choose }: TurnGuideProps) {
 }
 
 interface MarbleProps {
+    readonly centre: typeof centres[number];
     readonly index: number;
     readonly piece: number;
     readonly selected: boolean;
@@ -103,8 +108,8 @@ interface MarbleProps {
     readonly choose: (index: number) => void;
 }
 
-function Marble({ index, piece, selected, selectable, destination, flat, choose }: MarbleProps) {
-    const { x, y } = centres[index];
+function Marble({ index, piece, selected, selectable, destination, flat, choose, centre }: MarbleProps) {
+    const { x, y } = centre;
     const name = piece === -1 ? 'Empty' : names[piece];
     const label = destination ? 'Move to' : selectable ? 'Select' : name;
     return (
@@ -122,7 +127,12 @@ function Marble({ index, piece, selected, selectable, destination, flat, choose 
     );
 }
 
-function Star({ goalCamp }: { readonly goalCamp: number; }) {
+interface StarProps {
+    readonly goalCamp: number;
+    readonly turned: boolean;
+}
+
+function Star({ goalCamp, turned }: StarProps) {
     return (
         <svg aria-hidden="true" viewBox="-7.5 -7.5 15 15">
             <polygon
@@ -132,7 +142,7 @@ function Star({ goalCamp }: { readonly goalCamp: number; }) {
             {enamel.map((colour, camp) => (
                 <path
                     key={camp}
-                    transform={'rotate(' + camp * 60 + ')'}
+                    transform={'rotate(' + (camp * 60 + (turned ? 180 : 0)) + ')'}
                     d="M-2.02 4 L2.02 4 L0 7.42Z"
                     fill={colour}
                     stroke={camp === goalCamp ? '#fffad4' : '#482509'}

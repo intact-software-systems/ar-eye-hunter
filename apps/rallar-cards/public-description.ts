@@ -11,3 +11,12 @@ export const cardsScope = { applicationId: 'rallar-cards', workspaceId: 'default
 export const heartsRulesId = publicDescription.id + '.v2';
 
 export const publicArtwork = '/hearts.webp';
+
+export const heartsCourt = {
+    id: publicDescription.id,
+    name: publicDescription.name,
+    capacity: publicDescription.capacity,
+    app: 'Cards',
+    description: 'Four players. Each player opens their own hand in Cards.',
+    resultReady: 'the match in Cards is finished and all four pages confirmed its result'
+} as const;

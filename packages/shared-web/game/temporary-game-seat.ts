@@ -1,6 +1,11 @@
 import { isSameGroupRef, isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import { readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
-import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
+import type {
+    Group,
+    GroupRef,
+    GroupRole,
+    GroupScope
+} from '@shared/api/group-types.ts';
 import type { CourtDestination } from '@shared/api/room-events/court-destination.ts';
 import {
     hashRoomInvitationSecret,
@@ -23,7 +28,7 @@ export interface TemporaryGameSeat {
     readonly invitationSecret: string | undefined;
     readonly watchSecret?: string;
     /** Present on a seat in an event's court. */
-    readonly court?: { readonly matchId: string; readonly returnUrl: string; };
+    readonly court?: { readonly activity: string; readonly matchId: string; readonly returnUrl: string; };
 }
 
 export type TemporaryGameEntry =
@@ -31,6 +36,17 @@ export type TemporaryGameEntry =
     | { readonly kind: 'host'; readonly capacity: number; readonly displayName?: string; }
     | { readonly kind: 'return'; readonly roomRef: GroupRef; }
     | { readonly kind: 'join' | 'watch'; readonly roomRef: GroupRef; readonly secret: string; };
+
+interface GameAdmission {
+    readonly roomRef: GroupRef;
+    readonly creation?: TemporaryRoomCreation;
+    readonly court?: Awaited<ReturnType<typeof redeemCourtLaunch>>;
+}
+
+interface ConnectedGameGuest {
+    readonly group: Group;
+    readonly role: GroupRole;
+}
 
 /** A malformed grant must not silently resume a different game. */
 export function readTemporaryGameCourt(): Extract<TemporaryGameEntry, { kind: 'court'; }> | null | undefined {
@@ -54,7 +70,8 @@ export async function enterTemporaryGame(
         start: { connect: false, restoreSession: false, signal }
     });
     signal.throwIfAborted();
-    const admission = await resolveEntry(scope, entry, signal);
+
+    const admission = await readGameAdmission(scope, entry, signal);
     const { roomRef, creation } = admission;
     const access = admission.court?.access ??
         ('secret' in entry
@@ -64,42 +81,47 @@ export async function enterTemporaryGame(
     if (!access) {
         throw new Error('No saved seat in this browser.');
     }
-    const { group, members } = await connectGuest(roomRef, access, signal);
-    const role = members.find((member) => member.principalId === access.clientId && member.status === 'active')?.role;
-    if (!role || !isSameGroupRef(roomRef, group)) {
-        throw new Error('The room or seat is unavailable.');
-    }
+
+    const { group, role } = await connectGuest(roomRef, access, signal);
     const destination = group.eventRoom?.destination;
     if (destination || entry.kind === 'court') {
         if (!destination || role === 'spectator') {
             throw new Error('The court is no longer assigned.');
         }
-        const court = { matchId: destination.matchId, returnUrl: verifyAssignment(destination, entry, admission) };
+        const court = toAssignedCourt(destination, entry, admission);
         if (admission.court) {
             await saveEventGuestAccess(guestRoomProofKey(roomRef), access);
         }
         return { roomRef, sessionId: access.sessionId, invitationSecret: undefined, court };
     }
+
     if (
         !group.temporaryPlayerRoom || group.eventRoom ||
         role === 'spectator' && readGroupSpectatorCapacity(group.metadata) === 0 ||
-        entry.kind === 'watch' && role !== 'spectator' || entry.kind === 'join' && role === 'spectator'
+        !matchesRequestedRole(entry, role)
     ) {
         throw new Error('The requested role is unavailable.');
     }
+
     const secret = role === 'owner'
         ? await browserCredentialStore.read(guestRoomProofKey(roomRef) + '.game-link')
         : null;
     signal.throwIfAborted();
     await creation?.clear();
-    return {
-        roomRef,
-        sessionId: access.sessionId,
-        invitationSecret: isGuestInvitationVerifier(secret) ? secret : undefined,
-        watchSecret: isGuestInvitationVerifier(secret) && readGroupSpectatorCapacity(group.metadata) === 1
-            ? await hashRoomInvitationSecret(secret)
-            : undefined
-    };
+
+    const invitationSecret = isGuestInvitationVerifier(secret) ? secret : undefined;
+    const watchSecret = invitationSecret && readGroupSpectatorCapacity(group.metadata) === 1
+        ? await hashRoomInvitationSecret(invitationSecret)
+        : undefined;
+    return { roomRef, sessionId: access.sessionId, invitationSecret, watchSecret };
+}
+
+/** Takes the seat again after the platform disconnected this page, for example because the phone was locked. */
+export async function rejoinTemporaryGame(
+    { roomRef, sessionId }: TemporaryGameSeat,
+    signal: AbortSignal
+): Promise<void> {
+    await connectSeat(roomRef, sessionId, signal);
 }
 
 async function joinTemporaryGame(
@@ -116,7 +138,7 @@ async function joinTemporaryGame(
         signal
     });
     const member = members.find((candidate) => candidate.principalId === access.clientId);
-    if (member?.status !== 'active' || (member.role === 'spectator') !== (expectedParticipation === 'spectator')) {
+    if (member?.status !== 'active' || !matchesRequestedRole(entry, member.role)) {
         throw new Error('The requested role is unavailable.');
     }
     return access;
@@ -144,13 +166,11 @@ async function hostTemporaryGame(
     return { roomRef: room, creation };
 }
 
-interface GameAdmission {
-    readonly roomRef: GroupRef;
-    readonly creation?: TemporaryRoomCreation;
-    readonly court?: Awaited<ReturnType<typeof redeemCourtLaunch>>;
-}
-
-async function resolveEntry(scope: GroupScope, entry: TemporaryGameEntry, signal: AbortSignal): Promise<GameAdmission> {
+async function readGameAdmission(
+    scope: GroupScope,
+    entry: TemporaryGameEntry,
+    signal: AbortSignal
+): Promise<GameAdmission> {
     if (entry.kind === 'host') {
         return hostTemporaryGame(scope, entry, signal);
     }
@@ -166,7 +186,18 @@ async function resolveEntry(scope: GroupScope, entry: TemporaryGameEntry, signal
     return { roomRef: court.room, court };
 }
 
-function verifyAssignment(destination: CourtDestination, entry: TemporaryGameEntry, admission: GameAdmission) {
+function matchesRequestedRole(entry: TemporaryGameEntry, role: GroupRole): boolean {
+    if (entry.kind === 'watch') {
+        return role === 'spectator';
+    }
+    return entry.kind !== 'join' || role !== 'spectator';
+}
+
+function toAssignedCourt(
+    destination: CourtDestination,
+    entry: TemporaryGameEntry,
+    admission: GameAdmission
+): NonNullable<TemporaryGameSeat['court']> {
     if (!isSameGroupRef(destination.room, admission.roomRef) || entry.kind !== 'return' && entry.kind !== 'court') {
         throw new Error('Return using the assigned seat.');
     }
@@ -176,7 +207,11 @@ function verifyAssignment(destination: CourtDestination, entry: TemporaryGameEnt
     ) {
         throw new Error('The court is no longer assigned.');
     }
-    return verifyReturnUrl(destination.returnUrl, destination.lobby);
+    return {
+        activity: destination.activity,
+        matchId: destination.matchId,
+        returnUrl: verifyReturnUrl(destination.returnUrl, destination.lobby)
+    };
 }
 
 function verifyReturnUrl(value: string, lobby: GroupRef) {
@@ -190,18 +225,21 @@ function verifyReturnUrl(value: string, lobby: GroupRef) {
     return url.href;
 }
 
-/** Takes the seat again after the platform disconnected this page, for example because the phone was locked. */
-export async function rejoinTemporaryGame(
-    { roomRef, sessionId }: TemporaryGameSeat,
+async function connectGuest(
+    roomRef: GroupRef,
+    access: RoomGuestAccess,
     signal: AbortSignal
-): Promise<void> {
-    await connectSeat(roomRef, sessionId, signal);
-}
-
-async function connectGuest(roomRef: GroupRef, access: RoomGuestAccess, signal: AbortSignal) {
+): Promise<ConnectedGameGuest> {
     await rallar.auth.activateGuest({ room: roomRef, access, username: 'Game guest' });
     signal.throwIfAborted();
-    return await connectSeat(roomRef, access.sessionId, signal);
+
+    const { group, members } = await connectSeat(roomRef, access.sessionId, signal);
+    const role = members.find((member) => member.principalId === access.clientId && member.status === 'active')?.role;
+    if (!role || !isSameGroupRef(roomRef, group)) {
+        throw new Error('The room or seat is unavailable.');
+    }
+
+    return { group, role };
 }
 
 async function connectSeat(roomRef: GroupRef, sessionId: string, signal: AbortSignal) {
@@ -210,11 +248,11 @@ async function connectSeat(roomRef: GroupRef, sessionId: string, signal: AbortSi
     if (started.session?.sessionId !== sessionId || !started.connected) {
         throw new Error('The guest session could not connect.');
     }
-    const { group, members } = await rallar.rooms.join(roomRef, {
+    const snapshot = await rallar.rooms.join(roomRef, {
         presenceOnly: true,
         preserveCurrentMembership: true,
         signal
     });
     signal.throwIfAborted();
-    return { group, members };
+    return snapshot;
 }

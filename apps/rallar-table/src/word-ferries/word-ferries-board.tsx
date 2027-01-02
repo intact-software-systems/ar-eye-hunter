@@ -1,8 +1,14 @@
-import { useState } from 'react';
-
+import { usePrivateDraft } from '../local/private-turn.ts';
 import { seatColours } from '../party/seat-colours.ts';
+import { toSeatRows } from '../party/to-seat-rows.ts';
 import type { BoardProps } from '../table-match.ts';
-import { delivery, findTiles, ports, toCargoWord, vocabulary } from './ports.ts';
+import {
+    delivery,
+    findTiles,
+    ports,
+    toCargoWord,
+    vocabulary
+} from './ports.ts';
 import { type Action, type View } from './word-ferries.ts';
 import './word-ferries.css';
 
@@ -22,7 +28,7 @@ export function WordFerriesBoard(props: WordFerriesProps) {
             </div>
             <b>Crossing {crossing} of 6 · {port.name}</b>
             <div className="ferry-scores">
-                {scores.map((score, seat) => (
+                {toSeatRows(scores, props.orientation).map(([seat, score]) => (
                     <b key={seat} className={'colour' + seat}>{seatColours[seat]} · {score} pts</b>
                 ))}
             </div>
@@ -39,7 +45,8 @@ export function WordFerriesBoard(props: WordFerriesProps) {
 
 function Cargo({ position, disabled, onTurn }: WordFerriesProps) {
     const { rack, crossing } = position;
-    const [{ draft, tiles }, write] = useState<Selection>({ draft: '', tiles: [] });
+    const [{ cargo }, save] = usePrivateDraft();
+    const { draft, tiles } = cargo ?? { draft: '', tiles: [] };
     const word = toCargoWord(draft);
     const score = delivery(rack, crossing, word);
     return (
@@ -48,7 +55,7 @@ function Cargo({ position, disabled, onTurn }: WordFerriesProps) {
                 rack={rack}
                 tiles={tiles}
                 disabled={disabled || draft.length >= 6}
-                load={(index) => write({ draft: draft + rack[index], tiles: [...tiles, index] })}
+                load={(index) => save({ cargo: { draft: draft + rack[index], tiles: [...tiles, index] } })}
             />
             <form
                 onSubmit={(event) => {
@@ -67,12 +74,12 @@ function Cargo({ position, disabled, onTurn }: WordFerriesProps) {
                     value={draft}
                     placeholder="Tap tiles or type"
                     onChange={(event) =>
-                        write({ draft: event.target.value, tiles: findTiles(rack, event.target.value) })}
+                        save({ cargo: { draft: event.target.value, tiles: findTiles(rack, event.target.value) } })}
                 />
                 <button
                     type="button"
                     disabled={disabled || !draft}
-                    onClick={() => write({ draft: draft.slice(0, -1), tiles: tiles.slice(0, -1) })}
+                    onClick={() => save({ cargo: { draft: draft.slice(0, -1), tiles: tiles.slice(0, -1) } })}
                 >
                     Undo
                 </button>
@@ -91,10 +98,6 @@ function Cargo({ position, disabled, onTurn }: WordFerriesProps) {
     );
 }
 
-interface Selection {
-    readonly draft: string;
-    readonly tiles: readonly number[];
-}
 interface CargoTilesProps {
     readonly rack: string;
     readonly tiles: readonly number[];

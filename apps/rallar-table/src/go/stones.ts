@@ -1,6 +1,6 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { go19Game, goGames } from '../party/games.ts';
+import { goGames, serverGames } from '../../public-description.ts';
 import type { Seat } from '../table-match.ts';
 import type { Position } from './go.ts';
 
@@ -54,7 +54,7 @@ export function resolveGrid(board: Board): GoGrid {
 }
 
 export function toBoardKey(board: Board) {
-    if (board.length !== go19Game.size ** 2) {
+    if (board.length !== serverGames.go19.size ** 2) {
         return board.map((stone) => stone ?? '.').join('');
     }
 

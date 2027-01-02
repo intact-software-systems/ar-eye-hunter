@@ -157,13 +157,13 @@ describe('Games Release Gate lanes', () => {
         expect(gamesRun).toContain('npm run test:bun:games');
     });
 
-    it('runs both halves of every project of the Rallar Table suite', () => {
+    it('runs four shards for each Rallar Table browser project', () => {
         const table = gamesReleaseGate.jobs['e2e-rallar-table'];
 
         expect(rallarTableConfig.projects?.map((project) => project.name)).toEqual(table.strategy?.matrix.project);
-        expect(table.strategy?.matrix.shard).toEqual([1, 2]);
+        expect(table.strategy?.matrix.shard).toEqual([1, 2, 3, 4]);
         expect(toRunText({ job: table })).toContain(
-            'npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2'
+            'npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --project=${{ matrix.project }} --shard=${{ matrix.shard }}/4'
         );
     });
 

@@ -47,8 +47,10 @@ const launch = gameNightNavigation.takeAlert() ?? gameNightNavigation.alert;
 if (enabled && launch && !gameNightNavigation.active) {
     gameNightNavigation.openAlert(launch);
 }
-const court = location.pathname === '/checkers-court';
-const CheckersCourt = lazy(async () => ({ default: (await import('./checkers/checkers-court.tsx')).CheckersCourt }));
+const court = location.pathname === '/checkers-court' || location.pathname.startsWith('/table-court/');
+const TableCourt = lazy(async () => ({
+    default: (await import('./game-night/destination/table-court.tsx')).TableCourt
+}));
 const incoming = court ? undefined : gameNightNavigation.takeInvitation();
 
 function RallarTable() {
@@ -204,8 +206,8 @@ const station = enabled && query.has('station');
 root.render(
     court
         ? (
-            <Suspense fallback={<p role="status">Opening Checkers…</p>}>
-                <CheckersCourt />
+            <Suspense fallback={<p role="status">Opening court…</p>}>
+                <TableCourt />
             </Suspense>
         )
         : station || (enabled && query.has('display'))

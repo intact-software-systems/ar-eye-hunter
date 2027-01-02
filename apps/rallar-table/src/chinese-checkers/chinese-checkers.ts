@@ -1,7 +1,11 @@
-import { isApiJsonObject, type ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from '../../../../packages/shared/api/api-json-value.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { chineseCheckersGame } from '../party/games.ts';
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import type { TurnState } from '../table-match.ts';
 import { goal, holes, names, neighbours, starts } from './star.ts';
@@ -11,20 +15,20 @@ export interface Position extends TurnState<number> {
     readonly count: number;
 }
 
-export interface Action {
+export interface Action extends ApiJsonObject {
     readonly from: number;
     readonly to: number;
 }
 
 export const chineseCheckers: PartyGame<Position, Action, Position> = {
-    ...chineseCheckersGame,
+    ...serverGames.chineseCheckers,
     colours(count) {
         return starts(count).map((camp) => names[camp]);
     },
     rules(count) {
         const camps = starts(count);
         return {
-            ...chineseCheckersGame,
+            ...serverGames.chineseCheckers,
             initial() {
                 return { count, side: 0, board: holes.map((hole) => camps.indexOf(hole.camp)) };
             },

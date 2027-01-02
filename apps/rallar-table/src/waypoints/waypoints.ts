@@ -2,11 +2,11 @@ import { computeShuffledOrder } from '../../../../packages/shared/random/compute
 import { drawForDeal } from '../../../../packages/shared/random/draw-for-deal.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
 import { coloursForSeats, seatColours } from '../party/seat-colours.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
-import { waypointsMetadata } from './waypoints-metadata.ts';
 
 export type Action = number;
 export interface Traveler {
@@ -30,7 +30,7 @@ export const routes = ['Rest at inn', 'Forest', 'Quarry', 'Coast', 'Bridge', 'Be
 export const goals = [[0, 1], [0, 2], [1, 2], [1, 0], [2, 0], [2, 1]] as const;
 const cards = goals.map((_, index) => index);
 export const waypoints: PartyGame<Position, Action, View> = {
-    ...waypointsMetadata,
+    ...serverGames.waypoints,
     colours: coloursForSeats,
     rules: (count) => createWaypoints(Array.from({ length: count }, (_, seat) => seat)),
     view: toView,
@@ -44,7 +44,7 @@ export function createWaypoints<S extends number>(
     dealGoals: () => readonly number[] = shuffle
 ): TableRules<Position<S>, Action> {
     return {
-        ...waypointsMetadata,
+        ...serverGames.waypoints,
         initial: () => ({
             side: seats[0],
             round: 1,

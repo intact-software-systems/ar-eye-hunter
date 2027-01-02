@@ -1,5 +1,4 @@
-import { useState } from 'react';
-
+import { usePrivateDraft } from '../local/private-turn.ts';
 import { seatColours } from '../party/seat-colours.ts';
 import type { BoardProps } from '../table-match.ts';
 import {
@@ -7,7 +6,6 @@ import {
     squares,
     type Action,
     type Comparison,
-    type Mask,
     type View
 } from './festival-faces.ts';
 import './festival-faces.css';
@@ -29,9 +27,10 @@ const shapes = [
 ];
 
 export function FestivalFacesBoard(props: FestivalFacesProps) {
-    const { position, ended, lastMove, disabled, onTurn } = props;
+    const { position, ended, lastMove, disabled, onTurn, orientation } = props;
     const { side, preview, scores, comparisons, placing } = position;
     const round = Math.min(3, comparisons.length + 1);
+    const cells = orientation === 1 ? squares.toReversed() : squares;
     return (
         <div role="group" aria-label="Festival Faces board" className="festival">
             <div className="festival-scores">
@@ -45,7 +44,7 @@ export function FestivalFacesBoard(props: FestivalFacesProps) {
                 <>
                     <p>Remember all five features.</p>
                     <div className="festival-mask" role="group" aria-label="Mask preview">
-                        {squares.map((cell) => (
+                        {cells.map((cell) => (
                             <span key={cell}>
                                 <Square cell={cell} index={preview.indexOf(cell)} />
                             </span>
@@ -54,7 +53,9 @@ export function FestivalFacesBoard(props: FestivalFacesProps) {
                     <button disabled={disabled} onClick={() => onTurn('hide')}>Hide mask</button>
                 </>
             )}
-            {!ended && placing && <Placement key={round + '-' + side} {...props} />}
+            {!ended && placing && (
+                <Placement key={round + '-' + side} cells={cells} disabled={disabled} onTurn={onTurn} />
+            )}
             {!ended && !placing && !preview && (
                 <p>{seatColours[side]} is making a mask. Scores appear after everyone plays.</p>
             )}
@@ -69,22 +70,29 @@ export function FestivalFacesBoard(props: FestivalFacesProps) {
     );
 }
 
-function Placement({ onTurn, disabled }: FestivalFacesProps) {
-    const [mask, setMask] = useState<Mask>([-1, -1, -1, -1, -1]);
-    const [selected, setSelected] = useState(0);
+interface PlacementProps extends Pick<FestivalFacesProps, 'onTurn' | 'disabled'> {
+    readonly cells: readonly number[];
+}
+
+function Placement({ onTurn, disabled, cells }: PlacementProps) {
+    const [{ placement }, save] = usePrivateDraft();
+    const { mask, selected } = placement ?? { mask: [-1, -1, -1, -1, -1], selected: 0 };
+
+    function select(index: number) {
+        save({ placement: { mask, selected: index } });
+    }
+
     function place(cell: number) {
         const occupied = mask.indexOf(cell);
         if (occupied !== -1) {
-            setSelected(occupied);
+            select(occupied);
             return;
         }
         const updated = mask.with(selected, cell);
-        setMask(updated);
         const next = updated.indexOf(-1);
-        if (next !== -1) {
-            setSelected(next);
-        }
+        save({ placement: { mask: updated, selected: next === -1 ? selected : next } });
     }
+
     return (
         <>
             <div className="festival-choices">
@@ -93,7 +101,7 @@ function Placement({ onTurn, disabled }: FestivalFacesProps) {
                         key={feature}
                         disabled={disabled}
                         aria-pressed={selected === index}
-                        onClick={() => setSelected(index)}
+                        onClick={() => select(index)}
                     >
                         {feature}
                     </button>
@@ -101,7 +109,7 @@ function Placement({ onTurn, disabled }: FestivalFacesProps) {
             </div>
             <p aria-live="polite">Place {features[selected]} on an empty square. Select a feature to move it.</p>
             <div className="festival-mask" role="group" aria-label="Your mask">
-                {squares.map((cell) => {
+                {cells.map((cell) => {
                     const index = mask.indexOf(cell);
                     const label = coordinate(cell) + (index === -1 ? '' : ' · ' + features[index]);
                     return (

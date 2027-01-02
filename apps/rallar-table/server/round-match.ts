@@ -1,5 +1,6 @@
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 
+import { stigespillGames } from '../public-description.ts';
 import { battleship } from '../src/battleship/battleship.ts';
 import { blackHole } from '../src/black-hole/black-hole.ts';
 import { checkers } from '../src/checkers/checkers.ts';
@@ -19,7 +20,6 @@ import * as LanternCase from '../src/lantern-case/lantern-case.ts';
 import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
 import { createNightMarket, nightMarket } from '../src/night-market/night-market.ts';
 import type { TableDecoder } from '../src/online/table-protocol.ts';
-import { stigespillGames } from '../src/party/games.ts';
 import * as Reversi from '../src/reversi/is-position.ts';
 import { reversi } from '../src/reversi/reversi.ts';
 import { createRidgeLines, ridgeLines } from '../src/ridge-lines/ridge-lines.ts';

@@ -2,6 +2,7 @@ import { computeShuffledOrder } from '../../../../packages/shared/random/compute
 import { drawForDeal } from '../../../../packages/shared/random/draw-for-deal.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import type {
     Outcome,
@@ -14,7 +15,6 @@ import {
     routes,
     tiles
 } from './routes.ts';
-import { signalRunsMetadata } from './signal-runs-metadata.ts';
 
 export type Action = 'draw' | 'pass' | readonly string[];
 interface PublicBoard<S extends number = number> extends TurnState<S> {
@@ -35,7 +35,7 @@ export interface View<S extends number = number> extends PublicBoard<S> {
 }
 export const colours = ['Red', 'Blue', 'Green', 'Amber'];
 export const signalRuns: PartyGame<Position, Action, View> = {
-    ...signalRunsMetadata,
+    ...serverGames.signalRuns,
     colours: (count) => colours.slice(0, count),
     rules: (count) => createSignalRuns(Array.from({ length: count }, (_, seat) => seat), shuffle),
     view: toView,
@@ -55,7 +55,7 @@ export function createSignalRuns<S extends number>(
     dealTiles: () => readonly string[] = shuffle
 ): TableRules<Position<S>, Action> {
     return {
-        ...signalRunsMetadata,
+        ...serverGames.signalRuns,
         initial() {
             const deal = dealTiles();
             return {

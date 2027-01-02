@@ -5,6 +5,7 @@ import {
     lane,
     legalTurns,
     safe,
+    track,
     type Position
 } from './ludo.ts';
 
@@ -19,7 +20,8 @@ export function chooseTurn(position: Position, level: Difficulty, random: number
     let best = -Infinity;
     let choice = turns[0];
     for (const pawn of turns) {
-        const score = evaluate(position, pawn, level);
+        const value = computeScore(position, pawn, level);
+        const score = level === 'Beginner' ? -value : value;
         if (score > best) {
             best = score;
             choice = pawn;
@@ -28,11 +30,11 @@ export function chooseTurn(position: Position, level: Difficulty, random: number
     return choice;
 }
 
-function evaluate(position: Position, pawn: number, level: Difficulty) {
+function computeScore(position: Position, pawn: number, level: Difficulty) {
     const { pawns, side, die } = position;
     const step = pawns[side][pawn];
     if (step < 0) {
-        return 30;
+        return level === 'Expert' ? 85 : 30;
     }
     const next = step + die;
     if (next === finish) {
@@ -41,6 +43,10 @@ function evaluate(position: Position, pawn: number, level: Difficulty) {
     const taken = capture(position, next);
     if (taken) {
         return 95 + pawns[taken.seat][taken.pawn];
+    }
+    if (level === 'Expert') {
+        const riskReduction = computeExposure(position, step) - computeExposure(position, next);
+        return next + riskReduction + (safe(next) ? 12 : 0);
     }
     if (level === 'Hard') {
         if (safe(next)) {
@@ -54,4 +60,23 @@ function evaluate(position: Position, pawn: number, level: Difficulty) {
         }
     }
     return next;
+}
+
+function computeExposure({ side, pawns }: Position, step: number) {
+    if (step >= lane || safe(step)) {
+        return 0;
+    }
+    const square = track(pawns.length, side, step);
+    for (const [seat, row] of pawns.entries()) {
+        if (seat === side) {
+            continue;
+        }
+        for (const rival of row) {
+            const distance = (square - track(pawns.length, seat, rival) + 52) % 52;
+            if (rival >= 0 && rival + distance < lane && distance >= 1 && distance <= 6) {
+                return 30 + step;
+            }
+        }
+    }
+    return 0;
 }

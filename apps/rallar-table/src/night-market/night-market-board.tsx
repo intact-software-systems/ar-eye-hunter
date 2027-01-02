@@ -1,4 +1,5 @@
 import { seatColours } from '../party/seat-colours.ts';
+import { toSeatRows } from '../party/to-seat-rows.ts';
 import type { BoardProps } from '../table-match.ts';
 import {
     forecast,
@@ -44,7 +45,7 @@ export function NightMarketBoard(props: NightMarketProps) {
         <div role="group" aria-label="Night Market board" className="night-market">
             <b>Day {position.day} of 6</b>
             <div className="market-merchants">
-                {position.scores.map((score, seat) => (
+                {toSeatRows(position.scores, props.orientation).map(([seat, score]) => (
                     <div key={seat} className={'colour' + seat}>
                         <b>{seatColours[seat]} · {score} {score === 1 ? 'coin' : 'coins'}</b>
                         <span>{position.stock[seat]} {position.stock[seat] === 1 ? 'crate' : 'crates'}</span>

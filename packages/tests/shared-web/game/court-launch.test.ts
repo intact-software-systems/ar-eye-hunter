@@ -71,11 +71,11 @@ it('retries a lost exchange with the same proof then restores the destination wi
         expect(options.body).toBe(proof);
         return Response.json(reply);
     });
-    const destination = { room, lobby, matchId, returnUrl };
+    const destination = { room, activity: 'hearts', lobby, matchId, returnUrl };
     browser.join.mockResolvedValue({ group: { ...room, eventRoom: { destination } }, members: [{ status: 'active', principalId: 'guest', role: 'member' }] });
     await expect(enterTemporaryGame(scope, entry, signal)).rejects.toThrow('Lost response');
     const seat = await enterTemporaryGame(scope, entry, signal);
-    expect(seat).toMatchObject({ roomRef: room, sessionId: 'seat', court: { matchId, returnUrl } });
+    expect(seat).toMatchObject({ roomRef: room, sessionId: 'seat', court: { activity: 'hearts', matchId, returnUrl } });
     expect(browser.guest).toBe(seat.sessionId);
     restored = true;
     expect(await enterTemporaryGame(scope, { kind: 'return', roomRef: room }, signal)).toEqual(seat);

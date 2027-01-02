@@ -18,13 +18,16 @@ export function chooseTurn(position: Position, level: Difficulty, random: number
             return route;
         }
     }
-    const distances = distancesToTip(target);
+    const distances = computeDistancesToTip(target);
     const moves = [];
     for (const from of position.board.keys()) {
         for (const to of destinations(position, from)) {
             const progress = distances[from] - distances[to];
             const enters = holes[to].camp === target && holes[from].camp !== target;
-            const score = progress * 20 + (enters ? 45 : 0) + (level === 'Hard' ? distances[from] : 0);
+            const advance = progress * 20 + (enters ? 45 : 0);
+            const score = level === 'Expert'
+                ? advance + 5 * distances[from] - computeDeviation(to, target)
+                : advance + (level === 'Hard' ? distances[from] : 0);
             moves.push({ action: { from, to }, score });
         }
     }
@@ -35,6 +38,12 @@ export function chooseTurn(position: Position, level: Difficulty, random: number
         );
         if (deeper.length) {
             return deeper[Math.floor(random * deeper.length)].action;
+        }
+    }
+    if (level === 'Beginner' && !ending) {
+        const steps = moves.filter(({ score }) => score === 20);
+        if (steps.length) {
+            return steps[Math.floor(random * steps.length)].action;
         }
     }
     const best = Math.max(...moves.map((move) => move.score));
@@ -69,9 +78,21 @@ function approachGoal(position: Position, target: number): Action | undefined {
     }
 }
 
-function distancesToTip(target: number) {
+function computeDistancesToTip(target: number) {
     const tip = holes.find((hole) =>
         hole.camp === target && Math.max(Math.abs(hole.q), Math.abs(hole.r), Math.abs(hole.q + hole.r)) === 8
     )!;
     return holes.map(({ q, r }) => Math.max(Math.abs(tip.q - q), Math.abs(tip.r - r), Math.abs(tip.q + tip.r - q - r)));
+}
+
+function computeDeviation(to: number, target: number) {
+    const { q, r } = holes[to];
+    switch (target % 3) {
+        case 0:
+            return Math.abs(2 * q + r);
+        case 1:
+            return Math.abs(2 * r + q);
+        default:
+            return Math.abs(q - r);
+    }
 }

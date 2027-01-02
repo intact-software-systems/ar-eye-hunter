@@ -1,6 +1,15 @@
 import { seatColours } from '../party/seat-colours.ts';
+import { toSeatRows } from '../party/to-seat-rows.ts';
 import type { BoardProps } from '../table-match.ts';
-import { bonus, canVisit, goals, points, routes, type Action, type View } from './waypoints.ts';
+import {
+    bonus,
+    canVisit,
+    goals,
+    points,
+    routes,
+    type Action,
+    type View
+} from './waypoints.ts';
 import './waypoints.css';
 
 interface WaypointsBoardProps extends BoardProps<View, Action, number> {
@@ -16,7 +25,8 @@ function destination(goal: number) {
     return '3 ' + skills[major] + ' + 2 ' + skills[minor];
 }
 
-export function WaypointsBoard({ position, seat, ended, disabled, onTurn, lastMove, watching }: WaypointsBoardProps) {
+export function WaypointsBoard(props: WaypointsBoardProps) {
+    const { position, seat, ended, disabled, onTurn, lastMove, watching, orientation } = props;
     const { goal, round, side, travelers, projects } = position;
     const traveler = travelers[side];
     return (
@@ -33,7 +43,7 @@ export function WaypointsBoard({ position, seat, ended, disabled, onTurn, lastMo
                     Your goal · {destination(goal)} · {bonus(travelers[seat], goal) ? '✓ ' : ''}+6
                 </p>
             )}
-            <Travelers position={position} />
+            <Travelers position={position} orientation={orientation} />
             {position.goals.map((card, index) => (
                 <p key={index}>{seatColours[index]} · {destination(card)} · +{bonus(travelers[index], card)}</p>
             ))}
@@ -69,7 +79,7 @@ export function WaypointsBoard({ position, seat, ended, disabled, onTurn, lastMo
     );
 }
 
-function Travelers({ position }: { readonly position: View; }) {
+function Travelers({ position, orientation }: Pick<WaypointsBoardProps, 'position' | 'orientation'>) {
     return (
         <table aria-label="Journey scores">
             <thead>
@@ -81,9 +91,9 @@ function Travelers({ position }: { readonly position: View; }) {
                 </tr>
             </thead>
             <tbody>
-                {position.travelers.map(({ time, skills }, index) => (
+                {toSeatRows(position.travelers, orientation).map(([index, { time, skills }]) => (
                     <tr key={index} aria-current={position.side === index && !position.result}>
-                        <th>{seatColours[index]}</th>
+                        <th scope="row">{seatColours[index]}</th>
                         <td>{time}</td>
                         {skills.map((rank, i) => <td key={i}>{rank}</td>)}
                         <td>{position.scores[index]}</td>

@@ -1,11 +1,7 @@
-import {
-    useLayoutEffect,
-    useState
-} from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 import type { BoardProps } from '../table-match.ts';
 import { useBoardScene } from '../use-board-scene.ts';
-
 import {
     colours,
     legalTurns,
@@ -21,10 +17,11 @@ interface Selection {
 }
 
 interface SurfaceProps {
+    readonly rotated: boolean;
     readonly board: Position['board'];
     readonly available: ReadonlySet<number | null>;
     readonly selected: number | undefined;
-    readonly step: keyof Action;
+    readonly step: 'from' | 'to' | 'remove';
     readonly disabled: boolean;
     readonly select: (index: number) => void;
 }
@@ -36,8 +33,13 @@ interface GuideProps {
 
 const files = Array.from('abcdefg');
 const centres = points.map((point) => ({ x: files.indexOf(point[0]) + 1, y: 8 - Number(point[1]) }));
+const ivoryOrder = points.map((_, index) => index);
+// Each ring lists eight points clockwise from its upper left corner.
+const onyxOrder = ivoryOrder.map((index) => index % 8 < 4 ? index + 4 : index - 4);
 
-export function MorrisBoard({ position, seat, disabled, onTurn, onActionPending }: BoardProps<Position, Action>) {
+export function MorrisBoard(
+    { position, seat, orientation, disabled, onTurn, onActionPending }: BoardProps<Position, Action>
+) {
     const [selection, setSelection] = useState<Selection>();
     const locked = disabled || position.side !== seat || !!position.result;
     // Idle snapshots recreate the same position while the player is choosing a capture.
@@ -78,6 +80,7 @@ export function MorrisBoard({ position, seat, disabled, onTurn, onActionPending 
         <div className="morris">
             <div className="morris-frame">
                 <Surface
+                    rotated={orientation === 1}
                     board={board}
                     available={available}
                     selected={to ?? from ?? undefined}
@@ -136,7 +139,8 @@ function computePrompt(position: Position, preview: Selection | undefined) {
     return flying ? 'Fly to any empty point' : 'Slide to a linked point';
 }
 
-function Surface({ board, available, selected, step, disabled, select }: SurfaceProps) {
+function Surface({ board, rotated, available, selected, step, disabled, select }: SurfaceProps) {
+    const order = rotated ? onyxOrder : ivoryOrder;
     const { canvas, visible } = useBoardScene(board, loadScene);
     return (
         <div className="morris-surface" role="group" aria-label="Nine Men’s Morris board">
@@ -144,8 +148,8 @@ function Surface({ board, available, selected, step, disabled, select }: Surface
                 <g fill="#6a4328" fontSize=".28" fontWeight="600" textAnchor="middle" dominantBaseline="central">
                     {files.map((file, index) => (
                         <g key={file}>
-                            <text x={index + 1} y="7.73">{file}</text>
-                            <text x=".27" y={7 - index}>{index + 1}</text>
+                            <text x={rotated ? 7 - index : index + 1} y="7.73">{file}</text>
+                            <text x=".27" y={rotated ? index + 1 : 7 - index}>{index + 1}</text>
                         </g>
                     ))}
                 </g>
@@ -160,9 +164,15 @@ function Surface({ board, available, selected, step, disabled, select }: Surface
                     <circle key={index} cx={x} cy={y} r=".114" stroke="#b88c55" strokeWidth=".025" fill="#362315" />
                 ))}
             </svg>
-            <canvas ref={canvas} hidden={!visible} aria-hidden="true" />
-            {board.map((piece, index) => {
-                const { x, y } = centres[index];
+            <canvas
+                ref={canvas}
+                hidden={!visible}
+                aria-hidden="true"
+                style={{ transform: rotated ? 'rotate(180deg)' : undefined }}
+            />
+            {order.map((index, cell) => {
+                const piece = board[index];
+                const { x, y } = centres[cell];
                 const hint = available.has(index);
                 const name = piece === null ? 'empty' : colours[piece];
                 const mark = index === selected ? 'chosen' : hint ? step : '';

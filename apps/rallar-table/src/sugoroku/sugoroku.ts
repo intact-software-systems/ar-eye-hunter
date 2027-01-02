@@ -1,6 +1,6 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { sugorokuGame } from '../party/games.ts';
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { rollDie } from '../roll-die.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
@@ -22,7 +22,7 @@ export const detours = [4, 11, 19];
 export const gates = [8, 16];
 
 export const sugoroku: PartyGame<Position, Action, Position> = {
-    ...sugorokuGame,
+    ...serverGames.sugoroku,
     colours: (count) => colours.slice(0, count),
     rules: (count) => createSugoroku(Array.from({ length: count }, (_, seat) => seat), rollDie),
     view: (position) => position,
@@ -43,7 +43,7 @@ export function createSugoroku<S extends number>(
     rollDie: () => number
 ): TableRules<Position<S>, Action> {
     return {
-        ...sugorokuGame,
+        ...serverGames.sugoroku,
         initial() {
             return {
                 side: seats[0],

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
+import { stigespillGames } from '../public-description.ts';
 import { createReferee } from '../server/create-referee.ts';
-import { stigespillGames } from '../src/party/games.ts';
 import { chooseTurn } from '../src/stigespill/choose-turn.ts';
 import { createStigespill, roll } from '../src/stigespill/stigespill.ts';
 import { createMatch, playTurn } from '../src/table-match.ts';

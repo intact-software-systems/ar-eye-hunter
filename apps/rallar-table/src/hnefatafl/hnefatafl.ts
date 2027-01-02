@@ -1,3 +1,4 @@
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { hnefataflGame } from '../games.ts';
@@ -11,7 +12,7 @@ export interface Position extends TurnState {
     readonly board: readonly (Piece | null)[];
     readonly prior: readonly string[];
 }
-export interface Action {
+export interface Action extends ApiJsonObject {
     readonly from: number;
     readonly to: number;
 }

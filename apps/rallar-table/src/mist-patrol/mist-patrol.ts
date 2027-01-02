@@ -1,5 +1,6 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import type {
     Outcome,
@@ -7,7 +8,6 @@ import type {
     TableRules,
     TurnState
 } from '../table-match.ts';
-import { mistPatrolMetadata } from './mist-patrol-metadata.ts';
 import {
     beacons,
     cells,
@@ -43,7 +43,7 @@ export interface Move {
 }
 
 const rules: TableRules<Position, string> = {
-    ...mistPatrolMetadata,
+    ...serverGames.mistPatrol,
     initial: () => ({ side: 0, board: cells.map(() => null), orders: [], turn: 0 }),
     apply(position, action) {
         if (position.result) {
@@ -98,7 +98,7 @@ const rules: TableRules<Position, string> = {
 };
 
 export const mistPatrol: PartyGame<Position, string, View> = {
-    ...mistPatrolMetadata,
+    ...serverGames.mistPatrol,
     colours: () => colours,
     rules: () => rules,
     view: toView,

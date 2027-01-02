@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { usePrivateDraft } from '../local/private-turn.ts';
 import type { BoardProps } from '../table-match.ts';
 import {
     colours,
@@ -34,9 +35,8 @@ export function MistPatrolBoard(props: PatrolProps) {
 }
 
 function PatrolTurn({ position, seat, disabled, ended, onTurn, orientation }: PatrolProps) {
-    const [formation, setFormation] = useState(0);
-    const [selected, setSelected] = useState<number>();
-    const [scout, setScout] = useState(false);
+    const [{ patrol }, save] = usePrivateDraft();
+    const { formation, selected, scout } = patrol ?? { formation: 0, selected: undefined, scout: false };
     const preview = position.turn < 2 && position.side === seat && !disabled && !ended;
     const moves = computeMoves(position);
     const options = moves.filter((move) => move.from === selected);
@@ -51,8 +51,7 @@ function PatrolTurn({ position, seat, disabled, ended, onTurn, orientation }: Pa
             onTurn(target.action);
             return;
         }
-        setSelected(selected === cell ? undefined : cell);
-        setScout(false);
+        save({ patrol: { formation, selected: selected === cell ? undefined : cell, scout: false } });
     }
     return (
         <>
@@ -60,11 +59,22 @@ function PatrolTurn({ position, seat, disabled, ended, onTurn, orientation }: Pa
             {preview && (
                 <div className="mist-tools">
                     <span>Choose your row · {formation + 1}/6</span>
-                    <button onClick={() => setFormation((formation + 1) % 6)}>Change formation</button>
+                    <button
+                        onClick={() =>
+                            save({ patrol: { formation: (formation + 1) % deployments.length, selected, scout } })}
+                    >
+                        Change formation
+                    </button>
                     <button onClick={() => onTurn('deploy ' + order)}>Deploy patrol</button>
                 </div>
             )}
-            {!disabled && position.turn >= 2 && <MoveChoice options={options} scout={scout} setScout={setScout} />}
+            {!disabled && position.turn >= 2 && (
+                <MoveChoice
+                    options={options}
+                    scout={scout}
+                    setScout={(scout) => save({ patrol: { formation, selected, scout } })}
+                />
+            )}
             <div className="mist-grid">
                 {(orientation === 1 ? indexes.reverse() : indexes).map((cell) => (
                     <PatrolCell

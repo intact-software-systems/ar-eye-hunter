@@ -9,6 +9,9 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
+import { resolveNightDestination } from '../../../apps/rallar-game-night/night-activities.ts';
+import { replayedGames } from '../../../apps/rallar-table/fixtures/event-games.ts';
+
 const lobby = { applicationId: 'rallar-game-night', workspaceId: 'default', groupId: 'lobby' };
 const court = { groupId: 'party', activity: 'trivia', capacity: 6, availableSeats: 0, occurrence: 2 };
 const offer = { groupId: 'party', occurrence: 2, partyId: 'guest', offerRevision: 8, deadline: null };
@@ -37,6 +40,7 @@ function renderCourt(view: RoomEvent.View) {
     const container = document.createElement('div');
     container.innerHTML = renderToStaticMarkup(createElement(DestinationCourt, {
         view,
+        destination: resolveNightDestination(view.courts[0].activity),
         event,
         disabled: false,
         act() {},
@@ -76,9 +80,31 @@ it.each([
     const container = document.createElement('div');
     const root = createRoot(container);
     const courts = [{ ...court, activity, capacity }];
-    await act(async () => root.render(createElement(DestinationCourt, { view: { ...view, courts }, event, disabled: false, act() {}, index: 0 })));
+    await act(async () =>
+        root.render(
+            createElement(DestinationCourt, {
+                destination: resolveNightDestination(activity),
+                view: { ...view, courts },
+                event,
+                disabled: false,
+                act() {},
+                index: 0
+            })
+        )
+    );
     const collect = Array.from(container.querySelectorAll('button')).find(({ textContent }) => textContent === `Collect ${name} result`);
     await act(async () => collect?.click());
     expect(container.querySelector('[role=status]')?.textContent).toBe(`Could not collect the result. Once ${ready}, the host can collect it.`);
     await act(async () => root.unmount());
+});
+
+it.each(replayedGames)('names the two-seat %s board for launch, collection and agreement', (activity, name) => {
+    const table = { ...court, activity, capacity: 2 };
+    const seated = renderCourt({ ...view, courts: [table] });
+    expect(seated.textContent).toContain('Open ' + name);
+    expect(seated.textContent).toContain('Collect ' + name + ' result');
+    const result = renderCourt({ ...view, courts: [{ ...table, accepted: 'player-agreed' }] });
+    expect(result.textContent).toContain(name + ' result agreed by the players');
+    expect(result.querySelector('button')).toBeNull();
+    expect(renderCourt({ ...view, courts: [{ ...table, capacity: 4 }] }).textContent).toContain('Unsupported game');
 });

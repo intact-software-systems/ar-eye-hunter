@@ -8,12 +8,29 @@ import {
 } from './dominoes.ts';
 import './dominoes.css';
 
-export function DominoesBoard(
-    { position, disabled, ended, onTurn, onActionPending }: BoardProps<View, Action, number>
-) {
-    const { chain, stockCount, opponentCount, hand } = position;
+type DominoesBoardProps = BoardProps<View, Action, number>;
+
+export function DominoesBoard(props: DominoesBoardProps) {
+    const { position, orientation } = props;
+    const reversed = orientation === 1;
+    const chain = reversed ? position.chain.toReversed().map(([left, right]): Tile => [right, left]) : position.chain;
+    return (
+        <div className="bones" role="group" aria-label="Dominoes board">
+            <div className="bones-counts">
+                <span>Opponent · {position.opponentCount}</span>
+                <span>Stock · {position.stockCount}</span>
+            </div>
+            <Chain chain={chain} />
+            {reversed && <small>Moves use Ruby’s view. Your left is recorded as right, and your right as left.</small>}
+            <PlayerHand {...props} />
+        </div>
+    );
+}
+
+function PlayerHand({ position, disabled, ended, onTurn, onActionPending, orientation }: DominoesBoardProps) {
+    const { chain, hand } = position;
     const [{ tile: selection }, save] = usePrivateDraft();
-    const selected = selection ? hand.indexOf(selection) : -1;
+    const selected = selection ? hand.findIndex(([low, high]) => low === selection[0] && high === selection[1]) : -1;
     const moves = disabled ? [] : legalTurns(position);
     function choose(tile?: Tile) {
         save({ tile });
@@ -24,26 +41,14 @@ export function DominoesBoard(
         onTurn(action);
     }
     return (
-        <div className="bones" role="group" aria-label="Dominoes board">
-            <div className="bones-counts">
-                <span>Opponent · {opponentCount}</span>
-                <span>Stock · {stockCount}</span>
-            </div>
-            <Chain chain={chain} />
+        <>
             <div className="bones-options" aria-live="polite">
-                {ended ? 'Round over' : disabled ? 'Your hand' : moves[0] === 'draw'
-                    ? <button onClick={() => play('draw')}>Draw tile</button>
-                    : moves[0] === 'pass'
-                    ? <button onClick={() => play('pass')}>Pass</button>
-                    : selected < 0
-                    ? <span>{chain.length ? 'Choose a highlighted tile' : 'Lead with any tile'}</span>
-                    : (
-                        <>
-                            <button onClick={() => play([selected, 'left'])}>Play left</button>
-                            <button onClick={() => play([selected, 'right'])}>Play right</button>
-                            <button onClick={() => choose()}>Cancel</button>
-                        </>
-                    )}
+                <TurnOptions
+                    {...{ ended, disabled, selected, orientation, play }}
+                    firstMove={moves[0]}
+                    opening={!chain.length}
+                    cancel={choose}
+                />
             </div>
             <div className="bones-hand" role="group" aria-label="Your hand">
                 {hand.map((tile, index) => {
@@ -62,7 +67,37 @@ export function DominoesBoard(
                     );
                 })}
             </div>
-        </div>
+        </>
+    );
+}
+
+interface TurnOptionsProps extends Pick<DominoesBoardProps, 'ended' | 'disabled' | 'orientation'> {
+    readonly firstMove: Action | undefined;
+    readonly opening: boolean;
+    readonly selected: number;
+    play(action: Action): void;
+    cancel(): void;
+}
+
+function TurnOptions({ ended, disabled, firstMove, selected, opening, orientation, play, cancel }: TurnOptionsProps) {
+    if (ended) {
+        return 'Round over';
+    }
+    if (disabled) {
+        return 'Your hand';
+    }
+    if (firstMove === 'draw' || firstMove === 'pass') {
+        return <button onClick={() => play(firstMove)}>{firstMove === 'draw' ? 'Draw tile' : 'Pass'}</button>;
+    }
+    if (selected < 0) {
+        return <span>{opening ? 'Lead with any tile' : 'Choose a highlighted tile'}</span>;
+    }
+    return (
+        <>
+            <button onClick={() => play([selected, orientation === 1 ? 'right' : 'left'])}>Play left</button>
+            <button onClick={() => play([selected, orientation === 1 ? 'left' : 'right'])}>Play right</button>
+            <button onClick={() => cancel()}>Cancel</button>
+        </>
     );
 }
 

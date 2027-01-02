@@ -26,14 +26,19 @@ const quarter = [[1, 6], [2, 6], [3, 6], [4, 6], [5, 6], [6, 5], [6, 4], [6, 3],
 ]];
 const yard = [[1.5, 1.5], [3.5, 1.5], [1.5, 3.5], [3.5, 3.5]];
 
-export function LudoTrack({ count }: { readonly count: number; }) {
+interface LudoTrackProps {
+    readonly count: number;
+    readonly turned: boolean;
+}
+
+export function LudoTrack({ count, turned }: LudoTrackProps) {
     const active = new Set(Array.from({ length: count }, (_, seat) => corner(count, seat)));
     return (
         <svg viewBox="0 0 15 15" aria-hidden="true">
             {enamel.map((colour, home) => (
                 <g
                     key={home}
-                    transform={'rotate(' + home * 90 + ' 7.5 7.5)'}
+                    transform={'rotate(' + (home * 90 + (turned ? 180 : 0)) + ' 7.5 7.5)'}
                     fill={active.has(home) ? colour : '#a4977e'}
                     stroke="#60411e"
                     strokeWidth=".035"

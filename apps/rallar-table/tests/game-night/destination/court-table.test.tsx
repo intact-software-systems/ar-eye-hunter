@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 
-import { CourtBoard } from '../../src/checkers/checkers-court.tsx';
+import { replayCourts } from '../../../src/game-night/destination/replay-courts.ts';
+
+const { CourtTable } = await replayCourts.checkers();
 
 const playing: RoomMatchView = {
     status: 'playing',
@@ -26,9 +28,10 @@ const toPage = (
     seatEnd: string | null = null
 ): string =>
     renderToStaticMarkup(
-        <CourtBoard view={{ ...playing, ...view }} play={() => {}} reconnect={reconnect} seatEnd={seatEnd} />
+        <CourtTable name="Checkers" view={{ ...playing, ...view }} play={() => {}} reconnect={reconnect} seatEnd={seatEnd} />
     );
 const canMove = (page: string): boolean => /<button[^>]*aria-label="c3 [^>]*>/u.exec(page)?.[0].includes('disabled') === false;
+const canResign = (page: string): boolean => /<button([^>]*)>Resign</u.exec(page)?.[1].includes('disabled') === false;
 
 describe('the Checkers court', () => {
     it.each<readonly [string, Partial<RoomMatchView>]>([
@@ -61,6 +64,13 @@ describe('the Checkers court', () => {
         expect(page).toContain('Your seat has ended.');
         expect(page).not.toMatch(/Sign in|Connection lost|Your turn|Opponent’s turn/);
         expect(canMove(page)).toBe(false);
+    });
+
+    it('takes no resignation while a move is on its way, and one in either turn otherwise', () => {
+        expect(canResign(toPage({ ownMove: 'sending' }))).toBe(false);
+        expect(canResign(toPage({ ownMove: 'unanswered' }))).toBe(false);
+        expect(canResign(toPage({}))).toBe(true);
+        expect(canResign(toPage({ seat: 2 }))).toBe(true);
     });
 
     it('takes the move of the player whose turn it is, also while the opponent is away', () => {

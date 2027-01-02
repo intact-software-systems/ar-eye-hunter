@@ -1,15 +1,15 @@
 # Rallar Table
 
-Choose a game from the library. Every game offers Easy, Medium and Hard computer play and Rallar friend play.
+Choose a game from the library. Every game offers five computer levels and Rallar friend play.
 
 From the repository root with workspace dependencies installed, run
 `npm --workspace rallar-table run dev` and open http://127.0.0.1:5181.
 Choose a game, a level and a side. Computer play works without
 a Rallar account or server. Open **How to play** for the rules.
 
-Black Hole, Stigespill Classic, Stigespill Tactical, Sugoroku, Mist Patrol, Signal Runs,
-Harbor Tiles, Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert.
-Where a move offers a choice, the level changes the computer’s strategy. Dice stay fair.
+Choose Beginner, Easy, Medium, Hard or Expert. The library remembers the level
+you last played. Dice stay fair. When there is only one legal move, all levels
+play it. In Stigespill Classic every move is forced.
 
 ## Six games for two to four players
 
@@ -379,8 +379,12 @@ the API controls guest creation. Use trusted HTTPS on a shared network for camer
 ## Add a game
 
 Define a stable ID and rules version in `src/games.ts` for a host-run game.
-For a server-run game, see `src/party/games.ts` or the game's own metadata
-such as `src/harbor-tiles/harbor-tiles-metadata.ts`. Register lazy setup, rules
+For a server-run game, add the title and player counts to `serverGames` in
+`public-description.ts`. Include either kind in `tableGames`. The standalone Game Night
+then offers it, unless `gamesBeyondReplay` in the same file names it: a game with dice or
+hidden values cannot be replayed from the room's move list. When you change the rules of a
+game that it does offer, raise its number in `courtRulesVersions` as well, so that an old and
+a new page do not replay the same moves differently. Register lazy setup, rules
 and friend match views in `src/catalogue.ts`. Keep the game ID
 stable across the catalogue and rules. Implement TableRules in the feature with its position,
 complete action, decoders, notation, computer strategy and board. GameSetup passes the
@@ -394,9 +398,11 @@ PartyMatch. Only the acting seat's view goes to the computer worker. Register th
 server/create-referee.ts as well as the catalogue. Keep server rules independent of browser
 modules. Test private views on initial deal, turns and reconnect, including the move list.
 
-For a new difficulty range, compare fixed tactical positions and games from both seats,
-measure worker latency on representative boards and qualify the game in `src/library/difficulty.ts`.
-Setup and recent games use the same list.
+Implement all five computer levels for every new game. Setup and recent games share
+[`computerLevels`](src/library/computer-levels.ts). Compare fixed tactical positions and
+games from both seats. Measure reply times on representative boards with the workers
+shipped in the production build. See [RT71](../../docs/decisions/rallar-table/rt71.md)
+for a seeded comparison.
 
 The shared pan surface and carved-piece renderer live in `src/board/`. The browser
 journeys under `browser/recovery/` interrupt a submitted turn, compare both players’
@@ -557,8 +563,16 @@ has loaded, play can continue offline.
 
 **Tabletop** keeps the board fixed for players on opposite sides. Choose
 **Couch** when both players face the display. In **Pass and play**, hand the
-device to the named player and wait for them to press **Ready**. Where
-available, **Face the active player** rotates the board after Ready.
+device to the named player and wait for them to press **Ready**.
+With two players, check **Face the active player** to turn the board after
+Ready. Leave it unchecked for a fixed view. The last move stays facing the
+player who made it until the handoff.
+
+Four in a Row shows the other side of the upright rack. Columns keep their
+numbers and discs fall down. In Dominoes, left and right follow the visible
+ends. History uses the original ends. Night Market, Waypoints, Lantern Case,
+Word Ferries and Signal Runs show the active player’s information first
+while the route, words and timeline keep their reading order.
 
 In Festival Faces, Waypoints, Lantern Case, Word Ferries, Mist Patrol, Signal Runs, Battleship and Dominoes, every layout requires **Ready** before revealing
 a player’s private board. Ask everyone else to look away. A shared TV cannot

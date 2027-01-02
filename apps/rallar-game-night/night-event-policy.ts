@@ -1,9 +1,17 @@
 import { decodeGuestEventPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 
-import { cardsScope, heartsRulesId, publicDescription as hearts } from '../rallar-cards/public-description.ts';
+import {
+    cardsScope,
+    heartsCourt,
+    heartsRulesId
+} from '../rallar-cards/public-description.ts';
 import { triviaGame } from '../rallar-party/server/trivia-game.ts';
-import { minimumPlayers, triviaProtocol, triviaScope } from '../rallar-party/trivia.ts';
-import { checkersRulesId, publicDescription as checkers } from '../rallar-table/public-description.ts';
+import {
+    minimumPlayers,
+    triviaProtocol,
+    triviaScope
+} from '../rallar-party/trivia.ts';
+import { replayedGames, toTableCourtPath, toTableRulesId } from '../rallar-table/public-description.ts';
 import { courtCapacities } from './night-activities.ts';
 
 interface NightOrigins {
@@ -17,17 +25,17 @@ export function nightEventPolicy(origins: NightOrigins) {
     const { namespace, storeName } = triviaGame.binding;
     const returnUrl = origins.night + '/';
     const courtDestinations = [
-        {
-            activity: checkers.id,
+        ...replayedGames.map((game) => ({
+            activity: game.id,
             destination: { applicationId: 'rallar-table', workspaceId: 'default' },
-            launchUrl: origins.table + '/checkers-court',
+            launchUrl: origins.table + toTableCourtPath(game.id),
             returnUrl,
-            protocol: checkersRulesId,
-            capacity: courtCapacities.checkers,
+            protocol: toTableRulesId(game.id),
+            capacity: courtCapacities.table,
             result: { from: 'player-agreement' }
-        },
+        })),
         {
-            activity: hearts.id,
+            activity: heartsCourt.id,
             destination: cardsScope,
             launchUrl: origins.cards + '/',
             returnUrl,
@@ -49,7 +57,7 @@ export function nightEventPolicy(origins: NightOrigins) {
     return decodeGuestEventPolicy({
         workspaceId: 'default',
         courtActivities: courtDestinations.map(({ activity }) => activity),
-        maximumCourts: courtDestinations.length,
+        maximumCourts: 3,
         defaultCapacity: courtCapacities.trivia,
         maximumCapacity: courtCapacities.trivia,
         courtDestinations

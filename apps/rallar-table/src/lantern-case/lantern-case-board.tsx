@@ -1,8 +1,15 @@
-import { useState } from 'react';
-
+import { usePrivateDraft } from '../local/private-turn.ts';
 import { seatColours } from '../party/seat-colours.ts';
+import { toSeatRows } from '../party/to-seat-rows.ts';
 import type { BoardProps } from '../table-match.ts';
-import { categories, choices, leads, toConclusion, toStory, type Evidence } from './evidence.ts';
+import {
+    categories,
+    choices,
+    leads,
+    toConclusion,
+    toStory,
+    type Evidence
+} from './evidence.ts';
 import { type Action, type View } from './lantern-case.ts';
 import './lantern-case.css';
 
@@ -27,7 +34,7 @@ export function LanternCaseBoard(props: LanternProps) {
     return (
         <div className="lantern-case" role="group" aria-label="Lantern Case board">
             <div className="lantern-roster">
-                {records.map(({ count, sealed }, seat) => (
+                {toSeatRows(records, props.orientation).map(([seat, { count, sealed }]) => (
                     <b key={seat} className={'colour' + seat}>
                         {seatColours[seat]} · {count}
                         {correct.length ? correct[seat] ? ' ✓ Correct' : ' ✕ Miss' : sealed ? ' sealed' : ' / 6'}
@@ -72,7 +79,7 @@ function Notes({ notes }: { readonly notes: readonly Evidence[]; }) {
 }
 
 function Investigation({ position, onTurn, disabled }: LanternProps) {
-    const [parts, select] = useState([-1, -1, -1]);
+    const [{ conclusion: parts = [-1, -1, -1] }, save] = usePrivateDraft();
     const remaining = leads.filter((_, lead) => !position.notes.some((note) => note.lead === lead));
     return (
         <>
@@ -106,7 +113,7 @@ function Investigation({ position, onTurn, disabled }: LanternProps) {
                             key={name}
                             disabled={disabled}
                             aria-pressed={parts[index] === choice}
-                            onClick={() => select(parts.with(index, choice))}
+                            onClick={() => save({ conclusion: parts.with(index, choice) })}
                         >
                             {name}
                         </button>

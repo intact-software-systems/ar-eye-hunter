@@ -2,12 +2,17 @@ import { computeShuffledOrder } from '../../../../packages/shared/random/compute
 import { drawForDeal } from '../../../../packages/shared/random/draw-for-deal.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
 import { coloursForSeats, seatColours } from '../party/seat-colours.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
-import { cargo, delivery, ports, vocabulary } from './ports.ts';
-import { wordFerriesMetadata } from './word-ferries-metadata.ts';
+import {
+    cargo,
+    delivery,
+    ports,
+    vocabulary
+} from './ports.ts';
 
 export type Action = string;
 interface Voyage<S extends number> extends TurnState<S> {
@@ -23,7 +28,7 @@ export interface View<S extends number = number> extends Voyage<S> {
 }
 
 export const wordFerries: PartyGame<Position, Action, View> = {
-    ...wordFerriesMetadata,
+    ...serverGames.wordFerries,
     colours: coloursForSeats,
     rules: (count) => createWordFerries(Array.from({ length: count }, (_, seat) => seat)),
     view: toView,
@@ -37,7 +42,7 @@ export function createWordFerries<S extends number>(
     dealCargo: () => readonly string[] = shuffle
 ): TableRules<Position<S>, Action> {
     return {
-        ...wordFerriesMetadata,
+        ...serverGames.wordFerries,
         initial: () => ({ side: seats[0], deal: dealCargo(), scores: seats.map(() => 0), crossing: 1, deliveries: [] }),
         apply(position, action) {
             const rack = currentRack(position);

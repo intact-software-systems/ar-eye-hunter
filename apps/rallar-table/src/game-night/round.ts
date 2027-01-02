@@ -1,36 +1,29 @@
 import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 
+import { serverGames } from '../../public-description.ts';
 import type { View } from '../battleship/battleship.ts';
 import type * as BlackHole from '../black-hole/black-hole.ts';
 import type * as Checkers from '../checkers/checkers.ts';
-import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
 import type * as FestivalFaces from '../festival-faces/festival-faces.ts';
 import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
-import { checkersGame, hexGame } from '../games.ts';
-import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
+import {
+    checkersGame,
+    fourInARowGame,
+    hexGame,
+    reversiGame
+} from '../games.ts';
 import type * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import type * as Hex from '../hex/hex.ts';
-import { lanternCaseMetadata } from '../lantern-case/lantern-case-metadata.ts';
 import type * as LanternCase from '../lantern-case/lantern-case.ts';
-import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import type * as MistPatrol from '../mist-patrol/mist-patrol.ts';
-import { nightMarketMetadata } from '../night-market/night-market-metadata.ts';
 import type * as NightMarket from '../night-market/night-market.ts';
-import {
-    stigespillGames,
-    sugorokuGame
-} from '../party/games.ts';
 import type * as Reversi from '../reversi/reversi.ts';
-import { ridgeLinesMetadata } from '../ridge-lines/ridge-lines-metadata.ts';
 import type * as RidgeLines from '../ridge-lines/ridge-lines.ts';
-import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
 import type * as SignalRuns from '../signal-runs/signal-runs.ts';
 import type * as Stigespill from '../stigespill/stigespill.ts';
 import type * as Sugoroku from '../sugoroku/sugoroku.ts';
 import type { Match, Seat } from '../table-match.ts';
-import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
 import type * as Waypoints from '../waypoints/waypoints.ts';
-import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
 import type * as WordFerries from '../word-ferries/word-ferries.ts';
 import { courtGames, isCourtGame, rotatingGames } from './table-layout.ts';
 
@@ -48,25 +41,26 @@ export interface PublicPositions {
     readonly 'four-in-a-row': FourInARow.Position;
 }
 
+/** The games of Table's own evenings. The standalone Game Night offers `replayedGames`. */
 export const nightGames = {
-    [checkersGame.id]: 'Checkers',
-    battleship: 'Battleship',
-    'black-hole': 'Black Hole',
-    stigespill: stigespillGames[0].name,
-    'mist-patrol': mistPatrolMetadata.name,
-    'signal-runs': signalRunsMetadata.name,
-    'harbor-tiles': harborTilesMetadata.name,
-    sugoroku: sugorokuGame.name,
-    'stigespill-tactical': stigespillGames[1].name,
-    'festival-faces': festivalFacesMetadata.name,
-    'ridge-lines': ridgeLinesMetadata.name,
-    'night-market': nightMarketMetadata.name,
-    waypoints: waypointsMetadata.name,
-    'lantern-case': lanternCaseMetadata.name,
-    'word-ferries': wordFerriesMetadata.name,
-    [hexGame.id]: 'Hex',
-    reversi: 'Reversi',
-    'four-in-a-row': 'Four in a Row'
+    [checkersGame.id]: checkersGame.name,
+    battleship: serverGames.battleship.name,
+    'black-hole': serverGames.blackHole.name,
+    stigespill: serverGames.stigespill.name,
+    'mist-patrol': serverGames.mistPatrol.name,
+    'signal-runs': serverGames.signalRuns.name,
+    'harbor-tiles': serverGames.harborTiles.name,
+    sugoroku: serverGames.sugoroku.name,
+    'stigespill-tactical': serverGames.stigespillTactical.name,
+    'festival-faces': serverGames.festivalFaces.name,
+    'ridge-lines': serverGames.ridgeLines.name,
+    'night-market': serverGames.nightMarket.name,
+    waypoints: serverGames.waypoints.name,
+    'lantern-case': serverGames.lanternCase.name,
+    'word-ferries': serverGames.wordFerries.name,
+    [hexGame.id]: hexGame.name,
+    reversi: reversiGame.name,
+    'four-in-a-row': fourInARowGame.name
 } satisfies Record<
     | keyof PublicPositions
     | 'word-ferries'

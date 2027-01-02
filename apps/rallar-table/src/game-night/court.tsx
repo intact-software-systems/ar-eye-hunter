@@ -6,6 +6,7 @@ import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
+import { heartsCourt } from '../../../rallar-cards/public-description.ts';
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
 import { nightGames, type NightGame } from './round.ts';
 import type { RoundSelection } from './use-round.ts';
@@ -29,7 +30,7 @@ export function Court(
     const court = view.courts[index];
     const { groupId, occurrence, capacity, availableSeats } = court;
     if (court.activity === 'hearts') {
-        return <DestinationCourt {...actions} event={event} view={view} index={index} />;
+        return <DestinationCourt {...actions} destination={heartsCourt} event={event} view={view} index={index} />;
     }
     const fixed = view.courts.some((c) => c.activity === 'hearts');
     const occupied = capacity - availableSeats;
