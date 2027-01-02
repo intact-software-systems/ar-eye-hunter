@@ -58,6 +58,7 @@ const poseChannel = rallar.messages.room<Pose>({
 });
 
 const unsubscribe = poseChannel.onRtc((pose, message) => {
+    // Called as each value arrives, also while an earlier call still runs: store or show the value, and return.
     console.info('pose', message.senderId, message.resourceId, pose.x, pose.y);
 });
 

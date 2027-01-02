@@ -12,9 +12,7 @@ import {
     type ALAdmissionWriteContext
 } from '@shared/alm/al-admission-backend.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
-import {
-    normalizeALRuntimeStoreRetention
-} from '@shared/alm/ALStoreRetention.ts';
+import { DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS, normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { evictTerminalVolatileInboundMessages } from '@shared/alm/inbound/admission/evict-terminal-volatile-inbound-messages.ts';
 import {
     createALInboundAdmissionStore,
@@ -27,6 +25,7 @@ import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbo
 import { toALInboundMessageOwnerKey } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { toALInboundControlAcksKey, toALInboundControlNacksKey } from '@shared/alm/inbound/control/al-inbound-control-rows.ts';
 import { markALInboundVolatileOwnerTerminal } from '@shared/alm/inbound/lane/al-inbound-live-id-marker.ts';
+import { ALNewestLiveValues } from '@shared/alm/inbound/live-value/al-newest-live-values.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
@@ -99,7 +98,8 @@ describe('the owner row a volatile inbound message keeps (D74)', () => {
                 admissionStore: pairs.volatileStore,
                 workQueue: pairs.volatile.workQueue,
                 evictExpired: () => {},
-                budget: undefined
+                budget: undefined,
+                newestLiveValues: new ALNewestLiveValues(DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS)
             },
             carrier: 'rtc',
             effectWorkerId: 'al-inbound:retention-rtc',
@@ -559,7 +559,8 @@ async function createReadyObservedPairs(
             admissionStore: volatileStore,
             workQueue: volatile.backend.workQueue,
             evictExpired: () => volatile.backend.evictExpired(),
-            budget: undefined
+            budget: undefined,
+            newestLiveValues: new ALNewestLiveValues(DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS)
         },
         effectWorkerId: 'al-inbound:retention'
     });

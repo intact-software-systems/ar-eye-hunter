@@ -1,8 +1,8 @@
-import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import { toALMessageEnvelopeBytes } from '../../al-contracts/al-message-resource-limits.ts';
-import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
-import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
-import { AL_VOLATILE_SESSION_LIMITS } from '../../alm/volatile-budget/al-volatile-session-budget.ts';
+import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { toALMessageEnvelopeBytes } from '../../../al-contracts/al-message-resource-limits.ts';
+import { resolveALMessageEffectiveExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+import { AL_VOLATILE_SESSION_LIMITS } from '../../volatile-budget/al-volatile-session-budget.ts';
+import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 
 interface WaitingMessage {
     readonly message: ALMessage;
@@ -11,19 +11,21 @@ interface WaitingMessage {
 }
 
 /** Messages that wait in memory for a consumer, in the order of their first copies, within the bound of a session. */
-export class WsQueueBoxClientWaitingMessages {
+export class ALWaitingMessages {
     private readonly expiryClock: ALInboundMessageRuntime.Clock;
-    /** By sender and message id. */
+    private readonly toKey: (message: ALMessage) => string;
     private readonly waiting = new Map<string, WaitingMessage>();
     private waitingBytes = 0;
 
-    constructor(expiryClock: ALInboundMessageRuntime.Clock) {
+    /** One message waits per key: by default each message, as its copies share the sender and the id. */
+    constructor(expiryClock: ALInboundMessageRuntime.Clock, toKey: (message: ALMessage) => string = toMessageKey) {
         this.expiryClock = expiryClock;
+        this.toKey = toKey;
     }
 
     /** False when there is no room for the message, also without those that expired. */
     add(message: ALMessage): boolean {
-        const key = JSON.stringify([message.id.senderId, message.id.msgId]);
+        const key = this.toKey(message);
         if (this.waiting.has(key)) {
             return true;
         }
@@ -44,7 +46,7 @@ export class WsQueueBoxClientWaitingMessages {
     takeNext(isTaken: (message: ALMessage) => boolean): ALMessage | undefined {
         for (const [key, { message }] of this.waiting) {
             if (isTaken(message)) {
-                this.remove(key);
+                this.removeByKey(key);
                 return message;
             }
         }
@@ -55,12 +57,17 @@ export class WsQueueBoxClientWaitingMessages {
         const nowMs = this.expiryClock.nowMs();
         for (const [key, { expiresAtMs }] of this.waiting) {
             if (expiresAtMs <= nowMs) {
-                this.remove(key);
+                this.removeByKey(key);
             }
         }
     }
 
-    private remove(key: string): void {
+    /** Removes the message that waits under the key of `message`. */
+    remove(message: ALMessage): void {
+        this.removeByKey(this.toKey(message));
+    }
+
+    private removeByKey(key: string): void {
         this.waitingBytes -= this.waiting.get(key)?.bytes ?? 0;
         this.waiting.delete(key);
     }
@@ -69,4 +76,8 @@ export class WsQueueBoxClientWaitingMessages {
         return this.waiting.size < AL_VOLATILE_SESSION_LIMITS.maxAdmissions &&
             this.waitingBytes + bytes <= AL_VOLATILE_SESSION_LIMITS.maxBytes;
     }
+}
+
+function toMessageKey({ id }: ALMessage): string {
+    return JSON.stringify([id.senderId, id.msgId]);
 }
