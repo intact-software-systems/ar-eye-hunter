@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { ConnectionNotice } from '../connection/connection-notice.tsx';
 import type { HostStage } from './host-stage.ts';
+import { InTheRoom } from './in-the-room.tsx';
 import { QuestionDesk } from './question-desk.tsx';
 import { ShowLinks } from './show-links.tsx';
 import { StageControls } from './stage-controls.tsx';
@@ -43,34 +44,15 @@ export function ShowDesk({ stage, startAnother }: ShowDeskProps) {
             <div className="desk" hidden={connection.kind === 'replaced'}>
                 <section className="card" aria-label="The show">
                     <h2>{show.showName}</h2>
-                    <StageControls stage={stage} hosted={hosted} isDisabled={isEnding} />
+                    <StageControls stage={stage} hosted={hosted} present={present} isDisabled={isEnding} />
                 </section>
                 <section className="card" aria-label="The audience">
-                    <QuestionDesk stage={stage} hosted={hosted} isDisabled={isEnding} />
-                    <InTheRoom names={present} />
+                    <QuestionDesk stage={stage} hosted={hosted} present={present} isDisabled={isEnding} />
+                    <InTheRoom stage={stage} hosted={hosted} present={present} isDisabled={isEnding} />
                     <EndShow isEnding={isEnding} end={() => stage.end()} />
                 </section>
                 <ShowLinks roomId={state.roomId} invitationSecret={show.invitationSecret} />
             </div>
-        </>
-    );
-}
-
-function InTheRoom({ names }: { readonly names: readonly string[] | undefined; }) {
-    if (!names) {
-        return (
-            <>
-                <h3>In the room</h3>
-                <p>Shown as soon as this page is connected.</p>
-            </>
-        );
-    }
-    return (
-        <>
-            <h3>In the room: {names.length}</h3>
-            {names.length === 0
-                ? <p>Nobody yet</p>
-                : <ul className="present">{names.map((name, index) => <li key={index}>{name}</li>)}</ul>}
         </>
     );
 }

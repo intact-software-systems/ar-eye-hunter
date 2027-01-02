@@ -1,5 +1,8 @@
 import type { GroupMember, GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 
+/** The big screen takes its seat under this name, and by nothing else can the host's page tell it from a guest. */
+export const SCREEN_NAME = 'Big screen';
+
 interface SenderRoom {
     readonly group: Pick<GroupSnapshot['group'], 'ownerPrincipalId'>;
     readonly members: readonly Pick<GroupMember, 'principalId' | 'status' | 'guestLease'>[];

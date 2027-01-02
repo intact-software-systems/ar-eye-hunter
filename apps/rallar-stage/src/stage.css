@@ -100,6 +100,8 @@ input, select {
 }
 form.card { width: 100%; max-width: 480px; }
 .card form { display: flex; flex-direction: column; gap: 8px; }
+.card form.invite { flex-flow: row nowrap; }
+.card .invite button { flex: none; }
 .card .hint { color: var(--soft-ink); font-size: 15px; }
 .desk { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
 .desk .card { gap: 12px; padding: 16px 24px; }
@@ -129,7 +131,7 @@ form.card { width: 100%; max-width: 480px; }
 .tabs button[aria-pressed="true"] { border-color: var(--night); color: #ffffff; background: var(--night); }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
 .card .actions { align-items: center; }
-.actions select { flex: 1; width: auto; }
+.actions select { flex: 1; width: auto; min-width: 0; }
 /* Every guest can have a question here, and the other controls stay in sight. */
 .questions { max-height: 210px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .questions li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 4px; border-top: 1px solid #cfcabb; }
@@ -210,6 +212,23 @@ button.choice[aria-pressed="true"] { border-color: var(--night); color: #ffffff;
 .screen .line {
     color: var(--spotlight);
     font-size: max(20px, min(8vw, 14vh, 44vw * var(--line-fit), 78vh * var(--line-fit)));
+}
+/* A name beside the line takes some of its height. */
+.screen .on-stage + .line, .screen .line:has(+ .asked-by) {
+    font-size: max(20px, min(8vw, 14vh, 38vw * var(--line-fit), 66vh * var(--line-fit)));
+}
+/* The name can be long, and the line needs the room. */
+.on-stage {
+    flex: none;
+    max-width: 100%;
+    padding: 0.2em 0.9em;
+    border-radius: 999px;
+    color: var(--night);
+    background: var(--spotlight);
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .asked-by { max-width: 100%; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Even four long answers below a long question leave room for the count and the code. */

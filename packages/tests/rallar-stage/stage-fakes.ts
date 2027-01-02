@@ -1,11 +1,14 @@
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
 import type { RallarMessage } from '@shared-web/browser/rallar.ts';
+import type { RallarRoomTopicMember } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarAuthChangeListener } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import type { GuestMessage } from '../../../apps/rallar-stage/src/audience/guest-message.ts';
 import { startHostedShow } from '../../../apps/rallar-stage/src/host/hosted-show.ts';
+import type { GuestLine } from '../../../apps/rallar-stage/src/show/guest-line.ts';
 import { startShow, type ShowState } from '../../../apps/rallar-stage/src/show/show-state.ts';
 import { SHOW_TOPIC_ID, STAGE_SCOPE } from '../../../apps/rallar-stage/src/show/show-topic.ts';
 
@@ -25,6 +28,8 @@ export function toSavedShow(roomId: string) {
 export class FakeStageRallar {
     readonly sent: ShowState[] = [];
     readonly grantedTo: string[] = [];
+    /** Who may do what on the show; the host has both rights from the start. */
+    readonly rights = new Map([[HOST, { publish: true, subscribe: true }]]);
     readonly archived: string[] = [];
     /** How far the server's clock is ahead of the device's. */
     serverLeadMs = 0;
@@ -33,6 +38,9 @@ export class FakeStageRallar {
     deliver = async (): Promise<void> => {};
     activateGuest = async (): Promise<void> => {};
     updateRoom = async (): Promise<void> => {};
+    /** On the way to the server, before it changes a right. */
+    changeRight = async (): Promise<void> => {};
+    private readonly lineListeners = new Set<(payload: ApiJsonObject, message: RallarMessage<ApiJsonObject>) => void>();
     private readonly guestListeners = new Set<(payload: ApiJsonObject, message: RallarMessage<ApiJsonObject>) => void>();
     private readonly roomListeners = new Set<() => void>();
     private readonly authListeners = new Set<RallarAuthChangeListener>();
@@ -66,12 +74,28 @@ export class FakeStageRallar {
             update: () => this.updateRoom(),
             join: async () => {},
             archive: async ({ groupId }: { readonly groupId: string; }) => void this.archived.push(groupId),
-            grantTopic: async ({ principalId }: { readonly principalId: string; }) => void this.grantedTo.push(principalId),
+            grantTopic: async ({ principalId }: RallarRoomTopicMember, _: string, added: GroupPublicationTopicPermissions) => {
+                await this.changeRight();
+                this.grantedTo.push(principalId);
+                const { publish, subscribe } = this.readRights(principalId);
+                this.setRights(principalId, {
+                    publish: publish || added.publish,
+                    subscribe: subscribe || added.subscribe
+                });
+            },
+            revokeTopic: async ({ principalId }: RallarRoomTopicMember, _: string, taken: GroupPublicationTopicPermissions) => {
+                await this.changeRight();
+                const { publish, subscribe } = this.readRights(principalId);
+                this.setRights(principalId, {
+                    publish: publish && !taken.publish,
+                    subscribe: subscribe && !taken.subscribe
+                });
+            },
             onChange: (listener: () => void) => {
                 this.roomListeners.add(listener);
                 return () => this.roomListeners.delete(listener);
             },
-            session: () => ({ snapshot: () => this.toRoom(), topicRole: () => 'publisher' })
+            session: () => ({ snapshot: () => this.toRoom(), topicRole: () => 'publisher-subscriber' })
         },
         messages: {
             room: () => ({
@@ -84,7 +108,11 @@ export class FakeStageRallar {
                     this.guestListeners.add(listener);
                     return () => this.guestListeners.delete(listener);
                 },
-                onRtc: () => () => {}
+                onRtc: () => () => {},
+                subscribe: (listener: (payload: ApiJsonObject, message: RallarMessage<ApiJsonObject>) => void) => {
+                    this.lineListeners.add(listener);
+                    return { status: () => 'active', unsubscribe: async () => void this.lineListeners.delete(listener) };
+                }
             })
         }
     } as object as RallarFacade;
@@ -96,6 +124,13 @@ export class FakeStageRallar {
         this.guestListeners.forEach((listener) => listener({ ...message }, received));
     }
 
+    /** A line that a guest's page sends to everyone on the topic of the show. */
+    tellEveryone(guest: string, line: GuestLine): void {
+        const raw = { targets: { mode: 'multicast', groupRef: { ...STAGE_SCOPE, groupId: 'show-room' } } };
+        const received = { senderId: `${guest}-page`, raw } as object as RallarMessage<ApiJsonObject>;
+        this.lineListeners.forEach((listener) => listener({ ...line, line: { ...line.line } }, received));
+    }
+
     changeRoom(guests: readonly string[]): void {
         this.guests = guests;
         this.roomListeners.forEach((listener) => listener());
@@ -103,6 +138,15 @@ export class FakeStageRallar {
 
     endSeat(): void {
         this.authListeners.forEach((listener) => void listener({ authenticated: false, reason: 'expired' }));
+    }
+
+    readRights(principalId: string): GroupPublicationTopicPermissions {
+        return this.rights.get(principalId) ?? { publish: false, subscribe: false };
+    }
+
+    private setRights(principalId: string, rights: GroupPublicationTopicPermissions): void {
+        this.rights.set(principalId, rights);
+        this.changeRoom(this.guests);
     }
 
     private toGuestSession() {
@@ -132,7 +176,10 @@ export class FakeStageRallar {
                 generationId: guest,
                 status: 'active'
             })),
-            publicationGrants: [{ principalId: HOST, topics: { [SHOW_TOPIC_ID]: { publish: true, subscribe: false } } }]
+            publicationGrants: [...this.rights].map(([principalId, rights]) => ({
+                principalId,
+                topics: { [SHOW_TOPIC_ID]: rights }
+            }))
         } as object as GroupSnapshot;
     }
 }

@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
 
+import { SCREEN_NAME } from '../audience/resolve-guest-sender.ts';
 import { JoinForm, JoinRefusalNotice } from './join-form.tsx';
 import { PhoneView } from './phone-view.tsx';
 import { ScreenView } from './screen-view.tsx';
-import { SCREEN_NAME, type StageVisit } from './stage-visit.ts';
+import type { StageVisit } from './stage-visit.ts';
 
 interface FollowPageProps {
     readonly page: 'join' | 'screen';

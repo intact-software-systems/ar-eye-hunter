@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 
-import type { Scene } from '../show/scene.ts';
+import { isTakenUp, type GuestScene, type Scene } from '../show/scene.ts';
 import { toVotesText } from '../show/to-votes-text.ts';
+import { takeStageBack } from './guest-turn.ts';
 import type { HostStage } from './host-stage.ts';
-import { toScene, type HostedShow } from './hosted-show.ts';
+import { toScene, type HostedShow, type PresentGuest } from './hosted-show.ts';
 import { LineForm } from './line-form.tsx';
 import { PollAnswers } from './poll/poll-answers.tsx';
 import { PollForm } from './poll/poll-form.tsx';
@@ -12,15 +13,16 @@ import { openPoll, showResult } from './poll/poll.ts';
 interface StageControlsProps {
     readonly stage: HostStage;
     readonly hosted: HostedShow;
+    readonly present: readonly PresentGuest[] | undefined;
     readonly isDisabled: boolean;
 }
 
-/** What is on the big screen and what comes next. An open vote comes first: another step would throw its votes away. */
-export function StageControls({ stage, hosted, isDisabled }: StageControlsProps) {
+/** What is on the big screen and what comes next. An open vote or a guest on stage comes first. */
+export function StageControls({ stage, hosted, present, isDisabled }: StageControlsProps) {
     const [next, setNext] = useState<'line' | 'poll'>('line');
     const { scene } = hosted.show;
     const onScreen = useRef<HTMLOutputElement>(null);
-    // A vote opens and ends with a button that then goes away, so the focus goes to what stays.
+    // A vote and a guest's turn end with a button that then goes away, so the focus goes to what stays.
     const step = (change: (show: HostedShow) => HostedShow) => {
         onScreen.current?.focus();
         stage.update(change);
@@ -49,8 +51,18 @@ export function StageControls({ stage, hosted, isDisabled }: StageControlsProps)
                     </div>
                 </>
             )}
+            {scene.kind === 'guest' && (
+                <>
+                    <p role="status">{toGuestStatus(scene, present)}</p>
+                    <div className="actions">
+                        <button type="button" disabled={isDisabled} onClick={() => step(takeStageBack)}>
+                            Take the stage back
+                        </button>
+                    </div>
+                </>
+            )}
             {/* Hidden and not removed, so that what the host has written so far stays. */}
-            <div className="next" hidden={isVoting}>
+            <div className="next" hidden={isTakenUp(scene)}>
                 <div className="tabs" role="group" aria-label="What comes next">
                     <button type="button" aria-pressed={next === 'line'} onClick={() => setNext('line')}>A line</button>
                     <button type="button" aria-pressed={next === 'poll'} onClick={() => setNext('poll')}>A vote</button>
@@ -69,6 +81,12 @@ export function StageControls({ stage, hosted, isDisabled }: StageControlsProps)
     );
 }
 
+function toGuestStatus({ principalId, name }: GuestScene, present: StageControlsProps['present']): string {
+    return present?.every((guest) => guest.principalId !== principalId)
+        ? `${name} is away. Wait a moment, or take the stage back.`
+        : `What ${name} sends goes straight to everyone.`;
+}
+
 function toScreenText(scene: Scene): string {
     switch (scene.kind) {
         case 'line':
@@ -79,5 +97,7 @@ function toScreenText(scene: Scene): string {
             return `The result of: ${scene.question}`;
         case 'questions':
             return scene.shown ? `${scene.shown.askedBy}: ${scene.shown.text}` : 'What would you like to ask?';
+        case 'guest':
+            return scene.line ? `${scene.name}: ${scene.line.text}` : `${scene.name} is on stage`;
     }
 }
