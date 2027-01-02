@@ -88,8 +88,9 @@ test.describe('viewing a room from outside', () => {
             const { room, ownerRallar, guestRallar } = await enterPlayers(page, guestPage);
             const games = [await mountPlayer(ownerRallar, room), await mountPlayer(guestRallar, room)];
             await play(games, { subjectId: MATCH, score: '0-0' });
-            await page.getByRole('button', { name: 'I agree' }).click();
+            await page.getByRole('button', { name: 'I agree' }).press('Enter');
             await expect(page.getByRole('status')).toContainText('1 of 2. You agreed. Nobody outside can watch');
+            await expect(page.getByRole('status'), 'keeps the place of somebody who uses the keyboard').toBeFocused();
             await guestPage.getByRole('button', { name: 'I agree' }).click();
             await expect(page.getByRole('status')).toContainText('2 of 2. You agreed. Anyone with the link can watch');
 
@@ -111,7 +112,9 @@ test.describe('viewing a room from outside', () => {
             await play(games, { subjectId: MATCH, score: '2-0' });
             await expect(viewerPage.getByText('Score 2-0')).toBeVisible({ timeout: 5_000 });
 
-            await guestPage.getByRole('button', { name: 'Stop the viewing' }).click();
+            await guestPage.getByRole('button', { name: 'Stop the viewing' }).press('Enter');
+            await expect(guestPage.getByRole('status')).toContainText('You have not agreed');
+            await expect(guestPage.getByRole('status')).toBeFocused();
             await expect(viewerPage.getByRole('status')).toContainText('nothing to watch at this link', {
                 timeout: 5_000
             });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { RoomViewingChange } from '@shared/api/room-viewing/room-viewing-change.ts';
 import type { RoomViewing } from '@shared/api/room-viewing/room-viewing.ts';
@@ -43,6 +43,7 @@ interface RoomViewingChoiceProps extends Pick<RoomViewingPanelProps, 'viewing'> 
 
 function RoomViewingChoice({ viewing, view, page }: RoomViewingChoiceProps) {
     const { subjectId, isPlayer, underWay, unanswered, agree, withdraw } = viewing;
+    const status = useRef<HTMLParagraphElement>(null);
     const isForThis = view.subjectId === subjectId;
     const isOpen = isForThis && view.open;
     const hasAgreed = isForThis && view.agreed;
@@ -51,6 +52,11 @@ function RoomViewingChoice({ viewing, view, page }: RoomViewingChoiceProps) {
     const link = isOpen && view.viewingId !== null
         ? toRoomViewingLink(page, view.viewingId)
         : undefined;
+    /** The pressed button is disabled and then goes away, and the keyboard's place on the page would go with it. */
+    function decide(change: () => void): void {
+        change();
+        status.current?.focus();
+    }
     return (
         <>
             {needsChoice && <AgreementTerms />}
@@ -60,7 +66,7 @@ function RoomViewingChoice({ viewing, view, page }: RoomViewingChoiceProps) {
                     from every player. The old link stops working as soon as one of them agrees.
                 </p>
             )}
-            <p role="status">
+            <p role="status" ref={status} tabIndex={-1}>
                 Players who agreed: {isForThis ? view.agreedCount : 0} of {view.playerCount}. {unknown
                     ? UNKNOWN_STATE[unknown]
                     : `${toOwnState({ view, isForThis, isPlayer })} ${
@@ -68,9 +74,15 @@ function RoomViewingChoice({ viewing, view, page }: RoomViewingChoiceProps) {
                     }`}
             </p>
             {link && <RoomViewingLink key={link} link={link} />}
-            {needsChoice && <button type="button" disabled={underWay !== null} onClick={agree}>I agree</button>}
+            {needsChoice && (
+                <button type="button" disabled={underWay !== null} onClick={() => decide(agree)}>I agree</button>
+            )}
             {(view.agreed || underWay || unknown) && (
-                <button type="button" disabled={underWay === 'withdraw'} onClick={withdraw}>
+                <button
+                    type="button"
+                    disabled={underWay === 'withdraw'}
+                    onClick={() => decide(withdraw)}
+                >
                     {isOpen ? 'Stop the viewing' : 'Take back my agreement'}
                 </button>
             )}
