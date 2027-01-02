@@ -9,14 +9,12 @@ import {
 } from 'vitest';
 import { WebSocket } from 'ws';
 
-import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
-
 import { attachTables } from '../server/attach-tables.ts';
 import { verifyPlayer, type VerifiedPlayer } from '../server/verify-player.ts';
 
 vi.mock('../server/verify-player.ts', () => ({ verifyPlayer: vi.fn() }));
 
-const host: VerifiedPlayer = { authority: 'server', principalId: 'host', groupId: 'table', owner: 'host', gameId: 'ludo', version: 1, count: 2 };
+const host: VerifiedPlayer = { principalId: 'host', groupId: 'table', owner: 'host', gameId: 'ludo', version: 1, count: 2 };
 const guest = { ...host, principalId: 'guest' };
 const players = new Map<string, VerifiedPlayer>();
 const sockets = new Set<WebSocket>();
@@ -25,7 +23,7 @@ let server: ReturnType<typeof createServer>;
 beforeEach(async () => {
     players.set('host', host);
     players.set('guest', guest);
-    vi.mocked(verifyPlayer).mockImplementation(async (_, id) => players.get(String(isApiJsonObject(id) ? id.principalId : id)));
+    vi.mocked(verifyPlayer).mockImplementation(async (_, id) => players.get(String(id)));
     server = createServer();
     attachTables(server, 'https://rallar.test');
     server.listen(0, '127.0.0.1');
@@ -42,7 +40,7 @@ afterEach(async () => {
     vi.useRealTimers();
 });
 
-async function connect(id: ApiJsonValue, autoPong = true) {
+async function connect(id: string | { reconnect: true; }, autoPong = true) {
     const address = server.address();
     if (!address || typeof address === 'string') {
         throw new Error('Missing test server');
@@ -56,7 +54,7 @@ async function connect(id: ApiJsonValue, autoPong = true) {
 }
 
 async function next(socket: WebSocket) {
-    return new Promise<{ closed?: number; reason?: string; match?: { id: string; }; proposal?: { id: string; }; }>((resolve) => {
+    return new Promise<{ closed?: number; reason?: string; match?: { id: string; }; }>((resolve) => {
         socket.once('message', (frame) => resolve(JSON.parse(frame.toString())));
         socket.once('close', (code, reason) => resolve({ closed: code, ...(reason.length && { reason: reason.toString() }) }));
     });
@@ -89,16 +87,13 @@ it('rechecks waiting players before a final join can disclose a match', async ()
     expect(await arriving).not.toHaveProperty('match');
 });
 
-it.each([{ authority: 'host' as const }, { owner: 'guest' }, { count: 4 }, { gameId: 'other' }, { version: 2 }])(
-    'refuses a changed table identity at join %j',
-    async (change) => {
-        const first = await connect('host');
-        await next(first);
-        players.set('guest', { ...guest, ...change });
-        const joining = await connect('guest');
-        expect(await next(joining)).toEqual({ closed: 4003 });
-    }
-);
+it.each([{ owner: 'guest' }, { count: 4 }, { gameId: 'other' }, { version: 2 }])('refuses a changed table identity at join %j', async (change) => {
+    const first = await connect('host');
+    await next(first);
+    players.set('guest', { ...guest, ...change });
+    const joining = await connect('guest');
+    expect(await next(joining)).toEqual({ closed: 4003 });
+});
 
 it('cannot advance or disclose another hand after a player loses membership', async () => {
     const first = await connect('host');
@@ -197,69 +192,6 @@ it('accepts concurrent votes only once from each participant', async () => {
     first.send(vote);
     joining.send(vote);
     expect(await voters.promise).not.toEqual(match!.id);
-});
-
-it('restores both server seats and their votes without a creator checkpoint', async () => {
-    players.set('host', { ...host, gameId: 'chess' });
-    players.set('guest', { ...guest, gameId: 'chess' });
-    expect(await next(await connect('guest'))).toEqual({ closed: 4003 });
-    const owner = { principalId: 'host', serverClassics: true };
-    const visitor = { principalId: 'guest', serverClassics: true };
-    const first = await connect(visitor);
-    expect(await next(first)).toMatchObject({ ready: 1, seat: 1, authority: 'server' });
-    const started = next(first);
-    const creator = await connect(owner);
-    const { match } = await next(creator);
-    await started;
-    const command = { id: match!.id, revision: 0, kind: 'turn', action: 'e4', series: '' };
-    const played = next(first);
-    creator.send(JSON.stringify(command));
-    expect(await played).toMatchObject({ match: { revision: 1, history: ['e4'] } });
-    const paused = next(first);
-    creator.close();
-    expect(await paused).toMatchObject({ paused: true });
-    const returned = await connect({ ...visitor, reconnect: true });
-    expect(await next(returned)).toMatchObject({ seat: 1, paused: true, match: { id: match!.id, history: ['e4'] } });
-    expect(await next(await connect('host'))).toEqual({ closed: 4003 });
-    const restored = await connect({ ...owner, reconnect: true });
-    expect(await next(restored)).toMatchObject({ seat: 0, paused: false, match: { id: match!.id, history: ['e4'] } });
-    const finished = next(restored);
-    returned.send(JSON.stringify({ ...command, kind: 'resign', revision: 1 }));
-    expect(await finished).toMatchObject({ match: { revision: 2, result: { winner: 0 } } });
-    const voted = next(restored);
-    restored.send(JSON.stringify({ ...command, kind: 'rematch', revision: 2 }));
-    expect(await voted).toMatchObject({ voted: true });
-    const again = await connect({ ...owner, reconnect: true });
-    expect(await next(again)).toMatchObject({ votes: 1, voted: true, match: { id: match!.id } });
-});
-
-it('requires both seats to support server classics before proposing or resuming one', async () => {
-    players.set('host', { ...host, gameId: 'chess', authority: 'host' });
-    players.set('guest', { ...guest, gameId: 'chess', authority: 'host' });
-    const owner = await connect({ principalId: 'host', serverClassics: true });
-    await next(owner);
-    const ready = next(owner);
-    const guestSocket = await connect('guest');
-    expect(await ready).toMatchObject({ ready: 2, serverClassics: false });
-    const command = { kind: 'suggest-server', game: 'hex', version: 1, id: 'finished', revision: 5, series: '' };
-    const declined = next(owner);
-    owner.send(JSON.stringify(command));
-    expect(await declined).not.toHaveProperty('proposal');
-
-    const upgraded = next(owner);
-    const guestClosed = once(guestSocket, 'close');
-    const visitor = await connect({ principalId: 'guest', serverClassics: true, reconnect: true });
-    await guestClosed;
-    expect(await upgraded).toMatchObject({ serverClassics: true });
-    const suggested = next(owner);
-    owner.send(JSON.stringify(command));
-    const { proposal } = await suggested;
-    expect(proposal).toMatchObject({ game: 'hex', authority: 'server', votes: 1 });
-    expect(await next(await connect('guest'))).toEqual({ closed: 4003 });
-    const accepted = next(owner);
-    visitor.send(JSON.stringify({ ...command, kind: 'agree-server', proposal: proposal!.id }));
-    expect(await accepted).toMatchObject({ game: 'hex', authority: 'server', match: { revision: 0 } });
-    expect(await next(await connect('guest'))).toEqual({ closed: 4003 });
 });
 
 it('keeps what one player pressed while another returned on a new connection', async () => {

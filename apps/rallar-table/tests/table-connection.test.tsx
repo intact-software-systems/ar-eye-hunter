@@ -1,13 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import {
-    afterEach,
-    beforeEach,
-    expect,
-    it,
-    vi
-} from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
@@ -37,7 +31,7 @@ class TableSocket {
     }
     answer(view: object = {}) {
         this.readyState = 1;
-        this.onmessage?.({ data: JSON.stringify({ game: 'ludo', series: 'series', authority: 'server', serverClassics: true, seat: 0, ready: 1, ...view }) });
+        this.onmessage?.({ data: JSON.stringify({ game: 'ludo', series: 'series', ready: 1, ...view }) });
     }
     end(code: number, reason = '') {
         this.readyState = 3;
@@ -70,8 +64,7 @@ async function openTablePage() {
     const table = {
         game: catalogue.find(({ id }) => id === 'ludo'),
         room: { roomRef },
-        count: 2,
-        authority: 'server',
+        count: 3,
         creator: true
     } as TableRoom;
     const ends: EndedTable[] = [];
@@ -127,49 +120,17 @@ it('ends with the result of the match on the table, not of an earlier game', asy
     const page = await openTablePage();
     try {
         const [socket] = TableSocket.opened;
-        await act(async () => socket.answer({ game: 'checkers', authority: 'host', series: 'first' }));
+        await act(async () => socket.answer({ game: 'checkers', series: 'first' }));
         page.connection().showHosted({ match: finishedMatch('Ivory has no legal moves.'), seat: 0 });
         const match = finishedMatch('Lower sum wins.');
         await act(async () => socket.answer({ game: 'black-hole', series: 'second', seat: 1, match }));
         page.connection().end('Black Hole is over.');
-        await act(async () => socket.answer({ game: 'checkers', authority: 'host', series: 'third' }));
+        await act(async () => socket.answer({ game: 'checkers', series: 'third' }));
         page.connection().end('The next game did not start.');
         expect(page.ends.map(({ title, result }) => [title, result])).toEqual([
             ['Black Hole', 'You lost · Lower sum wins.'],
             ['Checkers', undefined]
         ]);
-    }
-    finally {
-        await page.close();
-    }
-});
-
-it.each([
-    { game: 'ludo', authority: undefined },
-    { game: 'ludo', authority: 'host' },
-    { game: 'chess', series: '' },
-    { game: 'chess', seat: 2 },
-    { game: 'missing' }
-])('refuses a view without a compatible game, seat and referee ($game, $authority)', async (view) => {
-    const page = await openTablePage();
-    try {
-        await act(async () => TableSocket.opened[0].answer(view));
-        expect(page.ends[0]?.status).toBe('The table has closed.');
-        expect(page.connection().state).toBeUndefined();
-    }
-    finally {
-        await page.close();
-    }
-});
-
-it('a server classic cannot turn into a player-hosted game in the same series', async () => {
-    const page = await openTablePage();
-    try {
-        const [socket] = TableSocket.opened;
-        await act(async () => socket.answer({ game: 'chess' }));
-        await act(async () => socket.answer({ game: 'chess', authority: 'host' }));
-        expect(page.ends[0]?.status).toBe('The table has closed.');
-        expect(page.connection().state?.authority).toBe('server');
     }
     finally {
         await page.close();

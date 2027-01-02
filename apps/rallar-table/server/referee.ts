@@ -1,24 +1,16 @@
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
-
 import type { PartyGame, PartyUpdate } from '../src/party/party-game.ts';
-import {
-    createMatch,
-    playTurn,
-    resign,
-    type Match,
-    type TableRules,
-    type TurnState
-} from '../src/table-match.ts';
+import { createMatch, playTurn, resign, type Match, type TableRules, type TurnState } from '../src/table-match.ts';
 
 export class Referee<P extends TurnState<number>, A, V extends TurnState<number>> {
-    private readonly game: Pick<PartyGame<P, A, V>, 'rules' | 'isAction' | 'view'>;
+    private readonly game: PartyGame<P, A, V>;
     private readonly rules: TableRules<P, A>;
     private readonly seats: (string | undefined)[];
     private readonly votes = new Set<string>();
     private match?: Match<P>;
     private readonly owner: string;
 
-    constructor(game: Pick<PartyGame<P, A, V>, 'rules' | 'isAction' | 'view'>, count: number, owner: string) {
+    constructor(game: PartyGame<P, A, V>, count: number, owner: string) {
         this.game = game;
         this.rules = game.rules(count);
         this.seats = Array(count).fill(undefined);

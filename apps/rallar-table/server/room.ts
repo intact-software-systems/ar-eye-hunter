@@ -1,9 +1,9 @@
-import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { KeyedSerialRuns } from '../../../packages/shared/resilience/keyed-serial-runs.ts';
-
 import type { TableEnding } from '../src/party/table-ending.ts';
-import type { GameNight } from './game-night.ts';
 import { socketOpen, type TableSocket } from './table-socket.ts';
+
+import type { GameNight } from './game-night.ts';
 import { verifyPlayer, type VerifiedPlayer } from './verify-player.ts';
 
 export namespace Room {
@@ -39,12 +39,6 @@ export class Room {
     connect(peer: Room.Peer) {
         const { socket, player } = peer;
         const actor = player.principalId;
-        if (this.config.night.requiresServerClassics() && !supportsServerClassics(peer)) {
-            if (!this.peers.size && !this.timers.size) {
-                this.end();
-            }
-            return socket.close(4003);
-        }
         if (!this.sameTable(player)) {
             return socket.close(4003);
         }
@@ -87,7 +81,7 @@ export class Room {
     private sameTable(player: VerifiedPlayer) {
         const table = this.config.player;
         return table.groupId === player.groupId && table.owner === player.owner && table.gameId === player.gameId &&
-            table.version === player.version && table.count === player.count && table.authority === player.authority;
+            table.version === player.version && table.count === player.count;
     }
 
     private refresh(command?: Room.Command) {
@@ -117,22 +111,15 @@ export class Room {
         this.admit(peers);
         const paused = this.timers.size > 0;
         const { night } = this.config;
-        const serverClassics = peers.length === this.config.player.count && peers.every(supportsServerClassics);
         if (!paused) {
             for (const peer of peers) {
-                const action = this.waiting.get(peer);
-                if (
-                    action !== undefined &&
-                    (serverClassics || !isApiJsonObject(action) || action.kind !== 'suggest-server')
-                ) {
-                    night.accept(peer.player.principalId, action);
-                }
+                night.accept(peer.player.principalId, this.waiting.get(peer) ?? null);
             }
             this.waiting = new WeakMap();
         }
         for (const { socket, player } of peers) {
             if (socket.readyState === socketOpen) {
-                socket.send(JSON.stringify({ ...night.read(player.principalId), paused, serverClassics }));
+                socket.send(JSON.stringify({ ...night.read(player.principalId), paused }));
             }
         }
     }
@@ -166,8 +153,4 @@ export class Room {
         }
         this.peers.clear();
     }
-}
-
-function supportsServerClassics({ credentials }: Room.Peer) {
-    return isApiJsonObject(credentials) && credentials.serverClassics === true;
 }

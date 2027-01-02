@@ -1,13 +1,7 @@
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
-
 import type { Offer, OfferResponse } from '../src/opponents/offer.ts';
 import { readTableParticipants } from '../src/table-participants.ts';
-import {
-    readCredentials,
-    verifyAccount,
-    verifySeat,
-    type TableCredentials
-} from './verify-player.ts';
+import { readCredentials, verifyAccount, verifySeat, type TableCredentials } from './verify-player.ts';
 
 interface Invitation {
     readonly offer: Offer;
@@ -61,7 +55,7 @@ export class Offers {
                 return unavailable;
             }
             if (kind === 'send' && typeof recipient === 'string') {
-                return await this.send(target, { groupId, recipient }, credentials);
+                return await this.send(target, groupId, recipient, credentials);
             }
             const entry = this.invitations.get(groupId);
             if (!entry) {
@@ -102,8 +96,7 @@ export class Offers {
             return result(entry);
         }
         if (
-            !seat || seat.player.authority !== entry.offer.authority || seat.player.owner !== entry.offer.owner ||
-            seat.player.gameId !== entry.offer.gameId ||
+            !seat || seat.player.owner !== entry.offer.owner || seat.player.gameId !== entry.offer.gameId ||
             seat.player.version !== entry.offer.version || seat.player.count !== 2 ||
             seat.snapshot.group.joinMode !== 'invite-only' ||
             !readTableParticipants(seat.snapshot, now).some((player) => player.principalId === entry.offer.owner)
@@ -116,7 +109,8 @@ export class Offers {
 
     private async send(
         target: string,
-        { groupId, recipient }: { readonly groupId: string; readonly recipient: string; },
+        groupId: string,
+        recipient: string,
         credentials: TableCredentials
     ): Promise<OfferResponse> {
         const seat = await verifySeat(target, groupId, credentials);
@@ -126,7 +120,7 @@ export class Offers {
         ) {
             return unavailable;
         }
-        const { owner, gameId, version, authority } = seat.player;
+        const { owner, gameId, version } = seat.player;
         const member = seat.snapshot.members.find((member) => member.principalId === recipient);
         if (
             member?.status !== 'invited' || member.invitedByPrincipalId !== owner ||
@@ -149,7 +143,7 @@ export class Offers {
         if (this.invitations.size >= 1024) {
             return unavailable;
         }
-        const offer = { groupId, owner, gameId, version, authority, expires };
+        const offer = { groupId, owner, gameId, version, expires };
         this.invitations.set(groupId, { offer, recipient, state: 'sent', hostDeadline: Date.now() + hostTimeout });
         return { state: 'sent', offers: [offer] };
     }

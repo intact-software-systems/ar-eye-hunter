@@ -12,6 +12,7 @@ import {
 } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 
+import { catalogue } from '../catalogue.ts';
 import { FriendDiagnostics } from '../diagnostics/friend.ts';
 import { gameNightNavigation } from '../game-night/game-night-navigation.ts';
 import {
@@ -20,13 +21,9 @@ import {
     type TurnState
 } from '../table-match.ts';
 import { reconnectTable, type TableRoom } from '../table-room.ts';
-import {
-    confirmSeries,
-    type ConfirmedView,
-    type GroupUpdate
-} from './confirm-series.ts';
 import { credentials } from './credentials.ts';
 import type { GroupTableProps } from './group-table.tsx';
+import type { PartyUpdate } from './party-game.ts';
 import { toEndingStatus } from './table-ending.ts';
 import { useClosedRoom } from './use-closed-room.ts';
 
@@ -39,17 +36,31 @@ interface HostedMatch extends ShownMatch {
     readonly series: string;
 }
 
+interface GroupUpdate extends PartyUpdate<TurnState<number>> {
+    readonly game: string;
+    readonly series: string;
+    readonly proposal?: {
+        readonly id: string;
+        readonly game: string;
+        readonly version: number;
+        readonly matchId: string;
+        readonly revision: number;
+        readonly agreed: boolean;
+        readonly votes: number;
+    };
+}
+
 export function useTableConnection({ table, onEnd }: GroupTableProps) {
-    const [state, setState] = useState<ConfirmedView>();
-    const game = state?.title ?? table.game;
-    const directed = (state?.authority ?? table.authority) === 'host';
+    const [state, setState] = useState<GroupUpdate>();
+    const game = catalogue.find((g) => g.id === state?.game) ?? table.game;
+    const classic = !('counts' in game);
     const [offline, setOffline] = useState(false);
     const [attempt, setAttempt] = useState(0);
     const [failed, setFailed] = useState(false);
     const [pending, setPending] = useState(false);
     const socket = useRef<WebSocket>(null);
     const seriesKey = state?.series ?? '';
-    const diagnostics = useFriendDiagnostics({ table, directed, offline, attempt, state, seriesKey });
+    const diagnostics = useFriendDiagnostics({ table, classic, offline, attempt, state, seriesKey });
     // A player-hosted match reaches its players through Rallar. The table server sends every other match itself.
     const hosted = useRef<HostedMatch>(undefined);
     function end(status: string) {
@@ -79,7 +90,7 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
         setOffline(true);
         reconnect();
     }
-    const waiting = !directed && !state?.match && !offline && !table.creator;
+    const waiting = !classic && !state?.match && !offline && !table.creator;
     useClosedRoom({ table, waiting, closed: () => closed(''), lose });
     return {
         state,
@@ -105,27 +116,27 @@ function toResult(shown: ShownMatch | undefined) {
 
 interface FriendConnectionStatus {
     readonly table: TableRoom;
-    readonly directed: boolean;
+    readonly classic: boolean;
     readonly seriesKey: string;
     readonly offline: boolean;
     readonly attempt: number;
     readonly state: GroupUpdate | undefined;
 }
 
-function useFriendDiagnostics({ table, directed, offline, attempt, state, seriesKey }: FriendConnectionStatus) {
+function useFriendDiagnostics({ table, classic, offline, attempt, state, seriesKey }: FriendConnectionStatus) {
     const diagnostics = useMemo(() =>
         import.meta.env.VITE_TABLE_DIAGNOSTICS === 'true'
-            ? new FriendDiagnostics(table.creator, directed, () => performance.now())
-            : undefined, [table, directed, seriesKey]);
+            ? new FriendDiagnostics(table.creator, classic, () => performance.now())
+            : undefined, [table, classic, seriesKey]);
     useEffect(() => diagnostics?.attach(rallar.auth), [diagnostics]);
     useEffect(() => {
         diagnostics?.observeSocket(offline, attempt, !!state);
     }, [diagnostics, offline, attempt, state]);
     useEffect(() => {
-        if (state && !directed) {
+        if (state && !classic) {
             diagnostics?.accepted(state.match?.revision);
         }
-    }, [diagnostics, state, directed]);
+    }, [diagnostics, state, classic]);
     return diagnostics;
 }
 
@@ -168,8 +179,7 @@ function createTableCommands({ socket, pending, state, setPending }: TableComman
     };
 }
 
-interface FriendSocket extends Pick<TableConnection, 'table' | 'closed'> {
-    update(view: ConfirmedView): void;
+interface FriendSocket extends Pick<TableConnection, 'table' | 'closed' | 'update'> {
     readonly socket: React.RefObject<WebSocket | null>;
     disconnected(): void;
     /** A way back starts. */
@@ -179,7 +189,7 @@ interface FriendSocket extends Pick<TableConnection, 'table' | 'closed'> {
 
 /** Keeps the page at its table. The way back ends when the table has closed or the server refuses the player. */
 function useFriendSocket({ table, socket, closed, disconnected, returning, failed, update }: FriendSocket) {
-    const admitted = useRef<ConfirmedView>(undefined);
+    const admitted = useRef(false);
     const wayBack = useRef<RejoinAfterSuspension>(null);
     const receive = useEffectEvent(update);
     const showDisconnected = useEffectEvent(disconnected);
@@ -191,20 +201,18 @@ function useFriendSocket({ table, socket, closed, disconnected, returning, faile
             openTable({
                 table,
                 signal,
-                admitted: !!admitted.current || !!table.resuming,
+                admitted: admitted.current || !!table.resuming,
                 closed,
                 lost: disconnect,
                 connect: (ws) => replaceSocket(socket, ws),
                 update(view: GroupUpdate) {
-                    const confirmed = confirmSeries(table, admitted.current, view);
-                    if (!confirmed) {
-                        closeSocket(socket.current);
+                    if (!admitted.current && table.resuming && table.resuming.series !== view.series) {
                         closed('');
                         return;
                     }
                     rememberTable(table, view.series);
-                    admitted.current = confirmed;
-                    receive(confirmed);
+                    admitted.current = true;
+                    receive(view);
                 }
             });
         const rejoin = startRejoinAfterSuspension({
@@ -290,7 +298,7 @@ function openTable({ table, signal, connect, closed, lost, update, admitted }: T
         ws.close();
         opening.reject(signal.reason);
     }, { once: true });
-    ws.onopen = () => ws.send(JSON.stringify({ ...credentials(table), reconnect: admitted, serverClassics: true }));
+    ws.onopen = () => ws.send(JSON.stringify({ ...credentials(table), reconnect: admitted }));
     ws.onmessage = (event) => {
         if (signal.aborted) {
             return;

@@ -1,22 +1,9 @@
-import { useEffect, useState } from 'react';
-
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
-
+import { useEffect, useState } from 'react';
 import { catalogue } from '../catalogue.ts';
-import { RefereeChoice, RefereeNotice } from '../party/referee-choice.tsx';
-import {
-    isClassic,
-    resolveAuthority,
-    type FriendAuthority
-} from '../private/private-table-rules.ts';
-import type { TableChoice, TableRoom } from '../table-room.ts';
-import {
-    accept,
-    invite,
-    offeredGame,
-    type OpenTable
-} from './direct-invitation.ts';
+import type { TableRoom } from '../table-room.ts';
+import { accept, invite, offeredGame, type OpenTable } from './direct-invitation.ts';
 import type { Offer } from './offer.ts';
 import { opponents } from './opponents.ts';
 import { requestOffer } from './request-offer.ts';
@@ -24,7 +11,7 @@ import './opponents.css';
 
 interface PanelProps {
     readonly busy: boolean;
-    readonly enter: (request: OpenTable | TableChoice) => void;
+    readonly enter: (request: OpenTable | TableRoom['game']) => void;
 }
 
 interface Waiting {
@@ -34,52 +21,14 @@ interface Waiting {
 
 export function OpponentsPanel({ busy, enter }: PanelProps) {
     const [waiting, setWaiting] = useState<Waiting>();
-    const { saved, failed, forget } = useOpponents();
-    function challenge(id: string, name: string, choice: TableChoice) {
-        const cancel = new AbortController();
-        setWaiting({ name, cancel });
-        const open = invite(choice, id, cancel.signal);
-        enter((signal) => open(signal).finally(() => setWaiting(undefined)));
-    }
-    return (
-        <>
-            {waiting && (
-                <div role="status">
-                    <p>Waiting for {waiting.name}</p>
-                    <button onClick={() => waiting.cancel.abort()}>Cancel invitation</button>
-                </div>
-            )}
-            <section className="opponents" hidden={!!waiting}>
-                <Incoming busy={busy} enter={enter} />
-                <h2>Recent opponents</h2>
-                {failed && <p role="alert">Unable to access saved opponents.</p>}
-                {!saved.length && <p>After playing a friend, remember them here for your next game.</p>}
-                <fieldset disabled={busy}>
-                    {saved.map(([id, name]) => (
-                        <Challenge
-                            key={id}
-                            name={name}
-                            forget={() => void forget(id)}
-                            send={(choice) => challenge(id, name, choice)}
-                            share={enter}
-                        />
-                    ))}
-                    {saved.length > 0 && <button onClick={() => void forget()}>Clear opponents</button>}
-                </fieldset>
-            </section>
-        </>
-    );
-}
-
-function useOpponents() {
     const [saved, setSaved] = useState<readonly (readonly [string, string])[]>([]);
     const [failed, setFailed] = useState(false);
     const [revision, setRevision] = useState(0);
     useEffect(() => {
         let active = true;
-        void readOpponents().then((entries) => {
+        void opponents().then((store) => store.getEntries()).then((entries) => {
             if (active) {
-                setSaved(entries);
+                setSaved(entries.filter(([id, name]) => id && typeof name === 'string' && name.trim()));
             }
         }).catch(() => setFailed(true));
         return () => {
@@ -101,26 +50,56 @@ function useOpponents() {
             setFailed(true);
         }
     }
-    return { saved, failed, forget };
-}
-
-async function readOpponents() {
-    const store = await opponents();
-    const entries = await store.getEntries();
-    return entries.filter(([id, name]) => id && typeof name === 'string' && name.trim());
+    return (
+        <>
+            {waiting && (
+                <div role="status">
+                    <p>Waiting for {waiting.name}</p>
+                    <button onClick={() => waiting.cancel.abort()}>Cancel invitation</button>
+                </div>
+            )}
+            <section className="opponents" hidden={!!waiting}>
+                <Incoming busy={busy} enter={enter} />
+                <h2>Recent opponents</h2>
+                {failed && <p role="alert">Unable to access saved opponents.</p>}
+                {!saved.length && <p>After playing a friend, remember them here for your next game.</p>}
+                <fieldset disabled={busy}>
+                    {saved.map(([id, name]) => (
+                        <Challenge
+                            key={id}
+                            name={name}
+                            forget={() => void forget(id)}
+                            send={(game) => {
+                                const cancel = new AbortController();
+                                setWaiting({ name, cancel });
+                                enter(async (signal) => {
+                                    try {
+                                        return await invite(game, id, cancel.signal)(signal);
+                                    }
+                                    finally {
+                                        setWaiting(undefined);
+                                    }
+                                });
+                            }}
+                            share={enter}
+                        />
+                    ))}
+                    {saved.length > 0 && <button onClick={() => void forget()}>Clear opponents</button>}
+                </fieldset>
+            </section>
+        </>
+    );
 }
 
 interface ChallengeProps {
     readonly name: string;
-    readonly send: (choice: TableChoice) => void;
-    readonly share: (choice: TableChoice) => void;
+    readonly send: (game: TableRoom['game']) => void;
+    readonly share: (game: TableRoom['game']) => void;
     readonly forget: () => void;
 }
 
 function Challenge({ name, send, forget, share }: ChallengeProps) {
     const [game, setGame] = useState<TableRoom['game']>(catalogue[0]);
-    const [classic, setClassic] = useState<FriendAuthority>('host');
-    const choice = { game, authority: resolveAuthority(game.id, classic), playerCount: 2 };
     return (
         <div className="challenge">
             <h3>{name}</h3>
@@ -131,17 +110,14 @@ function Challenge({ name, send, forget, share }: ChallengeProps) {
             >
                 {catalogue.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
-            {isClassic(game.id) && (
-                <RefereeChoice label={'Referee for ' + name} authority={classic} choose={setClassic} />
-            )}
-            <button className="primary" onClick={() => send(choice)}>Invite {name}</button>
-            <button onClick={() => share(choice)}>Create QR table</button>
+            <button className="primary" onClick={() => send(game)}>Invite {name}</button>
+            <button onClick={() => share(game)}>Create QR table</button>
             <button className="link" onClick={forget}>Forget {name}</button>
         </div>
     );
 }
 
-function useInvitations(busy: boolean) {
+function Incoming({ busy, enter }: PanelProps) {
     const [offers, setOffers] = useState<readonly Offer[]>([]);
     const [failed, setFailed] = useState(false);
     useEffect(() => {
@@ -187,11 +163,6 @@ function useInvitations(busy: boolean) {
             setFailed(true);
         }
     }
-    return { offers, failed, decline };
-}
-
-function Incoming({ busy, enter }: PanelProps) {
-    const { offers, failed, decline } = useInvitations(busy);
     return (
         <>
             <h2>Invitations</h2>
@@ -203,7 +174,6 @@ function Incoming({ busy, enter }: PanelProps) {
                 return (
                     <div className="challenge" key={offer.groupId}>
                         <p>Player {offer.owner} invited you to {game?.name ?? 'a newer game'} · 2 players</p>
-                        {game && <RefereeNotice authority={offer.authority} />}
                         <button disabled={busy || !game} onClick={() => enter(accept(offer))}>Accept</button>
                         <button disabled={busy} onClick={() => void decline(offer.groupId)}>Decline</button>
                     </div>

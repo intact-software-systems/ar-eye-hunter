@@ -11,38 +11,17 @@ import { mistPatrol } from '../src/mist-patrol/mist-patrol.ts';
 import { nightMarket } from '../src/night-market/night-market.ts';
 import type { PartyGame } from '../src/party/party-game.ts';
 import { ridgeLines } from '../src/ridge-lines/ridge-lines.ts';
-import { rollDie } from '../src/roll-die.ts';
 import { signalRuns } from '../src/signal-runs/signal-runs.ts';
 import { stigespillDefinitions } from '../src/stigespill/stigespill.ts';
 import { sugoroku } from '../src/sugoroku/sugoroku.ts';
 import type { TurnState } from '../src/table-match.ts';
 import { waypoints } from '../src/waypoints/waypoints.ts';
 import { wordFerries } from '../src/word-ferries/word-ferries.ts';
-import {
-    classicRules,
-    createBackgammonRules,
-    type RefereeRules
-} from './classic-rules.ts';
 import { Referee } from './referee.ts';
 import type { VerifiedPlayer } from './verify-player.ts';
 
-type RefereeAdmission = Pick<VerifiedPlayer, 'owner' | 'gameId' | 'version' | 'count'>;
-
-function registerClassic<P extends TurnState, A>({ rules, isAction }: RefereeRules<P, A>) {
-    return register({
-        id: rules.id,
-        version: rules.version,
-        counts: [2],
-        rules: () => rules,
-        isAction,
-        view: (position: P) => position
-    });
-}
-
-function register<P extends TurnState<number>, A, V extends TurnState<number>>(
-    game: Omit<PartyGame<P, A, V>, 'colours'>
-) {
-    return (player: RefereeAdmission) => {
+function register<P extends TurnState<number>, A, V extends TurnState<number>>(game: PartyGame<P, A, V>) {
+    return (player: VerifiedPlayer) => {
         if (player.gameId === game.id && player.version === game.version && game.counts.includes(player.count)) {
             return new Referee(game, player.count, player.owner);
         }
@@ -50,17 +29,6 @@ function register<P extends TurnState<number>, A, V extends TurnState<number>>(
 }
 
 const games = [
-    registerClassic(classicRules.checkers),
-    registerClassic(classicRules.chess),
-    registerClassic(classicRules.fourInARow),
-    registerClassic(classicRules.hex),
-    registerClassic(classicRules.hnefatafl),
-    registerClassic(classicRules.mancala),
-    registerClassic(classicRules.morris),
-    registerClassic(classicRules.reversi),
-    registerClassic(classicRules.shogi),
-    registerClassic(classicRules.xiangqi),
-    registerClassic(createBackgammonRules(() => rollDie())),
     register(ludo),
     register(mistPatrol),
     register(festivalFaces),
@@ -80,7 +48,7 @@ const games = [
     ...goDefinitions.map(register)
 ];
 
-export function createReferee(player: RefereeAdmission) {
+export function createReferee(player: VerifiedPlayer) {
     for (const create of games) {
         const referee = create(player);
         if (referee) {

@@ -2,11 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-    expect,
-    test,
-    vi
-} from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { computeDraw, createDraw } from '../../server/tournament/draw.ts';
 import type { AssignmentView } from '../../src/tournament/cup.ts';

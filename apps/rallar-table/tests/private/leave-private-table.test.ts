@@ -1,9 +1,4 @@
-import {
-    afterEach,
-    expect,
-    it,
-    vi
-} from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
@@ -32,13 +27,7 @@ it('ends the seats of all friends although one removal fails', async () => {
         signedIn = false;
     });
     const room: Partial<TableRoom['room']> = { roomRef };
-    await leavePrivateTable({
-        game: catalogue.find((game) => game.id === 'ludo')!,
-        authority: 'server',
-        room: room as TableRoom['room'],
-        count: 4,
-        creator: true
-    }).catch(() => {});
+    await leavePrivateTable({ game: catalogue[0], room: room as TableRoom['room'], count: 4, creator: true }).catch(() => {});
     expect(removed).toEqual(guests.slice(1));
     expect(signedIn).toBe(false);
 });

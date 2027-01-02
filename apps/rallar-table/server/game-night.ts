@@ -1,20 +1,9 @@
-import {
-    isApiJsonObject,
-    type ApiJsonObject,
-    type ApiJsonValue
-} from '../../../packages/shared/api/api-json-value.ts';
-
+import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import * as classics from '../src/games.ts';
-import {
-    isClassic,
-    resolveAuthority,
-    type FriendAuthority
-} from '../src/private/private-table-rules.ts';
 import { createReferee } from './create-referee.ts';
 import type { VerifiedPlayer } from './verify-player.ts';
 
 interface Title {
-    readonly authority: FriendAuthority;
     readonly game: string;
     readonly version: number;
     readonly referee: ReturnType<typeof createReferee>;
@@ -29,18 +18,14 @@ interface Proposal {
 }
 
 function selectTitle(player: VerifiedPlayer): Title | undefined {
-    const { gameId: game, version, authority } = player;
-    if (authority === 'server') {
-        const referee = createReferee(player);
-        return referee && { game, version, authority, referee };
+    const referee = createReferee(player);
+    if (
+        referee ||
+        (player.count === 2 &&
+            Object.values(classics).some((game) => game.id === player.gameId && game.version === player.version))
+    ) {
+        return { game: player.gameId, version: player.version, referee };
     }
-    if (player.count === 2 && Object.values(classics).some((entry) => entry.id === game && entry.version === version)) {
-        return { game, version, authority, referee: undefined };
-    }
-}
-
-function isServerClassic(title: Title) {
-    return title.authority === 'server' && isClassic(title.game);
 }
 
 export class GameNight {
@@ -57,10 +42,6 @@ export class GameNight {
         }
         this.title = title;
         this.table = table;
-    }
-
-    requiresServerClassics() {
-        return isServerClassic(this.title) || !!this.proposal && isServerClassic(this.proposal.title);
     }
 
     hasSeat(actor: string) {
@@ -98,12 +79,10 @@ export class GameNight {
         return {
             ...update,
             game,
-            authority: this.title.authority,
             series: this.series,
             proposal: proposal && {
                 id: proposal.id,
                 game: proposal.title.game,
-                authority: proposal.title.authority,
                 version: proposal.title.version,
                 matchId: proposal.matchId,
                 revision: proposal.revision,
@@ -117,24 +96,38 @@ export class GameNight {
         if (this.roster.length !== this.table.count || !this.hasSeat(actor) || !isApiJsonObject(command)) {
             return;
         }
-        const { kind, series } = command;
-        if (isServerClassic(this.title) && series !== this.series) {
-            return;
-        }
-        if (kind === 'turn' || kind === 'resign' || kind === 'rematch') {
-            if (!this.proposal) {
+        const { kind, game, version, id, revision } = command;
+        const proposal = this.proposal;
+        if (kind !== 'suggest' && kind !== 'agree' && kind !== 'decline') {
+            if (!proposal) {
                 this.title.referee?.accept(actor, command);
             }
             return;
         }
-        if (series !== this.series) {
+        if (command.series !== this.series) {
             return;
         }
-        if (kind === 'suggest' || kind === 'suggest-server') {
-            this.suggest(actor, command);
+        if (kind === 'suggest') {
+            if (
+                proposal || typeof game !== 'string' || game === this.title.game || typeof version !== 'number' ||
+                typeof id !== 'string' || !id || typeof revision !== 'number' || !Number.isSafeInteger(revision) ||
+                revision < 0
+            ) {
+                return;
+            }
+            // The two directors attest to the same result. A referee can verify it directly.
+            if (this.title.referee) {
+                const match = this.title.referee.read(actor).match;
+                if (!match?.result || match.id !== id || match.revision !== revision) {
+                    return;
+                }
+            }
+            const title = selectTitle({ ...this.table, gameId: game, version });
+            if (title) {
+                this.proposal = { id: crypto.randomUUID(), matchId: id, revision, title, votes: new Set([actor]) };
+            }
             return;
         }
-        const proposal = this.proposal;
         if (!proposal || command.proposal !== proposal.id) {
             return;
         }
@@ -142,10 +135,9 @@ export class GameNight {
             this.proposal = undefined;
             return;
         }
-        const agree = isServerClassic(proposal.title) ? 'agree-server' : 'agree';
         if (
-            kind !== agree || proposal.matchId !== command.id || proposal.revision !== command.revision ||
-            proposal.title.game !== command.game || proposal.title.version !== command.version
+            proposal.matchId !== id || proposal.revision !== revision || proposal.title.game !== game ||
+            proposal.title.version !== version
         ) {
             return;
         }
@@ -157,29 +149,6 @@ export class GameNight {
             this.title = proposal.title;
             this.series = crypto.randomUUID();
             this.proposal = undefined;
-        }
-    }
-
-    private suggest(actor: string, command: ApiJsonObject) {
-        const { kind, game, version, id, revision } = command;
-        if (
-            this.proposal || typeof game !== 'string' || game === this.title.game || typeof version !== 'number' ||
-            typeof id !== 'string' || !id || typeof revision !== 'number' || !Number.isSafeInteger(revision) ||
-            revision < 0 || (kind === 'suggest-server' && !isClassic(game))
-        ) {
-            return;
-        }
-        // Both players attest to a hosted result. A server referee can verify it directly.
-        if (this.title.referee) {
-            const match = this.title.referee.read(actor).match;
-            if (!match?.result || match.id !== id || match.revision !== revision) {
-                return;
-            }
-        }
-        const authority = resolveAuthority(game, kind === 'suggest-server' ? 'server' : 'host');
-        const title = selectTitle({ ...this.table, gameId: game, version, authority });
-        if (title) {
-            this.proposal = { id: crypto.randomUUID(), matchId: id, revision, title, votes: new Set([actor]) };
         }
     }
 }

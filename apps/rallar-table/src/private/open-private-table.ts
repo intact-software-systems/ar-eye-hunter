@@ -1,7 +1,7 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { enterTemporaryGame, type TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 
-import { catalogue } from '../catalogue.ts';
+import { catalogue, playerCounts } from '../catalogue.ts';
 import { scope } from '../table-participants.ts';
 import type { TableRoom } from '../table-room.ts';
 import { tableRules } from './private-table-rules.ts';
@@ -15,7 +15,7 @@ export async function openPrivateTable(entry: TemporaryGameEntry, signal: AbortS
     const count = group?.maxMembers;
     if (
         !group?.temporaryPlayerRoom || !game || rules?.rulesVersion !== game.version || !count ||
-        rules.playerCount !== count || group.maxSessionsPerMember !== 1
+        !playerCounts(game).includes(count) || group.maxSessionsPerMember !== 1
     ) {
         throw new Error('This is not a supported private table.');
     }
@@ -23,7 +23,6 @@ export async function openPrivateTable(entry: TemporaryGameEntry, signal: AbortS
         room,
         game,
         count,
-        authority: rules.authority,
         creator: group.ownerPrincipalId === rallar.session()?.clientId,
         temporary: { invitationSecret: seat.invitationSecret }
     };

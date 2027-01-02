@@ -199,23 +199,13 @@ Route /api (including WebSockets) to Rallar and both /table-play and /table-offe
 The Vite dev and preview configurations attach that server automatically. A static build by
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
-Every Friend game can use the Table server as referee. Checkers, Nine Men’s Morris,
-Reversi, Four in a Row, Chess, Hnefatafl, Backgammon, Mancala, Hex, Shogi and Xiangqi
-also support **Host**. These games start with **Host** selected. Choose **Server**
-before creating a table or sending a challenge if you want either player to recover
-without the creator’s browser checkpoint. Check the referee before choosing **Ready**.
-
-A rematch keeps the referee and rotates the seats when everyone agrees. To choose
-a different referee, create a new table or agree on a different game after a result.
-Everyone must support the server option before the group can vote to use it.
-Leaving ends the table. A disconnected player has one minute to return. For **Host**,
-keep the creator’s tab open and reload in that same tab. For **Server**, the Table
-process holds the game in memory. A player can reload while the other is away.
-Play resumes when everyone is back. There are no ranked games, durable Friend
-saves or mixed computer and human Friend rooms.
-
-Deploy the Table server first. Keep it running for active rooms during a client
-rollback. An earlier client cannot take a seat in a server-refereed classic.
+The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
+For the six games above, Mist Patrol, Signal Runs, Harbor Tiles, Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
+referees play and keeps each match in memory. Everyone must vote
+to rotate seats. Leaving ends the table. A page that lost its connection returns by itself. It has one minute.
+In the games that trust the creator's browser, the guest waits one minute for a creator who is gone without leaving
+the table, and a move made while the other player is away is sent when that player is back.
+No ranked play, durable saves or mixed computer and human rooms are provided.
 
 ## Install on a phone
 
@@ -409,16 +399,15 @@ the API controls guest creation. Use trusted HTTPS on a shared network for camer
 ## Add a game
 
 Define a stable ID and rules version in `src/games.ts` for a host-run game.
-For a server-only game, add the title and player counts to `serverGames` in
+For a server-run game, add the title and player counts to `serverGames` in
 `public-description.ts`. Include either kind in `tableGames`. Register lazy setup, rules
 and friend match views in `src/catalogue.ts`. Keep the game ID
 stable across the catalogue and rules. Implement TableRules in the feature with its position,
 complete action, decoders, notation, computer strategy and board. GameSetup passes the
 rules, board, colours and worker factory to ComputerMatch. Use runComputer in the worker and useBoardScene for WebGL lifecycle. GameTable renders the common
-controls. For titles that support player hosting, give OnlineMatch the board,
-colours, rules and decoders. It uses OnlineTable for the browser director and
-PartyMatch for server play. Register the same rules and action decoder for
-Friend and event rounds in `server/classic-rules.ts`.
+controls. Give OnlineMatch the board, colours, rules and decoders. It connects the controls
+to OnlineTable for seat checks, retries and snapshots. Register the same rules and action
+decoder for event rounds in `server/classic-rules.ts`.
 
 For server-run games, including two-seat games such as Black Hole, implement PartyGame with supported counts,
 a rules factory, public move descriptions and a view for each seat. Use PartySetup and

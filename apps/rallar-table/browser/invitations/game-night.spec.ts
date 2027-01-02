@@ -16,11 +16,8 @@ async function finish(page: Page) {
     await page.getByRole('button', { name: 'Confirm resignation' }).click();
 }
 
-async function suggest(page: Page, title: string, referee: 'host' | 'server' = 'host') {
+async function suggest(page: Page, title: string) {
     await page.getByRole('button', { name: 'Choose another game' }).click();
-    if (referee === 'server') {
-        await page.getByRole('combobox', { name: /^Referee/ }).selectOption(referee);
-    }
     await page.getByRole('button', { name: 'Suggest ' + title, exact: true }).click();
 }
 
@@ -45,24 +42,6 @@ test('Keep two friends together across director and private boards without scann
     await finish(guest);
     await suggest(guest, 'Reversi');
     await host.getByRole('button', { name: 'Decline game' }).click();
-    await suggest(host, 'Four in a Row', 'server');
-    await expect(guest.getByText(/^Server referee/)).toBeVisible();
-    await guest.getByRole('button', { name: 'Play Four in a Row' }).click();
-    await play(host, ['Column 3']);
-    await expect(guest.getByRole('listitem')).toHaveText('3');
-    await finish(guest);
-    const rematch = guest.getByRole('button', { name: 'Rematch' });
-    await rematch.click();
-    await expect(host.getByText('1 of 2 ready for rematch')).toBeVisible();
-    await suggest(host, 'Chess');
-    await expect(guest.getByRole('button', { name: 'Play Chess' })).toBeVisible();
-    await guest.reload();
-    await expect(guest.getByText(/^Hosted by a player/)).toBeVisible();
-    await guest.getByRole('button', { name: 'Decline game' }).click();
-    await expect(guest.getByRole('button', { name: 'Choose another game' })).toBeVisible();
-    await expect(guest.getByText('1 of 2 ready for rematch')).toBeVisible();
-    await expect(rematch).toBeDisabled();
-    await expect(host.getByRole('button', { name: 'Rematch' })).toBeEnabled();
     await change([host, guest], 'Battleship');
     await host.getByRole('button', { name: 'Deploy fleet' }).click();
     await expect(guest.getByRole('listitem')).toHaveText('Navy deployed');

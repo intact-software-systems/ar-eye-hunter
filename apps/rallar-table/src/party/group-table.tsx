@@ -19,7 +19,7 @@ export function GroupTable(props: GroupTableProps) {
     const connection = useTableConnection(props);
     const { game, seriesKey } = connection;
     // A player-hosted board can start independently. Wait until the referee confirms its series first.
-    if (!connection.state) {
+    if (!connection.state && (props.table.resuming || !('counts' in game))) {
         return (
             <main className="page lobby">
                 <button className="link back" onClick={props.leave}>← Game library</button>
@@ -34,7 +34,7 @@ export function GroupTable(props: GroupTableProps) {
     return (
         <Friend
             key={seriesKey}
-            table={{ ...props.table, game, authority: connection.state.authority }}
+            table={{ ...props.table, game }}
             connection={connection}
             onEnd={props.onEnd}
             leave={() => {

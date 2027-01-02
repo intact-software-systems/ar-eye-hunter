@@ -8,7 +8,6 @@ import { GameTable } from '../game-table.tsx';
 import { RememberOpponent } from '../opponents/remember-opponent.tsx';
 import { GameChoice } from '../party/game-choice.tsx';
 import type { GroupTableProps } from '../party/group-table.tsx';
-import { PartyMatch } from '../party/party-match.tsx';
 import { reconnectFailed } from '../party/reconnect-controls.tsx';
 import type { useTableConnection } from '../party/use-table-connection.ts';
 import { TableInvitations } from '../table-invitation.tsx';
@@ -26,13 +25,6 @@ interface OnlineMatchProps<P extends TurnState, A>
 }
 
 export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A>) {
-    if (props.connection.state?.authority === 'server') {
-        return <PartyMatch {...props} />;
-    }
-    return props.connection.state?.authority === 'host' ? <HostedMatch {...props} /> : null;
-}
-
-function HostedMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A>) {
     const { table, leave, colours, Board, connection } = props;
     const { session, view, reconnect } = useOnlineMatch(props);
     const { offline, failed } = connection;
