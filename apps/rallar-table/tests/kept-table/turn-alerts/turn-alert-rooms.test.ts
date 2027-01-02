@@ -7,7 +7,7 @@ import type { RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
 
 import { readGuestSeat } from '../../../src/kept-table/read-guest-seat.ts';
 import { readTurnAlertVisit } from '../../../src/kept-table/turn-alerts/turn-alert-rooms.ts';
-import { tableData } from '../../../src/table-data.ts';
+import { tableData } from '../../../src/library/table-data.ts';
 
 vi.mock('../../../src/kept-table/read-guest-seat.ts', () => ({ readGuestSeat: vi.fn() }));
 

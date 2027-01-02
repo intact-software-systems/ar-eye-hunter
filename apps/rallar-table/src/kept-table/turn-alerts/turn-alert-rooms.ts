@@ -3,7 +3,7 @@ import { readSession } from '@shared/api/auth.ts';
 import type { PrincipalId } from '@shared/api/group-types.ts';
 
 import type { FriendVisit } from '../../game-night/game-night-navigation.ts';
-import { tableData } from '../../table-data.ts';
+import { tableData } from '../../library/table-data.ts';
 import { readGuestSeat } from '../read-guest-seat.ts';
 
 /**

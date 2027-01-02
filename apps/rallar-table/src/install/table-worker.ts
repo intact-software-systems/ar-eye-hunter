@@ -2,13 +2,13 @@ import { openCourtAlertClick } from '@shared-web/browser/rooms/events/court-aler
 import { courtReadyNotification } from '@shared-web/browser/rooms/events/court-alert-notification.ts';
 import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
 
-import { friendPlayLock } from '../friend-play-lock.ts';
 import {
     isTurnAlert,
     openTurnAlertClick,
     toTurnAlertNotification,
     TURN_ALERT_SHOWN
 } from '../kept-table/turn-alerts/turn-alert-click.ts';
+import { friendPlayLock } from '../online/friend-play-lock.ts';
 import { isTableRoom } from '../table-participants.ts';
 import { alertSupport } from './alert-support.ts';
 

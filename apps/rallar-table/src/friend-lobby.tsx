@@ -2,12 +2,11 @@ import { useContext, useState } from 'react';
 
 import { FriendsPanel } from '@shared-react/friends-panel.tsx';
 import { PartyPanel } from '@shared-react/party-panel.tsx';
-import { FORGOTTEN_PASSWORD_HINT } from '@shared-web/browser/auth/forgotten-password-hint.ts';
-import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
+import { AccountAccess } from './accounts/account-access.tsx';
 import { catalogue } from './catalogue.ts';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
@@ -107,16 +106,10 @@ function ActiveLobby(props: ActiveLobbyProps) {
         return <KeptLobbyTable {...props} Kept={Kept} table={table} lobby={lobby} />;
     }
     if (table && (ready || table.resuming)) {
-        return (
-            <>
-                <TappedTableChoice open={props.leave} />
-                <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />
-            </>
-        );
+        return <PageTable table={table} leave={props.leave} onEnd={props.onEnd} />;
     }
     return (
         <main className="page lobby">
-            {table && <TappedTableChoice open={props.leave} />}
             <LobbyHeading
                 {...props}
                 table={table}
@@ -141,7 +134,7 @@ function ActiveLobby(props: ActiveLobbyProps) {
                     />
                 )}
                 {!privateLink && <AccountAccess lobby={lobby} optional={!!game && !invitation} />}
-                {table && <Waiting table={table} ready={() => setReady(true)} onEnd={props.onEnd} />}
+                {table && <Waiting {...props} table={table} ready={() => setReady(true)} />}
                 {user && !table && !props.friends && !privateLink && (
                     <ChooseTable
                         count={count}
@@ -245,31 +238,6 @@ function TableNotice({ selected }: { readonly selected?: TableRoom['game']; }) {
     );
 }
 
-function AccountAccess(
-    { lobby, optional }: { readonly lobby: ReturnType<typeof useLobby>; readonly optional: boolean; }
-) {
-    const { user, table, login, asksInvitationCode, signOut } = lobby;
-    const isTableWaiting = gameNightNavigation.friendTable !== undefined;
-    return (
-        <>
-            {!user && !table && (optional && !isTableWaiting
-                ? (
-                    <details open={!!takeAccountInvitationCode()}>
-                        <summary>Use a Rallar account</summary>
-                        <Account login={login} asksInvitationCode={asksInvitationCode} />
-                    </details>
-                )
-                : <Account login={login} asksInvitationCode={asksInvitationCode} />)}
-            {user && !table?.temporary && (
-                <div className="account">
-                    Signed in as {user}
-                    {!table && <button className="link" onClick={signOut}>Sign out</button>}
-                </div>
-            )}
-        </>
-    );
-}
-
 function AccountParty() {
     const [party] = useState(() => RallarParty.createBrowser(rallar, { scope }));
     const [entry] = useState(() => RallarRoomEntry.createBrowser(rallar, { scope }));
@@ -279,49 +247,6 @@ function AccountParty() {
             <FriendsPanel owner={friends} enabled={true} roomRef={null} scope={scope} />
             <PartyPanel owner={party} friends={friends} />
         </>
-    );
-}
-
-interface AccountProps {
-    readonly login: (form: FormData, register: boolean) => void;
-    readonly asksInvitationCode: boolean;
-}
-
-function Account({ login, asksInvitationCode }: AccountProps) {
-    const linkedCode = takeAccountInvitationCode();
-    return (
-        <form
-            onSubmit={(event) => {
-                event.preventDefault();
-                login(
-                    new FormData(event.currentTarget),
-                    (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'register'
-                );
-            }}
-        >
-            <label>
-                Username<input name="username" autoComplete="username" required />
-            </label>
-            <label>
-                Password<input name="password" type="password" autoComplete="current-password" required />
-            </label>
-            {(asksInvitationCode || linkedCode) && (
-                <label>
-                    Invitation code, for a new account<input
-                        name="invitationCode"
-                        defaultValue={linkedCode}
-                        maxLength={128}
-                        autoComplete="off"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                    />
-                </label>
-            )}
-            <button className="primary">Sign in</button>
-            <button value="register">Create account</button>
-            <p>{FORGOTTEN_PASSWORD_HINT}</p>
-        </form>
     );
 }
 
@@ -366,12 +291,22 @@ function ChooseTable(
     );
 }
 
-interface WaitingProps extends Pick<ActiveLobbyProps, 'onEnd'> {
+/** A game that lives in the pages of its players, and ends with them. */
+function PageTable(props: Pick<ActiveLobbyProps, 'leave' | 'onEnd'> & { readonly table: TableRoom; }) {
+    return (
+        <>
+            <TappedTableChoice open={props.leave} />
+            <GroupTable {...props} />
+        </>
+    );
+}
+
+interface WaitingProps extends Pick<ActiveLobbyProps, 'leave' | 'onEnd'> {
     readonly table: TableRoom;
     readonly ready: () => void;
 }
 
-function Waiting({ table, ready, onEnd }: WaitingProps) {
+function Waiting({ table, ready, leave, onEnd }: WaitingProps) {
     const Help = table.game.help;
     useClosedRoom({
         table,
@@ -381,6 +316,7 @@ function Waiting({ table, ready, onEnd }: WaitingProps) {
     });
     return (
         <>
+            <TappedTableChoice open={leave} />
             <h2>{table.game.name}</h2>
             <Help />
             <TableInvitations table={table} />

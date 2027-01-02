@@ -1,7 +1,7 @@
 import { createRallarDataFacade } from '@shared-web/browser/rallar-data.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 
-import { scope } from './table-participants.ts';
+import { scope } from '../table-participants.ts';
 
 /** What this browser keeps for the tables, whoever plays. */
 export const tableData = createRallarDataFacade({

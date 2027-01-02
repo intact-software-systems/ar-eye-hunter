@@ -2,7 +2,6 @@ import {
     lazy,
     Suspense,
     useCallback,
-    useLayoutEffect,
     useState
 } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -18,6 +17,7 @@ import { gameNightNavigation, type FriendVisit } from './game-night/game-night-n
 import { useRoomVisits } from './game-night/game-night-visits.ts';
 import { invitationScreen } from './game-night/invitation-screen.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
+import { useIncomingLinks } from './game-night/use-incoming-links.ts';
 import { SaveTable } from './install/save-table.tsx';
 import { startTableWorker } from './install/start-table-worker.ts';
 import { ContinueButtons } from './kept-table/continue-buttons.tsx';
@@ -76,25 +76,7 @@ function RallarTable() {
         openTable(visit);
     }
     const open = useCallback(() => setOther({ mode: 'night', link: '' }), []);
-    function openInvitation() {
-        if (enabled && !current && gameNightNavigation.takeCourtReturn()) {
-            open();
-            return;
-        }
-        if (!enabled) {
-            // The alerts listener is inactive, but still scrub incoming fragments.
-            gameNightNavigation.takeAlert();
-        }
-        const invitation = gameNightNavigation.takeInvitation();
-        const next = invitation && invitationScreen(invitation);
-        if (next && (!current || (current.mode === 'gathering' && next.mode === 'pair'))) {
-            setCurrent(next);
-        }
-    }
-    useLayoutEffect(() => {
-        window.addEventListener('hashchange', openInvitation);
-        return () => window.removeEventListener('hashchange', openInvitation);
-    }, [current]);
+    useIncomingLinks({ enabled, current, setCurrent, openNight: open });
     function leave() {
         setOther(undefined);
     }

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { RallarDataStore } from '@shared-web/browser/rallar-data.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 
-import { tableData } from '../table-data.ts';
+import { tableData } from '../library/table-data.ts';
 import { gameNightNavigation, type RoomVisitKind } from './game-night-navigation.ts';
 
 function openVisits(kind: RoomVisitKind) {

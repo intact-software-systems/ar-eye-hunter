@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Either } from '@shared/resilience/Either.ts';
 
-import { friendPlayLock } from './friend-play-lock.ts';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import type { HeldTable } from './kept-table/held-table.ts';
 import { resumeTable } from './kept-table/resume-table.ts';
+import { friendPlayLock } from './online/friend-play-lock.ts';
 import { startAccount, type TableRoom } from './table-room.ts';
 
 interface LobbySession {
