@@ -7,12 +7,15 @@ import { hasOwnRoomReport } from '../has-own-room-report.ts';
 import { computeRoomMatchReport } from './resolve-room-match-change.ts';
 import {
     isRoomMatchConnected,
+    isRoomMatchOpening,
     resolveRoomMatchListId,
     resolveRoomMatchSeat,
     resolveRoomShareVersion,
     type RoomMatchRules,
-    type RoomMatchState
+    type RoomMatchState,
+    type StartedRoomMatch
 } from './room-match-state.ts';
+import { mayPlayRoomMatchAgain, mayStartRoomMatch } from './room-match-wishes.ts';
 
 export interface RoomMatchView {
     readonly status: RoomMatchView.Status;
@@ -22,16 +25,29 @@ export interface RoomMatchView {
     readonly hasRead: boolean;
     /** Why the list cannot be read, in words for the player; null while it can, or while no reason is known. */
     readonly error: string | null;
-    /** False while another player is away. This player's own moves still count. */
+    /** False while the room lacks a player. This player's own moves still count. */
     readonly isFull: boolean;
+    /** Whether this player may start the match now. Always false for a match that opens by itself. */
+    readonly canStart: boolean;
+    /**
+     * Whether `playAgain` asks for the next match now: this one has a result, or none of its players is present any more.
+     * Always false in an event's court and for a spectator.
+     */
+    readonly canPlayAgain: boolean;
+    /**
+     * The match's start and who plays, fixed when it started; null before. After `playAgain` the finished match's until
+     * the next one opens.
+     */
+    readonly list: StartedRoomMatch | null;
     /** This player's seat, counted from one; null before the match starts and for everyone without a seat. */
     readonly seat: number | null;
     readonly moves: readonly RoomMoveList.Move[];
     /** This player's move, deal or pass until the list shows it. `unanswered` is sent again by itself. */
     readonly ownMove: 'sending' | 'unanswered' | null;
     /**
-     * Why this player's last move does not count, until the next one. `number-conflict`: another move came first,
-     * by any player, this one's other page included.
+     * Why this player's last move or start does not count, until the next one or until the match starts.
+     * `number-conflict`: another move came first, by any player, this one's other page included. `players-missing`:
+     * somebody left just before the start.
      */
     readonly refusal: RoomMoveListChange.Refusal | null;
     /**
@@ -43,8 +59,10 @@ export interface RoomMatchView {
 
 export namespace RoomMatchView {
     export type Status =
-        /** The match starts once the room is full. */
+        /** The room is not full, or has fewer players than a start needs. */
         | 'waiting-for-players'
+        /** Enough players are present, and one of them has to start the match. */
+        | 'waiting-for-start'
         | 'opening'
         | 'playing'
         /** The list was opened for other rules, so this page cannot play it. */
@@ -58,14 +76,19 @@ export namespace RoomMatchView {
 }
 
 export function computeRoomMatchView(state: RoomMatchState, rules: RoomMatchRules): RoomMatchView {
-    const { isFull, hasRead, error, moves, ownChange, refusal, held } = state;
+    const { isFull, hasRead, error, list, moves, ownChange, refusal, held } = state;
+    const { matchId } = rules;
+    const status = computeStatus(state, rules);
     const shareVersion = resolveRoomShareVersion(state, rules);
     return {
-        status: computeStatus(state, rules),
+        status,
         isConnected: isRoomMatchConnected(state),
         hasRead,
         error,
         isFull,
+        canStart: status === 'waiting-for-start' && mayStartRoomMatch(state),
+        canPlayAgain: mayPlayRoomMatchAgain(state, rules),
+        list: list !== null && (matchId === null || matchId === list.listId) ? toStartedRoomMatch(list) : null,
         seat: resolveRoomMatchSeat(state),
         moves,
         ownMove: ownChange && (ownChange.isUnanswered ? 'unanswered' : 'sending'),
@@ -74,10 +97,18 @@ export function computeRoomMatchView(state: RoomMatchState, rules: RoomMatchRule
     };
 }
 
+/** Without what moves and reports change, so that it stays equal while the match goes on. */
+function toStartedRoomMatch({ listId, openedAtEpochMs, seats }: RoomMoveList): StartedRoomMatch {
+    return { listId, openedAtEpochMs, seats };
+}
+
 function computeStatus(state: RoomMatchState, rules: RoomMatchRules): RoomMatchView.Status {
-    const { list, isFull } = state;
+    const { list, hasEnoughPlayers } = state;
     if (list?.listId !== resolveRoomMatchListId(state, rules)) {
-        return isFull ? 'opening' : 'waiting-for-players';
+        if (isRoomMatchOpening(state, rules)) {
+            return 'opening';
+        }
+        return hasEnoughPlayers ? 'waiting-for-start' : 'waiting-for-players';
     }
     if (list.rulesId !== rules.rulesId) {
         return 'rules-differ';

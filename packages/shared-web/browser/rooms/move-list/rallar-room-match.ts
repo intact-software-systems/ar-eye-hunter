@@ -1,8 +1,12 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-import type { GroupRef, PrincipalId } from '@shared/api/group-types.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomMoveRequest } from '@shared/api/room-move-lists/compute-requested-room-move.ts';
-import { computePresentRoomPlayers } from '@shared/api/room-move-lists/present-room-players.ts';
+import {
+    computePresentRoomPlayers,
+    hasEnoughRoomPlayers,
+    isPresentRoomPlayer
+} from '@shared/api/room-move-lists/present-room-players.ts';
 import type { RoomDeal, RoomShareProof } from '@shared/api/room-move-lists/room-deal.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
@@ -25,6 +29,7 @@ import {
     type RoomMatchRules,
     type RoomMatchState
 } from './match/room-match-state.ts';
+import { endLapsedWishes, mayPlayRoomMatchAgain } from './match/room-match-wishes.ts';
 import { RoomShareReader } from './match/room-share-reader.ts';
 import { RallarRoomMoveList } from './rallar-room-move-list.ts';
 
@@ -44,9 +49,10 @@ export namespace RallarRoomMatch {
 }
 
 /**
- * One match of a full room, such as an event's court, over the room's move list. It opens the list once every player is
- * present, sends this player's moves until each is answered, and reports the result by itself. Any page may close or stand
- * still at any time: it shows the whole match when it is back. Close it when the page leaves the room.
+ * One match of a room, such as an event's court, over the room's move list. It opens the list once the room is full, or
+ * when a player starts it if the rules name a minimum. It sends this player's start and moves until each is answered, and
+ * reports the result by itself. Any page may close or stand still at any time: it shows the whole match when it is back.
+ * Close it when the page leaves the room.
  */
 export class RallarRoomMatch {
     private readonly dependencies: RallarRoomMatch.Dependencies;
@@ -65,7 +71,7 @@ export class RallarRoomMatch {
         this.request = new RoomMatchRequest({
             list,
             timers,
-            onRefused: (code) => this.updateRefusedChange(code),
+            onRefused: (code) => this.updateRefused(code),
             onUnanswered: () => this.updateUnansweredChange()
         });
         this.shares = new RoomShareReader({
@@ -92,6 +98,16 @@ export class RallarRoomMatch {
     }
 
     /**
+     * Starts the match with the players present now. It does nothing while the view's `canStart` is false. Without an
+     * answer it goes out again, until this page loses its connection or its place, or too few players are present.
+     */
+    start(): void {
+        if (this.view.canStart) {
+            this.update({ ...this.state, isStarting: true, refusal: null });
+        }
+    }
+
+    /**
      * Plays this player's move after the moves shown now. `proof` says what it claims about this player's own share, and
      * the server refuses a false one. Like `deal` and `pass`, it does nothing while an earlier one is on its way.
      */
@@ -114,10 +130,15 @@ export class RallarRoomMatch {
         this.send(({ listId }) => ({ action: 'pass', listId, deal, values }));
     }
 
-    /** Opens the next list after a finished match, in a room that plays one match after another. */
+    /**
+     * Opens the next list after a match that is finished or that all its players left, in a room that plays one match after
+     * another, with the players present once there are enough. This page's report on a finished match goes first. Every
+     * other page follows to the next list. It does nothing while the view's `canPlayAgain` is false. The wish ends when a
+     * player of an unfinished match is back first.
+     */
     playAgain(): void {
         const { list } = this.state;
-        if (this.rules.matchId === null && list !== null && list.result !== null) {
+        if (list !== null && mayPlayRoomMatchAgain(this.state, this.rules)) {
             this.update({ ...this.state, nextListId: toNextRoomMatchListId(list) });
         }
     }
@@ -142,9 +163,11 @@ export class RallarRoomMatch {
     }
 
     private update(state: RoomMatchState): void {
-        const { session, isSocketOpen } = this.dependencies;
-        const principalId = session()?.clientId;
-        this.state = { ...state, principalId, ...this.readPlayers(principalId), isSocketOpen: isSocketOpen() };
+        this.state = endLapsedWishes({
+            ...state,
+            ...this.readRoom(),
+            isSocketOpen: this.dependencies.isSocketOpen()
+        });
         this.request.setDue(resolveRoomMatchChange(this.state, this.rules));
         this.shares.setDue(resolveDueShare(this.state, this.rules));
         const view = computeRoomMatchView(this.state, this.rules);
@@ -154,34 +177,67 @@ export class RallarRoomMatch {
         }
     }
 
-    private readPlayers(
-        principalId: PrincipalId | undefined
-    ): Pick<RoomMatchState, 'capacity' | 'isFull' | 'isPlayer'> {
-        const snapshot = this.dependencies.readSnapshot();
+    private readRoom(): Pick<
+        RoomMatchState,
+        'principalId' | 'isPresentPlayer' | 'presentPlayerIds' | 'capacity' | 'isFull' | 'hasEnoughPlayers'
+    > {
+        const session = this.dependencies.session();
+        const principalId = session?.clientId;
+        const observed = this.dependencies.readSnapshot();
         const nowEpochMs = this.dependencies.nowEpochMs();
-        if (snapshot === undefined || nowEpochMs === undefined) {
-            return { capacity: 0, isFull: false, isPlayer: false };
+        if (observed === undefined || nowEpochMs === undefined) {
+            return {
+                principalId,
+                isPresentPlayer: false,
+                presentPlayerIds: [],
+                capacity: 0,
+                isFull: false,
+                hasEnoughPlayers: false
+            };
         }
-        const players = computePresentRoomPlayers(toObservedRoomPresence(snapshot, nowEpochMs), nowEpochMs);
-        const { maxMembers } = snapshot.group;
+        const snapshot = toObservedRoomPresence(observed, nowEpochMs);
+        const { group } = snapshot;
+        const players = computePresentRoomPlayers(snapshot, nowEpochMs);
+        const playerCount = players.length;
+        const isFull = playerCount === group.maxMembers;
+        const { minimumPlayers } = this.rules;
         return {
-            capacity: maxMembers ?? 0,
-            isFull: players.length === maxMembers,
-            isPlayer: players.some((player) => player.principalId === principalId)
+            principalId,
+            isPresentPlayer: session !== undefined && isPresentRoomPlayer(
+                snapshot,
+                { roomRef: group, principalId: session.clientId, sessionId: session.sessionId },
+                nowEpochMs
+            ),
+            presentPlayerIds: players.map((member) => member.principalId),
+            capacity: group.maxMembers ?? 0,
+            isFull,
+            hasEnoughPlayers: minimumPlayers === undefined
+                ? isFull
+                : playerCount >= minimumPlayers && hasEnoughRoomPlayers(group, playerCount)
         };
     }
 
     /**
-     * A page that is not back in the room yet sends its move again. After a `number-conflict` the list shows which move
+     * A page that is not back in the room yet sends its change again. After a `number-conflict` the list shows which move
      * has the number, and that can be this one after a lost answer. After `pass-closed` the list shows this player's
-     * earlier pass. Another refusal is final.
+     * earlier pass. After `list-in-use` the unfinished match goes on, because one of its players is back. Another refusal is
+     * final for a change and a start.
      */
-    private updateRefusedChange(code: RoomMoveListChange.Refusal): void {
+    private updateRefused(code: RoomMoveListChange.Refusal): void {
+        const { isStarting, ownChange, nextListId } = this.state;
         if (code === 'not-present-player') {
             this.updateUnansweredChange();
         }
-        else if (code !== 'number-conflict' && this.state.ownChange) {
-            this.update({ ...this.state, ownChange: null, refusal: code === 'pass-closed' ? null : code });
+        else if (code === 'list-in-use' && nextListId !== null) {
+            this.update({ ...this.state, nextListId: null });
+        }
+        else if (code !== 'number-conflict' && (isStarting || ownChange)) {
+            this.update({
+                ...this.state,
+                isStarting: false,
+                ownChange: null,
+                refusal: code === 'pass-closed' ? null : code
+            });
         }
     }
 

@@ -22,8 +22,8 @@ The match starts when all four players are present. Any seat chooses **Deal card
 Review your three
 cards and confirm the pass. Choose a card and confirm each play. Open
 **Last trick** to review the previous plays. Scores show the current hand
-and match total. After the match, any seat chooses **Play again** while all four
-players are present.
+and match total. After the match, or once all players of an unfinished match
+have left, anyone but the spectator chooses **Play again** while four players are present.
 
 Reload in the same browser profile to reconnect while your seat is valid.
 The others play on while somebody is away, until it is that player's turn.

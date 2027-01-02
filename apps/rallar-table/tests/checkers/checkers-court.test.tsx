@@ -11,6 +11,13 @@ const playing: RoomMatchView = {
     hasRead: true,
     error: null,
     isFull: true,
+    canStart: false,
+    canPlayAgain: false,
+    list: {
+        listId: 'match',
+        openedAtEpochMs: 1,
+        seats: [{ seat: 1, principalId: 'red' }, { seat: 2, principalId: 'black' }]
+    },
     seat: 1,
     moves: [],
     ownMove: null,
