@@ -252,7 +252,8 @@ browser refuses these changes as `server-only`.
 - A seated player calls `moveList.deal({ listId, expectedNumber, values, handSize, pass, requestId })` with texts. The server shuffles
   them, gives each seat `handSize` of them and stores the shares apart from the moves. Every page sees which texts were dealt, and
   only a seat reads its own share, with `moveList.readShare(deal)`. `deal` is the number of the deal's entry in the list.
-- What the hands leave over is the pile of the deal. Nobody can read it. With `handSize: 0` everything is in the pile.
+- What the hands leave over is the pile of the deal. Nobody can read it. With `handSize: 0` everything is in the pile. A deal without texts is
+  refused as `deal-too-small`, like one with too few for the hands.
 - A deal can ask for one round of passing, `pass: { count, offset }`. Each seat then calls
   `moveList.pass({ listId, deal, values, requestId })` with texts from its share. The list shows that the seat passed, not what.
   The texts change seats once every seat has passed, so read the share again then.
@@ -267,14 +268,15 @@ browser refuses these changes as `server-only`.
   take. So one move can show that its seat holds nothing that it could play, and draw.
 
 A take has happened when the list has it, also when the rules did not allow it: the seat holds the texts and the pile is smaller. A page
-cannot ignore it as it ignores a roll. Everyone sees such a take, so let the rules end the match with that seat last. An honest page does
-not take by accident: `expectedNumber` refuses its take when another entry came first. A take from a deal that is not in play changes
-nothing in the match.
+cannot ignore it as it ignores a roll. Everyone sees such a take. Put that seat last. With more than two seats, let the others play on without
+it. This applies only while the match goes on: a take after its end changes nothing, and neither does one from a deal that is not in play.
+`expectedNumber` refuses a take when another entry came first, so give the number of the moves that the player decided on.
 
 The server does not know what a text means. The shares are deleted with their list and with the room.
 Deploy API processes that know shares everywhere before the first deal. A process from before `handSize` can neither take such a deal nor
-read it, and no page or process reads a deal without `handSize` any more. A room with such a list opens another one after a report or
-once none of its seats is present, and its pages show the match again from then on.
+read it, and no page or process reads a deal without `handSize` any more. An app that calls `moveList.open` itself can then open another list
+in that room, after a report or once none of the seats is present. The pages of a `RallarRoomMatch` cannot: they never learn which list the
+room has. Their players start a new room, and an event's court cannot play that match again.
 
 ### Rolling dice that every player can trust
 
@@ -384,6 +386,8 @@ the same answer. Everything else a turn needs comes with the match:
   a proof, a take from the pile, or both. When two players deal at once the second deal is dropped without a word. The view's `share` is
   what this player's seat holds after the moves shown. It is read once after the deal, once after the passing and once after each take of
   this seat, also one that the rules ignore or that another page of this player made. It is `null` meanwhile.
+- `match.play` puts its move after the newest one that the match knows, also when the page still shows an older render. So decide a take from
+  `match.getView()` at the tap. A take decided from an older render could come on top of the take that the player just made.
 - `match.play(value, { roll: { dice, sides } })` asks the server for dice. Their values come with the move, as `rolled`.
 - When the match is over, each page reports `{ standings: [{ principalId, rank }, …] }` by itself. A page that was closed reports
   when it is open again.
