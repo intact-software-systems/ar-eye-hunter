@@ -1003,7 +1003,7 @@ test or a documented limit may prove a cell the lane cannot stage.
   - How much may wait: 1,000 values and 4 MiB, a value counted once per neighbour. Past that the one that waits longest ends `failed`. A page's own values also count against its volatile bound until their deadline, as before.
   - What still takes a lane: a value that asks for more, as in the next entry.
   - Applies to: Browser sessions; `live` channels, and any other send that is best-effort, volatile and latest-wins. The publication stage of a `live` channel still paces its values first.
-  - Removed by: Nothing planned; it is what was chosen ([D1530](decisions/alm/d1530.md#d1530)).
+  - Removed by: Nothing planned; it is what was chosen ([D1532](decisions/alm/d1532.md#d1532)).
   - Source: [`al-outbound-live-values.ts`](../packages/shared/alm/outbound/live-value/al-outbound-live-values.ts); `al-outbound-live-values.test.ts`, `rtc-live-value-hand-over.test.ts` and `ws-queue-box-client-backpressure.test.ts`.
 - **Stated limit, ruled by the maintainer on 2027-01-01.** A page hands a `live` value to its listeners as it arrives, over WebSocket and over RTC, and waits for none of them. A listener can therefore be called with the next value before its earlier call has ended, and nothing counts or bounds the calls that have not ended.
   - What to do about it: let the listener store the value and return, or keep it short. One that must wait for something checks after the wait whether a newer value came ([API reference](rallar-api-reference.md#ws-and-rtc-messages)). A listener that never settles keeps the memory of each of its calls.

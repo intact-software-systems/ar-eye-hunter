@@ -773,7 +773,7 @@ export namespace ALOutboundMessageRuntime {
         readonly recipientAuthentication: ALOutboundRecipientAuthentication;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
         readonly settlements: ALDeliverySettlementSink | undefined;
-        /** How a page's carrier sends a live value itself (D1530); absent (WS server), one takes its lane as any message. */
+        /** How a page's carrier sends a live value itself (D1532); absent (WS server), one takes its lane as any message. */
         readonly liveValueCarrier?: ALOutboundLiveValues.Carrier<TPrepared>;
     }
 }
@@ -788,7 +788,7 @@ export namespace ALOutboundMessageRuntime {
  *   server's planner never names `checkpoint`). The plan is computed once and handed to that lane's admission of the
  *   same message, so the admission never plans the message twice. The volatile lane states no admission durable; the
  *   checkpoint lane states one durable only in the runtime that owns the session's work, which saves it.
- * - A live value of a page takes no lane: it is sent at once (`ALOutboundLiveValues`, D1530).
+ * - A live value of a page takes no lane: it is sent at once (`ALOutboundLiveValues`, D1532).
  * - Members with different durability plans stay in one logical enqueue group but route to separate store lanes.
  *   Each lane may commit its members together or individually; there is no cross-store atomicity.
  * - A control, a receipt and a retransmission go to the memory lane that owns the target message (a

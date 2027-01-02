@@ -160,7 +160,7 @@ export class BrowserRallarDeliveryRegistry {
 
     /**
      * The dispatch hands the admitted RTC leg of an `rtc-with-ws-fallback` send to the one fallback owner (D56). A live
-     * value's first attempts settle before its send answers (D1530), so the attempts the handle holds count too.
+     * value's first attempts settle before its send answers (D1532), so the attempts the handle holds count too.
      */
     watchFallback(candidate: BrowserMessageFallbackCandidate): void {
         const observation = this.entries.get(candidate.message.id.msgId)?.observation;
