@@ -1,14 +1,17 @@
 import { CatalogueBrand } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { GameInvitations } from '@shared-react/temporary-game/game-invitations.tsx';
+import { RoomMatchViewing } from '@shared-react/temporary-game/room-match-viewing.tsx';
 import { GuestEntry, SeatedGame } from '@shared-react/temporary-game/temporary-game.tsx';
 import { useRoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 import { readTemporaryGameCourt, type TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
+import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
 import { cardsScope, heartsRulesId, publicArtwork, publicDescription } from '../public-description.ts';
 import { HeartsPractice } from './hearts-practice.tsx';
 import { HeartsRoom } from './hearts-room.tsx';
 import { HeartsRules, Rules } from './hearts/hand-controls.tsx';
-import { computeHeartsRanks, findHeartsDeal } from './hearts/replay-hearts-match.ts';
+import { toPublicHearts, type PublicHearts } from './hearts/public-hearts.ts';
+import { computeHeartsRanks, findHeartsDeal, replayHeartsMatch } from './hearts/replay-hearts-match.ts';
 
 const court = readTemporaryGameCourt();
 
@@ -51,10 +54,23 @@ function HeartsSeat({ seat }: { readonly seat: TemporaryGameSeat; }) {
     const match = useRoomMatch(seat, matchOptions);
     return (
         <>
+            {match && (
+                <RoomMatchViewing
+                    match={match}
+                    room={seat.roomRef}
+                    toView={toView}
+                    whatViewersSee="Viewers see the cards on the table, the last trick, whose turn it is and the scores. They never see a hand, a card that somebody passed, or a name."
+                    viewerPage="/watch"
+                />
+            )}
             {match ? <HeartsRoom {...match} isCourt={!!seat.court} /> : <p role="status">Checking your seat…</p>}
             {match && !match.seatEnd && seat.invitationSecret && <GameInvitations seat={seat} />}
         </>
     );
+}
+
+function toView(moves: readonly RoomMoveList.Move[]): PublicHearts {
+    return toPublicHearts(replayHeartsMatch(moves));
 }
 
 const matchOptions = { rulesId: heartsRulesId, computeRanks: computeHeartsRanks, findDeal: findHeartsDeal };

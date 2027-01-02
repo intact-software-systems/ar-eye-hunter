@@ -6,6 +6,7 @@ import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bund
 export const devPort = 5381;
 
 export default defineConfig({
+    build: { rolldownOptions: { input: ['index.html', 'watch.html'] } },
     resolve: {
         alias: {
             ...pageBundleAlias,

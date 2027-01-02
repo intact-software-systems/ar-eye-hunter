@@ -35,6 +35,15 @@ authorization. Serve the SPA with a same-origin proxy for `/api` and WebSocket u
 
 A temporary room lasts at most four hours, also while a match goes on. The page says so when it ends.
 
+## Let people watch
+
+**Let people watch** on the table's page shows the match to anybody with a link, without an account and without a seat. It
+starts once all four players have agreed, and each match needs a new agreement. Any player can stop it at once. Viewers see
+the cards on the table, the last trick, whose turn it is and the scores. They never see a hand, a card that somebody passed, or
+a name. [The public view](src/hearts/public-hearts.ts) names every field that leaves the room. The viewer's page is `/watch`, a
+page of its own that the same Worker serves. The watch link above is something else: it lets one invited
+person into the room.
+
 ## Game Night
 
 Accept an assigned Hearts offer in [Game Night](../rallar-game-night/README.md) or in a
@@ -77,7 +86,7 @@ after thirteen tricks and the previous totals in seat order.
 - `npm --workspace rallar-cards run build` type-checks and builds the app.
 - `npm --workspace rallar-cards run test:browser` runs desktop keyboard and phone touch controls, and four players with a
   watcher in Chromium. They play a match to its end and start another one. On the way the API restarts, an answer gets
-  lost, a phone is locked for 90 seconds and every page reloads. Set `CHROMIUM_PATH` to use a local executable. Stop the
+  lost, a phone is locked for 90 seconds and every page reloads. Another four let somebody without an account watch. Set `CHROMIUM_PATH` to use a local executable. Stop the
   Cards dev server and its API first, because the suite uses their ports.
 - Game Night's `test:mixed` plays Hearts as a court beside Checkers.
 
