@@ -95,12 +95,11 @@ describe('the nearby setting of a deploy by hand', () => {
             '-Eeuo',
             'pipefail',
             '-c',
-            'source "$1/rallar-api-effective-env.sh"; read_rallar_hand_set_assignments "$2"; read_rallar_hand_set_assignments "$3"',
-            'bash',
-            controllerDirectory,
-            host.apiEnvironmentFile,
-            host.relicEnvironmentFile
-        ]);
+            'source ./rallar-api-effective-env.sh; read_rallar_hand_set_assignments "$API_FILE"; read_rallar_hand_set_assignments "$GAME_FILE"'
+        ], {
+            cwd: controllerDirectory,
+            env: { ...process.env, API_FILE: host.apiEnvironmentFile, GAME_FILE: host.relicEnvironmentFile }
+        });
 
         expect(stdout).toBe(`AUTH_ADMIN_CLIENT_IDS=client-7\n${line}\n`);
     });
