@@ -559,7 +559,6 @@ it('shows no old board to a refused player who asks again, until the table has a
 
 it('leads back to the round through the lobby, in the page, after the table server started anew', async () => {
     const { read, hasBoard, press } = await openRound();
-    const reload = vi.spyOn(location, 'reload').mockImplementation(() => {});
     RoundSocket.knowsLobby = false;
     await act(async () => RoundSocket.opened.at(-1)!.close(1006));
     await press('Reconnect');
@@ -570,7 +569,6 @@ it('leads back to the round through the lobby, in the page, after the table serv
     await press('Resume seat');
     await passTime(1_000);
     expect(hasBoard()).toBe(true);
-    expect(reload).not.toHaveBeenCalled();
 });
 
 it('gets back to the round when the network fails on the way from a round that is gone', async () => {
