@@ -4,7 +4,7 @@ import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { isLiveRoomSession } from '@shared/api/group-presence/is-live-room-session.ts';
 import { computePresentRoomPlayers } from '@shared/api/group-presence/present-room-players.ts';
-import type { GroupRef, GroupSnapshot, SessionId } from '@shared/api/group-types.ts';
+import type { GroupRef, SessionId } from '@shared/api/group-types.ts';
 import {
     decodeRoomView,
     ROOM_VIEW_MAX_BYTES,
@@ -27,6 +27,7 @@ import type { RallarMessagesOperations } from '../../messages/rallar-message-ope
 import { explicitRoomRef } from '../../state-read/observed-room.ts';
 import { toObservedRoomPresence } from '../../state-read/to-observed-room-presence.ts';
 import type { RallarRoomSession } from '../rallar-room-contracts.ts';
+import type { GroupSnapshot } from '../room-group-state-translation.ts';
 import type { RallarRoomViewing } from './rallar-room-viewing.ts';
 
 /** The least time between two views, however often the game changes. The newest one wins. */
