@@ -223,8 +223,7 @@ function toPlan(msg: ALMessage, hops: readonly string[]): ALOutboundDispatchPlan
         msg,
         dropReasonCode: undefined,
         lane: 'volatile',
-        preparedMessages: hops.map((hop) => ({ hop, value: msg.route.resourceId })),
-        persistImmediately: false
+        preparedMessages: hops.map((hop) => ({ hop, value: msg.route.resourceId }))
     };
 }
 

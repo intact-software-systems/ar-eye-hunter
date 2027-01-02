@@ -285,7 +285,7 @@ every server message keeps its one backend.
   carrier is chosen as before (D56). A refusal of the WS server is matched to the values sent here until their deadline (D482). Which messages are live values is
   [`isALDirectLiveValue`](../../al-contracts/publication/is-al-direct-live-value.ts). The carrier of a page opts in with
   `liveValueCarrier`; the WS server does not, so there every message takes its lane.
-- **Routing by durability.** Any other admission goes to the lane its plan's `lane` names, and every
+- **Routing by durability.** ([`ALOutboundSendPlanner`](./send-plan/al-outbound-send-planner.ts)) Any other admission goes to the lane its plan's `lane` names, and every
   browser planner states `lane` as `resolveALOutboundStoreDurability(effective.durability.algo)`: the
   message's effective durability, except a first admission of its own room send that names an ordering key, which
   owns its track's sequence and names `durable` whatever its durability (`toALOutboundMintingPlan`). `local-outbox` and `local-inbox` name `durable` and go to
