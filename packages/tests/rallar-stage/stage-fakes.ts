@@ -137,10 +137,10 @@ export class FakeStageRallar {
         this.guestListeners.forEach((listener) => listener({ ...message }, received));
     }
 
-    /** A line that a guest's page sends to everyone on the topic of the show. */
-    tellEveryone(guest: string, line: GuestLine): void {
-        const received = toMessageFrom(`${guest}-page`);
-        this.lineListeners.forEach((listener) => listener({ ...line, line: { ...line.line } }, received));
+    /** What the host's page or a guest's sends to everyone on the topic of the show, in the form that travels. */
+    tellEveryone(sender: string, payload: ShowState | GuestLine): void {
+        const received = toMessageFrom(`${sender}-page`);
+        this.lineListeners.forEach((listener) => listener(JSON.parse(JSON.stringify(payload)), received));
     }
 
     changeRoom(guests: readonly string[]): void {
@@ -182,10 +182,10 @@ export class FakeStageRallar {
                 guestInvitation: { verifier: this.invitationVerifier }
             },
             members: [HOST, ...this.guests].map((principalId) => ({ principalId, status: 'active' })),
-            activeSessions: this.guests.map((guest) => ({
-                principalId: guest,
-                sessionId: `${guest}-page`,
-                generationId: guest,
+            activeSessions: [HOST, ...this.guests].map((principalId) => ({
+                principalId,
+                sessionId: `${principalId}-page`,
+                generationId: principalId,
                 status: 'active'
             })),
             publicationGrants: [...this.rights].map(([principalId, rights]) => ({
