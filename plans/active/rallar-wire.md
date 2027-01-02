@@ -9,7 +9,7 @@ did nothing still received about 10 KiB/s of presence and state bookkeeping in t
 presence policy renews every second.
 
 On `main` on 2027-01-02 (03e2817e6e) a moving guest receives 3.8 to 4.2 KiB/s on the wire, 366 to 374 B
-a match frame, and a member of an idle room of two 1.9 KiB/s with HTTP, 2,069 to 2,086 B a renewal
+a match frame, and a member of an idle room of two 1.9 KiB/s with HTTP, 2,076 to 2,082 B a renewal
 (Measured, the budgets' own runs). Every message goes out in its slim form (PR 1656).
 
 **Rallar Wire** is the platform's promise about that cost: every Rallar product keeps the bytes it
