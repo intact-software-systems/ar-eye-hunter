@@ -21,6 +21,7 @@ import { computeCheckersRanks, replayCheckersCourt, type CheckersCourtMove } fro
 const courtOptions = { rulesId: checkersRulesId, computeRanks: computeCheckersRanks };
 
 const words: RoomMatchWords = {
+    game: 'Checkers',
     away: 'Your opponent is away. The game waits for them, and your own move still counts.',
     endings: {
         reporting: 'Saving the result…',
@@ -79,7 +80,9 @@ export function CourtBoard(
                 <div className="table-head">
                     <h1>Checkers</h1>
                 </div>
-                {(result || !seatEnd) && <p role="status">{toTurnLabel(view, match, seat)}</p>}
+                {(result || !seatEnd && view.status !== 'rules-differ') && (
+                    <p role="status">{toTurnLabel(view, match, seat)}</p>
+                )}
                 <RoomMatchNotices view={view} reconnect={reconnect} seatEnd={seatEnd} words={words} />
                 {seat !== null && <p>You play {colours[seat]}</p>}
                 <CheckersHelp />
@@ -134,8 +137,6 @@ function toTurnLabel({ status }: RoomMatchView, { position, result }: Match<Posi
             return 'Waiting for opponent';
         case 'opening':
             return 'Setting up the board…';
-        case 'rules-differ':
-            return 'This game started with another version of Checkers. Reload the page.';
         default:
             return seat === position.side ? 'Your turn' : 'Opponent’s turn';
     }

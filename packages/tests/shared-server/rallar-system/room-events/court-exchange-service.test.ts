@@ -106,6 +106,7 @@ it.each(
         const issue = { ...actor, action: 'issue', offer: { ...seat, deadline: null }, digest, requestId: crypto.randomUUID() } as const;
         expect((await worker.send(issue)).right).toEqual({ revision: 4 });
         const { grant, destination: { room, matchId } } = await worker.exchange.current(lobby, digest);
+        expect((await groups.findGroup(room))?.eventRoom?.destination).toMatchObject({ matchId, minimumPlayers: policy.minimumPlayers });
         const { clientId, sessionId, accessToken } = await toEventCourtGuestCredential(room, grant.clientId, '1'.repeat(64));
         const redeem = {
             action: 'redeem',

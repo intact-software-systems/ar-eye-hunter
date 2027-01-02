@@ -7,7 +7,13 @@ import {
     type RoomMoveRequest
 } from './compute-requested-room-move.ts';
 import { computeRoomMoveListResult } from './compute-room-move-list-result.ts';
-import { computePresentRoomPlayers, isPresentRoomPlayer, type RoomPlayerSession } from './present-room-players.ts';
+import { isRoomMoveListInUse } from './is-room-move-list-in-use.ts';
+import {
+    computePresentRoomPlayers,
+    hasEnoughRoomPlayers,
+    isPresentRoomPlayer,
+    type RoomPlayerSession
+} from './present-room-players.ts';
 import type { RoomMoveListChange } from './room-move-list-change.ts';
 import {
     addRoomMove,
@@ -86,10 +92,10 @@ function computeRoomMoveListOpening(
     if (match && change.listId !== match.matchId) {
         return toRefusal('another-match');
     }
-    if (match && players.length !== snapshot.group.maxMembers || players.length < (change.seatCount ?? 0)) {
+    if (!hasEnoughRoomPlayers(snapshot.group, players.length) || players.length < (change.seatCount ?? 0)) {
         return toRefusal('players-missing');
     }
-    if (list && list.reports.length === 0 && list.seats.some((seat) => players.includes(seat.principalId))) {
+    if (list && isRoomMoveListInUse(toRoomMoveList(list), players)) {
         return toRefusal('list-in-use');
     }
     if (players.length > (change.seatCount ?? ROOM_MOVE_LIST_LIMITS.seats)) {

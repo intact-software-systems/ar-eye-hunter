@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
 import { publicOrigins } from '../../../../scripts/public-apps/public-root.ts';
+import { beaconDescription, beaconScope } from '../../../rallar-party/public-description.ts';
 import { readHostedApi } from '../../src/game/read-hosted-api.ts';
 import { createApiProcessConfigurationInput } from '../../src/runtime/create-api-process-configuration-input.ts';
 import { REPLICA_LINK_ENVIRONMENT } from '../configuration/api-v1-configuration-test-fixture.ts';
@@ -40,7 +41,8 @@ describe('private games on the controller API', () => {
             const [application, capacity] of [
                 ['rallar-cards', 4],
                 ['rallar-party', 6],
-                ['rallar-party-sketch', 2]
+                ['rallar-party-sketch', 2],
+                [beaconScope.applicationId, beaconDescription.capacity]
             ] as const
         ) {
             expect(group.temporaryRoomPoliciesByApplication[application]).toMatchObject({
@@ -77,9 +79,19 @@ describe('private games on the controller API', () => {
                 capacity: 6,
                 minimumPlayers: 2,
                 result: { from: 'room-save', authority: 'trivia', storeName: 'trivia' }
-            }
+            },
+            ...['en', 'nb', 'ja-romaji', 'ja-kana'].map((course) => ({
+                activity: 'beacon-dash-' + course,
+                launchUrl: 'https://party.rallar.app/beacon-dash',
+                returnUrl,
+                capacity: 6,
+                minimumPlayers: 2,
+                destination: beaconScope,
+                protocol: `beacon-dash.v2.${course}.coast-1`,
+                result: { from: 'player-agreement' }
+            }))
         ]);
-        expect(event.courtDestinations?.map((court) => court.minimumPlayers)).toEqual([undefined, undefined, 2]);
+        expect(event.courtDestinations?.map((court) => court.minimumPlayers)).toEqual([undefined, undefined, 2, 2, 2, 2, 2]);
     });
 
     it('leaves local API processes with their own application policies', async () => {

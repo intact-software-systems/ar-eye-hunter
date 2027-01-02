@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CheerControls } from '../cheers/cheer-controls.tsx';
 import { ConnectionNotice } from '../connection/connection-notice.tsx';
 import { AskForm } from './ask-form.tsx';
+import { OnStage } from './on-stage.tsx';
 import { PhonePoll, PhoneResult } from './phone-poll.tsx';
 import type { ShowFollower } from './show-follower.ts';
 
@@ -28,7 +29,7 @@ export function PhoneView({ view, follower }: PhoneViewProps) {
 }
 
 function PhoneScene({ view, follower }: PhoneViewProps) {
-    const { told, isHostHere, connection } = view;
+    const { told, turn, isHostHere, connection } = view;
     const scene = view.show?.scene;
     // Kept here, where it outlives the scenes that come between.
     const [questionDraft, setQuestionDraft] = useState('');
@@ -56,6 +57,22 @@ function PhoneScene({ view, follower }: PhoneViewProps) {
                     ask={(text) => follower.toHost.ask(text)}
                 />
             );
+        case 'guest':
+            return turn
+                ? (
+                    <OnStage
+                        turn={turn}
+                        isHostInReach={isHostInReach}
+                        write={(draft) => follower.turn.write(draft)}
+                        say={(text) => follower.turn.say(text)}
+                    />
+                )
+                : (
+                    <div className="centre" aria-live="polite">
+                        <p>{scene.name} is on stage</p>
+                        {scene.line && <p className="line">{scene.line.text}</p>}
+                    </div>
+                );
         case 'line':
         case undefined:
             return (

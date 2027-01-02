@@ -96,6 +96,11 @@ test('Trivia needs unanimous consent and separate live audience grants', async (
             await route.continue();
         }, { times: 1 });
         expect(await playback.promise).toBe(404);
+        await page.bringToFront();
+        await page.context().setOffline(true);
+        await expect(dialog.getByRole('link')).toHaveCount(0);
+        await page.context().setOffline(false);
+        await expect(dialog.getByRole('link')).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(exhibition).toBeFocused();
         const update = host.getByText('Update publication', { exact: true });

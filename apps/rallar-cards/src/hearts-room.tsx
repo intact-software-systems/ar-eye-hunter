@@ -18,6 +18,7 @@ import {
 } from './hearts/replay-hearts-match.ts';
 
 const words: RoomMatchWords = {
+    game: 'Hearts',
     away: 'Another player is away. The match goes on, and your own cards still count.',
     endings: {
         reporting: 'Saving the result…',
@@ -27,14 +28,9 @@ const words: RoomMatchWords = {
     }
 };
 
-export interface HeartsRoomProps extends RoomMatch {
-    /** A court plays one match. Another room plays again. */
-    readonly isCourt: boolean;
-}
-
 /** The table with what this seat may do and what the page waits for. */
-export function HeartsRoom(room: HeartsRoomProps) {
-    const { view, reconnect, seatEnd } = room;
+export function HeartsRoom(room: RoomMatch) {
+    const { view, reconnect, seatEnd, playAgain } = room;
     const match = replayHeartsMatch(view.moves);
     const seat = view.seat === null ? null : view.seat - 1 as Seat;
     const problem = seatEnd ? undefined : toTableProblem(room);
@@ -51,30 +47,36 @@ export function HeartsRoom(room: HeartsRoomProps) {
                     seat={seat}
                 />
             )}
-            {!problem && seat !== null && <NextAction {...room} match={match} />}
+            {view.status === 'playing' && seat !== null && match.phase === 'deal' && (
+                <DealHand {...room} match={match} />
+            )}
+            {!problem && view.canPlayAgain && (
+                <>
+                    <button disabled={!view.isConnected || !view.isFull} onClick={playAgain}>Play again</button>
+                    {!view.isFull && <p role="status">You can play again once all four players are here.</p>}
+                </>
+            )}
             {!problem && match.handNumber === 0 && seat === null && <p>{toRole(room)}</p>}
         </>
     );
 }
 
-function toTableProblem({ view: { status } }: HeartsRoomProps): string | undefined {
+function toTableProblem({ view: { status } }: RoomMatch): string | undefined {
     switch (status) {
         case 'waiting-for-players':
             return 'Waiting for four players';
         case 'opening':
             return 'Setting up the table…';
-        case 'rules-differ':
-            return 'This match started with another version of Hearts. Reload the page.';
         default:
             return undefined;
     }
 }
 
-function canAct({ view }: HeartsRoomProps): boolean {
+function canAct({ view }: RoomMatch): boolean {
     return view.status === 'playing' && view.isConnected && view.ownMove === null;
 }
 
-function toRole({ view: { seat }, seatEnd }: HeartsRoomProps): string | null {
+function toRole({ view: { seat }, seatEnd }: RoomMatch): string | null {
     if (seatEnd) {
         return null;
     }
@@ -127,30 +129,18 @@ function toTableLabel({ phase, table: { direction, turn } }: HeartsMatch): strin
     return turn === undefined ? 'Whoever has the 2 of clubs starts' : seatNames[turn] + ' to play';
 }
 
-/** Deals the next hand, or starts the next match. Any seat may do both. */
-function NextAction(room: HeartsRoomProps & Pick<HandTableProps, 'match'>) {
-    const { match, view, isCourt, deal, playAgain } = room;
-    if (match.phase === 'deal') {
-        return (
-            <button disabled={!canAct(room)} onClick={() => deal(computeNextHeartsDeal(match))}>
-                {match.handNumber === 0 ? 'Deal cards' : 'Next hand'}
-            </button>
-        );
-    }
-    return match.phase === 'over' && !isCourt
-        ? (
-            <>
-                <button disabled={!view.isConnected || !view.isFull || view.status === 'reporting'} onClick={playAgain}>
-                    Play again
-                </button>
-                {!view.isFull && <p role="status">You can play again once all four players are here.</p>}
-            </>
-        )
-        : null;
+/** Any seat may deal. */
+function DealHand(room: RoomMatch & Pick<HandTableProps, 'match'>) {
+    const { match, deal } = room;
+    return (
+        <button disabled={!canAct(room)} onClick={() => deal(computeNextHeartsDeal(match))}>
+            {match.handNumber === 0 ? 'Deal cards' : 'Next hand'}
+        </button>
+    );
 }
 
 interface ChooseCardsProps {
-    readonly room: HeartsRoomProps;
+    readonly room: RoomMatch;
     readonly match: HeartsMatch;
     readonly seat: Seat;
 }
@@ -199,7 +189,7 @@ function isTurn({ table: { turn } }: HeartsMatch, seat: Seat, hand: readonly Car
     return turn === undefined ? hand.includes('♣2') : turn === seat;
 }
 
-function playCard({ play }: HeartsRoomProps, match: HeartsMatch, card: Card): void {
+function playCard({ play }: RoomMatch, match: HeartsMatch, card: Card): void {
     play({ card } satisfies HeartsMove, {
         proof: { deal: match.deal!, holds: [card], lacks: computeRequiredLacks(match, card) }
     });

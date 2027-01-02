@@ -2,6 +2,7 @@ import {
     createTemporaryGameEnvironment,
     temporaryPlayerRoomPolicy
 } from '../../api-v1/src/game/temporary-game-environment.ts';
+import { beaconDescription, beaconScope } from '../public-description.ts';
 import { sketchCapacity } from '../sketch.ts';
 import { capacity } from '../trivia.ts';
 import { sketchGame } from './sketch-game.ts';
@@ -14,6 +15,7 @@ Object.assign(
         port: 18282,
         bindings: [triviaGame.binding, sketchGame.binding],
         roomPoliciesByApplication: {
+            [beaconScope.applicationId]: temporaryPlayerRoomPolicy(beaconDescription.capacity),
             [triviaGame.binding.applicationId]: temporaryPlayerRoomPolicy(capacity),
             [sketchGame.binding.applicationId]: temporaryPlayerRoomPolicy(sketchCapacity)
         }

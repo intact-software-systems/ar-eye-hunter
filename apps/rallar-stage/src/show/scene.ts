@@ -6,6 +6,8 @@ export const POLL_QUESTION_MAX_LENGTH = 120;
 export const CHOICE_MAX_LENGTH = 40;
 /** Of a guest's question. */
 export const QUESTION_MAX_LENGTH = 120;
+/** Of a guest on stage. Together with the name it takes as much of the big screen as a question does. */
+export const GUEST_LINE_MAX_LENGTH = 120;
 export const CHOICE_LIMITS = { fewest: 2, most: 4 } as const;
 
 interface LineScene {
@@ -48,8 +50,31 @@ export interface QuestionsScene {
     readonly doneIds: readonly string[];
 }
 
+export interface StageLine {
+    /** Grows with every line of one turn, so that an older one that comes late changes nothing. */
+    readonly order: number;
+    readonly text: string;
+}
+
+/** One guest's turn on stage, until the host shows something else. */
+export interface GuestScene {
+    readonly kind: 'guest';
+    /** The revision that began the turn. */
+    readonly turnId: number;
+    /** Whose page alone may change the line. */
+    readonly principalId: string;
+    readonly name: string;
+    /** The guest's newest line; null before the first. */
+    readonly line: StageLine | null;
+}
+
 /** What the big screen and the phones show now. */
-export type Scene = LineScene | PollScene | ResultScene | QuestionsScene;
+export type Scene = LineScene | PollScene | ResultScene | QuestionsScene | GuestScene;
+
+/** A vote or a guest has the big screen, and another step would throw the votes or the guest out. */
+export function isTakenUp({ kind }: Scene): boolean {
+    return kind === 'poll' || kind === 'guest';
+}
 
 export function decodeScene(scene: ApiJsonValue): Scene | undefined {
     if (!isApiJsonObject(scene)) {
@@ -64,6 +89,8 @@ export function decodeScene(scene: ApiJsonValue): Scene | undefined {
             return decodeResult(scene);
         case 'questions':
             return decodeQuestions(scene);
+        case 'guest':
+            return decodeGuest(scene);
         default:
             return undefined;
     }
@@ -108,6 +135,26 @@ function decodeQuestions(scene: ApiJsonObject): QuestionsScene | undefined {
     return isApiJsonObject(shown) && hasExactKeys(shown, ['text', 'askedBy']) &&
             isText(shown.text, QUESTION_MAX_LENGTH) && typeof shown.askedBy === 'string'
         ? { kind: 'questions', shown: { text: shown.text, askedBy: shown.askedBy }, waitingIds, doneIds }
+        : undefined;
+}
+
+function decodeGuest(scene: ApiJsonObject): GuestScene | undefined {
+    const { turnId, principalId, name } = scene;
+    const line = scene.line === null ? null : decodeStageLine(scene.line);
+    return hasExactKeys(scene, ['kind', 'turnId', 'principalId', 'name', 'line']) && typeof turnId === 'number' &&
+            typeof principalId === 'string' && typeof name === 'string' && line !== undefined
+        ? { kind: 'guest', turnId, principalId, name, line }
+        : undefined;
+}
+
+export function decodeStageLine(line: ApiJsonValue): StageLine | undefined {
+    if (!isApiJsonObject(line) || !hasExactKeys(line, ['order', 'text'])) {
+        return undefined;
+    }
+    const { order, text } = line;
+    return typeof order === 'number' && Number.isSafeInteger(order) &&
+            isText(text, GUEST_LINE_MAX_LENGTH) && text.trim().length > 0
+        ? { order, text }
         : undefined;
 }
 

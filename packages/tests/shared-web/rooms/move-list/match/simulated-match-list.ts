@@ -1,6 +1,6 @@
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
-import type { RoomMatchRules } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
+import type { RoomMatchRules, StartedRoomMatch } from '@shared-web/browser/rooms/move-list/match/room-match-state.ts';
 import { RallarRoomMatch } from '@shared-web/browser/rooms/move-list/rallar-room-match.ts';
 import type { RallarRoomMoveList } from '@shared-web/browser/rooms/move-list/rallar-room-move-list.ts';
 import type { RoomMoveListPlace } from '@shared-web/browser/rooms/move-list/room-move-list-place.ts';
@@ -21,7 +21,6 @@ import { createGroupSnapshotFixture } from '../../../authoritative-group-fixture
 
 const ROOM = { applicationId: 'games', workspaceId: 'default', groupId: 'court' };
 const LEASE_MS = 120_000;
-const PLAYERS = ['ada', 'ben'];
 /** The stored end of a change whose attempts the server used up; its request id gets it for ever. */
 const EXHAUSTED = {
     type: 'api-mutation-failure',
@@ -33,22 +32,26 @@ const EXHAUSTED = {
     denial: null,
     retry: { kind: 'exhausted', retryAfterMs: null, attempts: 20, lane: null, queueAgeMs: null, dueAgeMs: null }
 };
-const COURT = toCourtRoomSnapshot(createGroupSnapshotFixture({ ...ROOM, sessionIds: PLAYERS }));
+const COURT = toCourtRoomSnapshot(createGroupSnapshotFixture({ ...ROOM, sessionIds: ['ada', 'ben'] }));
 
-/** A room that plays match after match, with a seat for each player and one person who only watches. */
-export function toPrivateRoomSnapshot(players: readonly string[], watcher: string): GroupSnapshot {
-    const snapshot = createGroupSnapshotFixture({ ...ROOM, sessionIds: [...players, watcher] });
-    return {
-        ...snapshot,
-        group: { ...snapshot.group, maxMembers: players.length },
-        members: snapshot.members.map((member) => member.principalId === watcher ? { ...member, role: 'spectator' } : member)
-    };
+/** A court with six places that starts with two players or more. */
+export const PARTY_COURT = toPartySize(toCourtRoomSnapshot(createGroupSnapshotFixture({ ...ROOM, sessionIds: ['ada', 'ben', 'cleo'] }), 2), 6);
+
+/** A room of no event with these players, and with eve, who watches. */
+export function createWatchedRoom(players: readonly string[], maxMembers: number): GroupSnapshot {
+    const room = createGroupSnapshotFixture({ ...ROOM, sessionIds: [...players, 'eve'] });
+    const members = room.members.map((member) => member.principalId === 'eve' ? { ...member, role: 'spectator' as const } : member);
+    return toPartySize({ ...room, members }, maxMembers);
+}
+
+function toPartySize(snapshot: GroupSnapshot, maxMembers: number): GroupSnapshot {
+    return { ...snapshot, group: { ...snapshot.group, maxMembers } };
 }
 
 /** The seat of the first `won` move ranks first. */
-export function rankWinner(moves: readonly RoomMoveList.Move[]): readonly number[] | null {
+export function rankWinner(moves: readonly RoomMoveList.Move[], { seats }: StartedRoomMatch): readonly number[] | null {
     const winner = moves.find(({ value }) => value === 'won')?.seat;
-    return winner === undefined ? null : PLAYERS.map((_, index) => index + 1 === winner ? 1 : 2);
+    return winner === undefined ? null : seats.map(({ seat }) => seat === winner ? 1 : 2);
 }
 
 /** One player's open page of the match. */
@@ -56,6 +59,8 @@ class MatchPage {
     readonly match: RallarRoomMatch;
     readonly roomListeners = new Set<() => void>();
     isSocketOpen = true;
+    /** Whether the room that every page sees has this page's session. */
+    isInRoom = true;
     /** Whether the server sees this page's session in the room. */
     isPresent = true;
     /** What the server does with this page's next changes. */
@@ -117,6 +122,11 @@ class MatchPage {
         this.read();
     }
 
+    setInRoom(isInRoom: boolean): void {
+        this.isInRoom = isInRoom;
+        this.court.tellRoomChange();
+    }
+
     private toList(): RallarRoomMatch.Dependencies['list'] {
         const change = async ({ requestId, signal: _signal, ...fields }: { readonly requestId: string; readonly signal?: AbortSignal; }) =>
             this.court.change(this, { by: this.name, requestId, change: fields as RoomMoveListChange });
@@ -146,7 +156,7 @@ interface SentChange {
     readonly change: RoomMoveListChange;
 }
 
-/** A room, by default an event's court, and its list on the server, which decides by the server's own rule. */
+/** A room, an event's court unless the test gives another, and its list on the server, which decides by the server's own rule. */
 export class SimulatedCourt {
     readonly timers = createManualTimers(1_000);
     readonly sent: SentChange[] = [];
@@ -156,7 +166,7 @@ export class SimulatedCourt {
     readonly shares = new Map<number, RoomSharesRecord>();
     private readonly random = createSeededRandom(1);
     private readonly room: GroupSnapshot;
-    private readonly pages = new Map<string, MatchPage>();
+    readonly pages = new Map<string, MatchPage>();
     private readonly answers = new Map<string, RoomMoveListChange.Outcome>();
     private readonly exhaustedRequestIds = new Set<string>();
 
@@ -166,7 +176,10 @@ export class SimulatedCourt {
 
     /** The room with the sessions of the open pages, which renew their leases. */
     get snapshot(): GroupSnapshot {
-        const activeSessions = this.room.activeSessions.filter(({ principalId }) => this.pages.get(principalId)?.isSocketOpen);
+        const activeSessions = this.room.activeSessions.filter(({ principalId }) => {
+            const page = this.pages.get(principalId);
+            return page?.isSocketOpen && page.isInRoom;
+        });
         return { ...this.room, activeSessions: activeSessions.map((session) => ({ ...session, expiresAtEpochMs: this.timers.nowMs() + LEASE_MS })) };
     }
 
@@ -197,6 +210,11 @@ export class SimulatedCourt {
 
     view(name: string): RoomMatchView {
         return this.pages.get(name)!.match.getView();
+    }
+
+    async start(name: string): Promise<void> {
+        this.pages.get(name)!.match.start();
+        await this.advance(100);
     }
 
     async play(name: string, value: ApiJsonValue): Promise<void> {
@@ -274,7 +292,7 @@ export class SimulatedCourt {
         return outcome;
     }
 
-    private tellRoomChange(): void {
+    tellRoomChange(): void {
         this.pages.forEach(({ roomListeners }) => roomListeners.forEach((listener) => listener()));
     }
 }

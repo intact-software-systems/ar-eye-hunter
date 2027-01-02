@@ -221,8 +221,9 @@ A present player calls `moveList.open({ listId, rulesId, requestId })`. The serv
 in the order they joined; spectators get no seat and nobody can name one. `rulesId` names the app's rules and their version.
 Opening the same `listId` again returns the same list. A room has one current list. A new `listId` replaces it, and deletes
 its moves, once it has a result or none of its seats is present. An event's court room has the list of its own match only:
-its `listId` is `eventRoom.destination.matchId`, and it opens while every player of the court is present. Another id is refused as
-`another-match`, a missing player as `players-missing`.
+its `listId` is `eventRoom.destination.matchId`, and it opens while at least `eventRoom.destination.minimumPlayers` of the
+court's players are present, or every one of them when the court names no minimum. Another id is refused as `another-match`, too few players as
+`players-missing`.
 
 A seated player calls `moveList.append({ listId, expectedNumber, value, requestId })`. The value is JSON of at
 most 4 KiB, and a list holds up to 2,000 moves and 1 MiB. The server gives the move its number, seat and time. It judges
@@ -361,15 +362,21 @@ alone stays `unconfirmed`. Report on a broken-off game too, because the next rec
 of the seats is present.
 Players trust the host as they trust each other, so use the server for a list whose players have something to gain.
 
-### Playing one match of a full room
+### Playing one match of a room
 
-`createRallarRoomMatch(rallar, roomRef, { place, matchId, rulesId, computeRanks, findDeal })` from
+`createRallarRoomMatch(rallar, roomRef, { place, matchId, rulesId, computeRanks, minimumPlayers, findDeal })` from
 `@shared-web/browser/rooms/move-list/rallar-room-match.ts` plays one match, such as an event's court, over the room's move list.
-Create it after entering the room, on every player's page. The app gives it `computeRanks(moves)`, a pure function that returns each
-seat's rank in seat order, or `null` while the match goes on. It skips a move that the rules do not allow, so that every page gets
+Create it after entering the room, on every player's page. The app gives it `computeRanks(moves, list)`, a pure function that
+returns the rank of each of `list.seats` in their order, or `null` while the match goes on. `list` also has the `listId` and the
+`openedAtEpochMs`, from which a timed game can take its start. It skips a move that the rules do not allow, so that every page gets
 the same answer. Everything else a turn needs comes with the match:
 
-- It opens the list once `maxMembers` players are present.
+- Without `minimumPlayers` it opens the list once `maxMembers` players are present.
+- With `minimumPlayers` the first match never opens by itself. A present player starts it with `match.start()` while the view's `canStart` is true: that many
+  players are present, and in an event's court as many as the court needs. The players present then get the seats. A start without an
+  answer goes out again by itself, two starts at once give one list, and a refused start is named in `refusal`. An unanswered start
+  lapses when the page loses its connection, its player is no longer present or too few players are present. A player then starts again.
+- A page without a seat, such as a spectator's or one that came after the start, shows the match and sends nothing. Its `seat` is `null`.
 - `match.play(value)` sends this player's move after the moves shown now. Without an answer it goes out again by itself, with the same
   request ID, so it counts once. A move that another one overtook is not sent again: the view says so in `refusal`.
 - A game that deals hidden values gives `findDeal(moves)`, a pure function that returns the number of the deal in play, or `null`.
@@ -389,17 +396,22 @@ the same answer. Everything else a turn needs comes with the match:
 | Status                           | What it means                                                                        |
 | -------------------------------- | ------------------------------------------------------------------------------------ |
 | `waiting-for-players`, `opening` | The match has not started.                                                           |
+| `waiting-for-start`              | Enough players are present, and one of them has to start the match.                  |
 | `playing`                        | The app offers the move when its rules say that it is this seat's turn.              |
 | `reporting`, `report-missing`    | The match is over. The list waits for this player's report, or for another player's. |
 | `agreed`, `disputed`             | Every player reported the same, or two reports differ.                               |
 | `rules-differ`                   | The list belongs to another version of the rules.                                    |
 
-Beside it, `isConnected` is false while this page cannot hear of new moves, `isFull` is false while another player is away, and
-`ownMove` tells whether this player's move is `sending` or `unanswered`. Call `match.close()` when the page leaves the room.
+Beside it, `isConnected` is false while this page cannot hear of new moves, `isFull` is false while the room lacks a player,
+`list` says when the match started and who plays, and `ownMove` tells whether this player's move is `sending` or `unanswered`. Call `match.close()` when the page
+leaves the room.
 
 A court's match has its own id. In another room give `matchId: null`, and the match follows the room's list. After a
-finished match any seated player's page can then call `match.playAgain()`, which opens the next one for all once the room is full. The
-page of someone who only watches shows the moves, and never opens a list.
+match that `computeRanks` calls finished and that has a report, a match of other rules whose reports agree or differ, or once none of an unfinished match's players is present (the view's `canPlayAgain`), the page of any present player can then call `match.playAgain()`, which opens the next one for all once the room is full,
+or with `minimumPlayers` once that many players are present. It seats whoever is present then: a player who left has no seat in it, and one who
+only watched the match before gets one. The call keeps waiting until enough players are there, also while this page is away, and the page
+first sends its own report on the finished match. Until it opens, the pages keep showing the finished match. The page of a spectator shows the moves, and never
+opens a list.
 
 In React, `useRoomMatch(seat, options)` from `@shared-react/temporary-game/use-room-match.ts` does this for a seat in a court or in a
 private room with the list on the server, and takes the seat again after the page was hidden or offline. An event's court room has

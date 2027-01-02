@@ -33,7 +33,8 @@ export const gameNight = nightEventPolicy({ night: night[0], table: table[0], ca
 export const hostedRooms: Readonly<Record<string, TemporaryRoomPolicy>> = Object.fromEntries([
     toHostedRoom(cardsScope, hearts.capacity),
     toHostedRoom(triviaGame.binding, capacity),
-    toHostedRoom(sketchGame.binding, sketchCapacity)
+    toHostedRoom(sketchGame.binding, sketchCapacity),
+    toHostedRoom({ applicationId: 'rallar-party-beacon', workspaceId: 'default' }, 6)
 ]);
 
 export const hostedGames: readonly HostedGame[] = [toHostedGame(triviaGame), toHostedGame(sketchGame)];

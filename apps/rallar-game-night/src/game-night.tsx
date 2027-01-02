@@ -24,6 +24,7 @@ import { PairTelevision } from './pair-television.tsx';
 import { Players } from './players.tsx';
 import { Reactions } from './reactions.tsx';
 import { Television } from './television.tsx';
+import { typingDestination } from './typing-court.tsx';
 import { useEvening, WelcomeForm, type WelcomeProps } from './welcome.tsx';
 
 function GameNight({ entry }: { readonly entry: Entry; }) {
@@ -99,13 +100,14 @@ function Lobby(visit: Evening) {
                 fallback="Game"
                 playing
             />
-            {view.courts.map(({ groupId, occurrence, activity }, index) => (
+            {view.courts.map(({ groupId, occurrence, activity, capacity }, index) => (
                 <div key={groupId + ':' + occurrence} className="illustrated" data-game={activity}>
                     <DestinationCourt
                         {...actions}
                         view={view}
                         event={event}
                         index={index}
+                        destination={typingDestination(activity, capacity)}
                     />
                 </div>
             ))}
