@@ -2,6 +2,7 @@ import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import { writeResourceInboxReservationFinish } from '../../../queuebox/postgres/resource-inbox-reservation-write.ts';
 import { ResourceInboxResultsRepository } from '../../../queuebox/postgres/resource-inbox-results-repository.ts';
 import { writeAppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
+import { GROUPS_NAMESPACE } from '../../group-state/persistence/group-state-runtime-namespaces.ts';
 import type { AdminPruneAggregateWrite } from '../inbox/compute-admin-prune-mutation.ts';
 import type {
     AdminPruneCandidate,
@@ -187,6 +188,7 @@ async function readRuntimePage(
         select store_namespace, store_key, revision::text as revision_token
         from runtime_state_store
         where expire_at_ts <= ${new Date(input.expireAtEpochMs)}
+          and store_namespace <> ${GROUPS_NAMESPACE}
           and (${input.afterCursor === null} or (store_namespace, store_key) > (${namespace}, ${key}))
         order by store_namespace, store_key
         limit ${input.pageSize + 1}

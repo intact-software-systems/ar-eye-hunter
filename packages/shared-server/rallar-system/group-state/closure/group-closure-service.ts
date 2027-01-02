@@ -9,6 +9,7 @@ import type { AuthSessionPersistence } from '../../auth/persistence/auth-session
 import type { PersistedAuthSession } from '../../auth/persistence/persisted-auth-session.ts';
 import { validateComputedProjection, type ComputedDataValidationIssue } from '../../computed-data-validation.ts';
 import { GroupMutationAuthorizationError } from '../group-mutation-authority.ts';
+import { isGroupPurgeDue } from '../policy/group-lifecycle-policy.ts';
 import { computeGroupRetentionWrite } from '../retention/compute-group-retention-write.ts';
 import type { GroupRetentionService } from '../retention/group-retention-service.ts';
 
@@ -127,7 +128,10 @@ export function decodeGroupClosureCommand(value: unknown): GroupClosureService.C
 function computeGroupClosure(read: GroupClosureService.Read): GroupClosureService.Computed {
     const { retirement, command } = read;
     const group = retirement.authority.group?.value;
-    if (group === undefined || group.status === 'deleted') {
+    if (
+        group === undefined || group.status === 'deleted' ||
+        isGroupPurgeDue({ group, nowEpochMs: retirement.attemptAtEpochMs })
+    ) {
         return { outcome: 'absent' };
     }
     if (group.status === 'archived' || retirement.idempotency !== null) {

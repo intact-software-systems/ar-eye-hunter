@@ -145,17 +145,20 @@ resolve_rallar_bun_runnable_commit() {
 
 # The sandbox every Bun server unit runs in, in place of Deno's --allow-net/--allow-env/--allow-read: the system,
 # the build and the service user's home are read-only, devices, kernel and cgroup settings are out of reach, no
-# privilege can be gained, and only IP and UNIX sockets open. Each argument is a directory the service writes; the
-# transpiler cache would write under the read-only home, so it is off.
+# privilege can be gained, and only IP and UNIX sockets open. The first argument is where Bun finds the code it has
+# translated before, or 0 for a server that translates at every start; the service only reads it. Bun's own default is
+# under the home, which the service cannot read. Each further argument is a directory the service writes.
 # One number bounds a Bun server's stop: the server exits 1 at this deadline, and systemd's SIGKILL comes after it.
 RALLAR_BUN_SHUTDOWN_DEADLINE_SECONDS="${RALLAR_BUN_SHUTDOWN_DEADLINE_SECONDS:-60}"
 RALLAR_BUN_SHUTDOWN_KILL_MARGIN_SECONDS=10
 
 print_rallar_bun_service_hardening() {
+	local transpiler_cache="$1"
+	shift
 	printf 'Environment=RALLAR_SHUTDOWN_DEADLINE_MS=%s\n' "$((RALLAR_BUN_SHUTDOWN_DEADLINE_SECONDS * 1000))"
 	printf 'TimeoutStopSec=%s\n' "$((RALLAR_BUN_SHUTDOWN_DEADLINE_SECONDS + RALLAR_BUN_SHUTDOWN_KILL_MARGIN_SECONDS))"
+	printf 'Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=%s\n' "${transpiler_cache}"
 	cat <<'EOF'
-Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
 NoNewPrivileges=true
 PrivateTmp=true
 PrivateDevices=true
@@ -201,7 +204,7 @@ Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH
 ExecStart=/usr/bin/env RALLAR_HTTP_HOSTNAME=${RALLAR_LOOPBACK_SERVER_HOSTNAME} RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1 RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN=1 /usr/local/bin/bun run src/main.ts
 Restart=always
 RestartSec=5
-$(print_rallar_bun_service_hardening "${storage_dir}")
+$(print_rallar_bun_service_hardening 0 "${storage_dir}")
 
 [Install]
 WantedBy=multi-user.target
