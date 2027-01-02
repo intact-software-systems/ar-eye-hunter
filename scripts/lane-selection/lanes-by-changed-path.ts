@@ -96,6 +96,8 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         paths: [/^tests\/playwright\/page-visibility\.ts$/u],
         lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'dropworks']
     },
+    // Only the manual suites of Cards and Game Night load it.
+    { paths: [/^tests\/playwright\/public-viewing\.ts$/u], lanes: [] },
     { paths: [/^tests\/playwright\/[^/]+$/u], lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS] },
 
     // Vitest and Bun tests
