@@ -26,6 +26,13 @@ const colours = {
     backgammon: ['Ivory', 'Onyx']
 };
 
+interface DiceRace {
+    readonly tablet: Page;
+    readonly game: 'ludo' | 'backgammon';
+    readonly host: Page;
+    readonly tv: Page;
+}
+
 for (const [game, title] of raceGames) {
     test(title + ' station recovers the turn and broadcasts the winning board', async ({ page: host, browser }) => {
         test.setTimeout(300000);
@@ -48,7 +55,7 @@ for (const [game, title] of raceGames) {
 
             const seat = game === 'chinese-checkers'
                 ? await finishChineseCheckers(tablet)
-                : await finishDiceRace(tablet, game, [host, tv]);
+                : await finishDiceRace({ tablet, game, host, tv });
             const winner = colours[game][seat - 1];
             const champion = seat === 1 ? 'Ari' : 'Bo';
             await expect(host.getByText('Champion · ' + champion, { exact: true })).toBeVisible();
@@ -89,10 +96,10 @@ async function finishChineseCheckers(tablet: Page) {
     return 2;
 }
 
-async function finishDiceRace(tablet: Page, game: 'ludo' | 'backgammon', viewers: readonly Page[]) {
+async function finishDiceRace({ tablet, game, host, tv }: DiceRace) {
     const moves = movesList(tablet);
     const opening = await readOpeningRoll(tablet);
-    for (const viewer of viewers) {
+    for (const viewer of [host, tv]) {
         await expect(viewer.getByRole('img', { name: opening.label })).toBeVisible();
     }
     if (game === 'backgammon') {
@@ -101,6 +108,10 @@ async function finishDiceRace(tablet: Page, game: 'ludo' | 'backgammon', viewers
     for (let ply = 1; ply <= 900; ply++) {
         await playDiceTurn(tablet, game);
         await expect(moves).toHaveCount(ply);
+        // Keep the host in step with the station even when a single key completes a turn.
+        if (ply % 6 === 0) {
+            await expect(movesList(host)).toHaveCount(ply);
+        }
         if (ply === 1) {
             await expect(moves.first()).toContainText(opening.historyPrefix);
             const pending = await readRoll(tablet);

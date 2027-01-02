@@ -62,7 +62,8 @@ export function GameBoard({ assignment, labels, submit }: GameBoardProps) {
                             ? 'Paused · waiting for connection'
                             : labels[side] + ' to move · Seat ' + (side + 1)}
                     </strong>
-                    <div className="play">
+                    {/* Reusing the live grid for the public finish can leave its size container's children without layout. */}
+                    <div className="play" key={match.result ? 'finish' : 'live'}>
                         <TurnBoard key={turnKey} assignment={assignment} submit={submit} />
                     </div>
                     <History match={match} />
