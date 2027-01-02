@@ -35,6 +35,7 @@ test('Black Hole turns the triangle after Ready and keeps numbered moves upright
     await expectAboveLeft(corner, apex);
     await expect(page.getByRole('listitem')).toHaveText(['Red 1 · B1', 'Blue 1 · F6']);
     await page.setViewportSize(portrait);
+    await expect(ready).toBeInViewport({ ratio: 1 });
     await ready.tap();
     await expectAboveLeft(apex, corner);
 });
@@ -76,6 +77,7 @@ test('Harbor Tiles aligns Blue’s flipped Hook, preview and scored ports across
     await expect(end).toHaveAccessibleName('F4 Blue port last move');
     await expect(page.getByRole('listitem')).toHaveText(['Red · Pier 0° B1', 'Blue · Hook flip-90° G6']);
     await page.setViewportSize(portrait);
+    await expect(ready).toBeInViewport({ ratio: 1 });
     await ready.tap();
     await expectAboveLeft(end, start);
     await expectAboveLeft(red, blue);

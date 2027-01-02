@@ -63,6 +63,7 @@ for (const rendering of ['canvas', 'flat'] as const) {
         await expect(point(board, 'e5')).toHaveAccessibleName('e5 White');
         await expect.poll(() => readRed(point(board, 'e5'))).toBeGreaterThan(190);
         await page.setViewportSize(portrait);
+        await expect(ready).toBeInViewport({ ratio: 1 });
         for (const move of forcedPassOpening.slice(2)) {
             await ready.tap();
             await point(board, move).tap();
