@@ -329,6 +329,32 @@ it('does not say that the server refused a release whose first answer was lost',
     expect(findButton('Play next')?.disabled).toBe(false);
 });
 
+it.each([
+    ['the host releases the table', async ({ page, refresh }: Awaited<ReturnType<typeof openRound>>) => {
+        page.view = { ...view, revision: 2, offer: null };
+        await refresh();
+    }],
+    ['the table server started anew', async ({ press }: Awaited<ReturnType<typeof openRound>>) => {
+        await act(async () => RoundSocket.opened.at(-1)!.close(4004));
+        await press('Reopen lobby');
+    }]
+])('enters the lobby by itself, at the shared pace, when %s and only the entry fails', async (_, leave) => {
+    const open = await openRound();
+    const { page, read } = open;
+    page.join = 'unreachable';
+    vi.mocked(rallar.rooms.join).mockClear();
+    await leave(open);
+    await passTime(60_000);
+    const entries = vi.mocked(rallar.rooms.join).mock.calls.length;
+    expect(entries).toBeGreaterThan(5);
+    // The shared waits double from at least 0.25 s to at least 4 s.
+    expect(entries).toBeLessThan(21);
+    page.restoreNetwork();
+    await passTime(10_000);
+    expect(page.joins).toEqual([lobby]);
+    expect(read()).not.toContain('Could not return to the lobby');
+});
+
 it('goes to the lobby once when the table was released while the tab was hidden', async () => {
     const { page, read } = await openRound();
     await act(async () => page.hide());

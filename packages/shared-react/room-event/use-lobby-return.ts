@@ -62,7 +62,7 @@ export function useLobbyReturn(event: RallarRoomEvent, connection: GuestLobbyCon
                 text: 'Could not return to the lobby. Reload to recover your place.',
                 returns: connection.getState().returns
             });
-            connection.returnIfLost();
+            connection.reconnect();
         });
     }, [event, connection, canReturn]);
     return {
