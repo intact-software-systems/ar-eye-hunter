@@ -13,6 +13,7 @@ import {
 } from './hand.ts';
 import { LocalApi } from './local-api.ts';
 import { checkWatcher, leaveAndHost, removeWatcher } from './privacy.ts';
+import { seatPlayers } from './seat-players.ts';
 
 const lockedPhoneMs = 90_000;
 
@@ -80,26 +81,6 @@ test('four guests play Hearts from the deal to another match, through a locked p
         await Promise.all([watcher, ...guests].map((guest) => guest.close()));
     }
 });
-
-/** Hosts a room, lets the guests in by the private link and returns the watch link. */
-async function seatPlayers(host: Page, guests: readonly Page[]): Promise<string> {
-    await host.goto('/');
-    await expect(host.getByText(/Host with a temporary account/)).toBeVisible({ timeout: 20000 });
-    await expect(host.locator('input[type="password"]')).toHaveCount(0);
-    await host.getByRole('button', { name: 'Host Hearts' }).click();
-    await host.getByText('Invite players').click();
-    const link = await host.getByLabel('Private link').inputValue();
-    await host.getByText('Invite one watcher').click();
-    const watchLink = await host.getByLabel('Watch link').inputValue();
-    for (const guest of guests) {
-        await expect(host.getByText('Waiting for four players')).toBeVisible();
-        await guest.goto(link);
-        await guest.getByRole('button', { name: 'Join game' }).click();
-        await expect(guest.getByRole('link', { name: 'Exit game' })).toBeVisible();
-        await expect(guest.getByText('Connecting…')).toHaveCount(0);
-    }
-    return watchLink;
-}
 
 /** One player passed when the API restarts. Every page comes back to its seat, and the pass still counts. */
 async function passThroughRestart(players: readonly Page[]) {

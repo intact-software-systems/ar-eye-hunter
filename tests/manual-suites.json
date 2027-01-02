@@ -3,7 +3,7 @@
     "paths": ["apps/rallar-game-night/browser"],
     "owner": "Knut-Helge Vik",
     "command": "npm run test:browser -w rallar-game-night",
-    "reason": "This manual browser suite runs Game Night, Table and a local API together to verify invitations, court navigation and lobby recovery."
+    "reason": "This manual browser suite runs Game Night, Table and a local API together to verify invitations, court navigation, lobby recovery and a viewer without an account at a Checkers court."
   },
   {
     "paths": ["apps/rallar-game-night/mixed"],
@@ -36,7 +36,7 @@
     "paths": ["apps/rallar-cards/browser"],
     "owner": "Rallar Cards",
     "command": "npm --workspace rallar-cards run test:browser",
-    "reason": "The Hearts browser suite runs a local API and the Vite preview with four players, one watcher and solo keyboard and touch exercises. Four players play a match to its end and another one, through a restart of the API, a lost answer, a phone locked for 90 seconds and a reload of every page."
+    "reason": "The Hearts browser suite runs a local API and the Vite preview with four players, one watcher and solo keyboard and touch exercises. Four players play a match to its end and another one, through a restart of the API, a lost answer, a phone locked for 90 seconds and a reload of every page. A viewer without an account watches another table."
   },
   {
     "paths": [

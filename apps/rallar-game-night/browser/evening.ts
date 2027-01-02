@@ -22,6 +22,16 @@ export async function takeSeat(page: Page, activity: string) {
     await expect(page.getByRole('button', { name: 'Open ' + activity })).toBeEnabled();
 }
 
+/** Hosts an evening and seats both players for Checkers. Gives the second player's page. */
+export async function seatBoth(page: Page, guest: Page): Promise<Page> {
+    await host(page);
+    await page.getByText('Invite players').click();
+    await join(guest, await page.getByLabel('Private link').inputValue(), 'Bea');
+    await takeSeat(page, 'Checkers');
+    await takeSeat(guest, 'Checkers');
+    return guest;
+}
+
 export interface CheckersPlayers {
     readonly red: Page;
     readonly ivory: Page;
