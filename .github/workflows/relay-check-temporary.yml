@@ -1,0 +1,21 @@
+name: Relay check (temporary)
+
+# Lives only on this branch. One Dropworks room of two guests on the live servers, with relay forced.
+on:
+  push:
+    branches: [claude/project-thread-glzbh7]
+    paths: [tests/playwright/relay-check/expected-relay-host.txt]
+
+permissions:
+  contents: read
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/release-gate-setup
+        with:
+          playwright: 'true'
+      - run: node tests/playwright/relay-check/check-live-relay.ts "$(cat tests/playwright/relay-check/expected-relay-host.txt)"
