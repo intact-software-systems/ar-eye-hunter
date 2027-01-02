@@ -208,6 +208,17 @@ evening runs:
 - An API from before this release cannot read such a stored room either, and its cleanup of ended rooms stops at it. So do
   not roll the API back past this release once such a court was opened.
 
+Publish the release that moved Trivia to the room's move list and deleted Sketch (RM27) while no evening runs and nobody plays
+Trivia or Sketch:
+
+- The API goes first. Check that it is out before the Workers of Party and Game Night are published.
+- Do not take the API back alone, because the new pages need it.
+- An evening that is open during the update cannot go on with its Trivia court.
+- Nothing removes the stored saves of Trivia and Sketch by itself any more. Four hours after the update, when every room opened before it
+  has expired, an admin sends `POST /api/admin/operations/maintenance/prune-expired/requests/{requestId}` once with
+  `{ "categories": ["app-data"], "appData": { "namespace": "rallar-party" }, "dryRun": false }`. It deletes expired rows only, and
+  without `"dryRun": false` it only counts them.
+
 The hosted API registers the same games on every replica. Game Night offers
 Checkers through Table, Hearts through Cards, and Trivia and Beacon Dash through Party. Private
 rooms and event results stay out of public listings.
