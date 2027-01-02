@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { setPageVisibility } from '../../../tests/playwright/page-visibility.ts';
 
@@ -12,6 +12,7 @@ import {
     openShow,
     putOnScreen
 } from './stage-pages.ts';
+import { startVote } from './take-part.ts';
 
 const SENTENCE = 'Which of these four towns by the sea has the longest day in the middle of June, ' +
     'the shortest night in the year and, as every guest knows, the best buns of all?!';
@@ -32,6 +33,28 @@ test('the longest line and the code to join both fit on the big screen', async (
             await expect(screen.getByText(line)).toBeInViewport({ ratio: 1 });
             await expect(screen.getByAltText(CODE)).toBeInViewport({ ratio: 1 });
         }
+    }
+});
+
+test('the longest vote and its result fit on the big screen, and the host has every control in sight', async ({ browser }) => {
+    const host = await openShow(browser, 'A show with quite a long name for a whole evening of fun');
+    const screen = await openScreen(browser, host);
+    const question = LONG_WORDS.slice(0, 119) + '?';
+    await host.getByRole('button', { name: 'A vote' }).click();
+    await putOnScreenFromVoteTab(host, SENTENCE);
+    await expectControlsInSight(host);
+
+    const answers = ['W'.repeat(40), ...[1, 2, 3].map((number) => LONG_WORDS.slice(0, 39) + number)];
+    await startVote(host, { question, answers, right: answers[0]! });
+    await expectAllInSight(screen, question, '0 have voted');
+    await host.getByRole('button', { name: 'Show the result' }).click();
+    await expectAllInSight(screen, question, '0 of 0 had the right answer');
+    // The form for the next vote is open again below the totals.
+    await expectControlsInSight(host);
+    const totals = host.getByLabel('The answers').getByRole('listitem');
+    await expect(totals).toHaveText(answers.map((answer, choice) => `${choice === 0 ? '✓ ' : ''}${answer}0`));
+    for (const total of await totals.all()) {
+        await expect(total).toBeInViewport({ ratio: 1 });
     }
 });
 
@@ -104,6 +127,31 @@ test('a big screen without a server says so for all to read, and its button show
     await expect(retry).toBeFocused();
     await expect(retry).toHaveCSS('outline-color', 'rgb(246, 243, 234)');
 });
+
+async function putOnScreenFromVoteTab(host: Page, line: string): Promise<void> {
+    await host.getByRole('button', { name: 'A line' }).click();
+    await putOnScreen(host, line);
+    await host.getByRole('button', { name: 'A vote' }).click();
+}
+
+async function expectControlsInSight(host: Page): Promise<void> {
+    for (const control of ['Start the vote', 'Take questions', 'End the show', 'Copy the link']) {
+        await expect(host.getByRole('button', { name: control })).toBeInViewport({ ratio: 1 });
+    }
+}
+
+async function expectAllInSight(screen: Page, question: string, count: string): Promise<void> {
+    await expect(screen.getByText(count)).toBeVisible();
+    for (const size of [{ width: 1280, height: 720 }, { width: 1920, height: 790 }]) {
+        await screen.setViewportSize(size);
+        await expect(screen.getByRole('heading', { name: question })).toBeInViewport({ ratio: 1 });
+        await expect(screen.getByText(count)).toBeInViewport({ ratio: 1 });
+        await expect(screen.getByAltText(CODE)).toBeInViewport({ ratio: 1 });
+        for (const answer of await screen.getByRole('listitem').all()) {
+            await expect(answer).toBeInViewport({ ratio: 1 });
+        }
+    }
+}
 
 /** At least 30 px of the 720 that the test's screen is high. */
 async function expectReadableFromAfar(text: Locator): Promise<void> {

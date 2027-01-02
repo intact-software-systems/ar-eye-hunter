@@ -3,6 +3,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { startShow } from '../show/show-state.ts';
 import { STAGE_SCOPE } from '../show/show-topic.ts';
+import { startHostedShow } from './hosted-show.ts';
 import { writeSavedShow, type SavedShow } from './saved-show.ts';
 import { issueStageInvitation } from './stage-invitation.ts';
 
@@ -31,7 +32,11 @@ export async function createShow(
     const roomRef = { ...STAGE_SCOPE, groupId: group.groupId };
     try {
         const invitation = await issueStageInvitation(rooms, roomRef);
-        const saved = { roomId: group.groupId, show: startShow(showName, invitation.secret), invitation };
+        const saved = {
+            roomId: group.groupId,
+            invitation,
+            ...startHostedShow(startShow(showName, invitation.secret))
+        };
         await writeSavedShow(hostPrincipalId, saved);
         return saved;
     }
