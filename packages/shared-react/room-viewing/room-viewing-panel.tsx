@@ -4,14 +4,14 @@ import type { RoomViewingChange } from '@shared/api/room-viewing/room-viewing-ch
 import type { RoomViewing } from '@shared/api/room-viewing/room-viewing.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { toRoomViewingLink } from './room-viewing-link.ts';
+import { toRoomViewingLink, toViewerPage } from './room-viewing-link.ts';
 import type { RoomViewingControls } from './use-room-viewing.ts';
 
 interface RoomViewingPanelProps {
     readonly viewing: RoomViewingControls;
     /** One sentence of the app's own: what viewers will see, and what they will not. */
     readonly whatViewersSee: string;
-    /** The app's page with `RoomViewer`, as an address or a path. Its query is not part of the link. */
+    /** The app's page with `RoomViewer`, as an address or a path, without a query and without `#`. */
     readonly viewerPage: string;
 }
 
@@ -23,23 +23,25 @@ const UNKNOWN_STATE: Readonly<Record<RoomViewingChange['action'], string>> = {
 /** Where a player agrees that people outside the room may watch, sees how far that is, and stops it. */
 export function RoomViewingPanel({ viewing, whatViewersSee, viewerPage }: RoomViewingPanelProps) {
     const { view, error } = viewing;
+    const page = toViewerPage(viewerPage, location.href);
     return (
         <section className="panel stack" aria-label="Let people watch">
             <h3>Let people watch</h3>
             <p>{whatViewersSee}</p>
             {view
-                ? <RoomViewingChoice viewing={viewing} view={view} viewerPage={viewerPage} />
+                ? <RoomViewingChoice viewing={viewing} view={view} page={page} />
                 : !error && <p role="status">Checking who has agreed…</p>}
             {error && <p role="alert">{error}</p>}
         </section>
     );
 }
 
-interface RoomViewingChoiceProps extends Pick<RoomViewingPanelProps, 'viewing' | 'viewerPage'> {
+interface RoomViewingChoiceProps extends Pick<RoomViewingPanelProps, 'viewing'> {
     readonly view: RoomViewing.Member;
+    readonly page: URL;
 }
 
-function RoomViewingChoice({ viewing, view, viewerPage }: RoomViewingChoiceProps) {
+function RoomViewingChoice({ viewing, view, page }: RoomViewingChoiceProps) {
     const { subjectId, isPlayer, underWay, unanswered, agree, withdraw } = viewing;
     const isForThis = view.subjectId === subjectId;
     const isOpen = isForThis && view.open;
@@ -47,7 +49,7 @@ function RoomViewingChoice({ viewing, view, viewerPage }: RoomViewingChoiceProps
     const needsChoice = isPlayer && !hasAgreed;
     const unknown = unanswered === 'agree' && hasAgreed ? null : unanswered;
     const link = isOpen && view.viewingId !== null
-        ? toRoomViewingLink(new URL(viewerPage, location.href).href, view.viewingId)
+        ? toRoomViewingLink(page, view.viewingId)
         : undefined;
     return (
         <>
@@ -82,6 +84,9 @@ function AgreementTerms() {
             <li>Anyone who gets the link can watch without joining the room. The room is put on no public list.</li>
             <li>Watching starts when every player has agreed.</li>
             <li>Any player can stop it at once.</li>
+            <li>
+                Your agreement stays when you close this page or are away, until you take it back or leave the room.
+            </li>
             <li>What somebody already saw or recorded cannot be taken back.</li>
         </ul>
     );

@@ -45,6 +45,7 @@ describe('agreeing', () => {
                 'Anyone who gets the link can watch without joining',
                 'every player has agreed',
                 'Any player can stop it at once',
+                'stays when you close this page or are away, until you take it back or leave the room',
                 'already saw or recorded cannot be taken back'
             ]
         ) {
