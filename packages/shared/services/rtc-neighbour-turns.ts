@@ -18,6 +18,15 @@ export namespace RtcNeighbourTurns {
         readonly isOrdered: boolean;
         /** Read only when the copy has to wait. */
         readonly computeByteLength: () => number;
+        /** Read only when the copy has to wait. Undefined for one whose message never comes in several copies. */
+        readonly readRepeat: () => Repeat | undefined;
+    }
+
+    /** One of several copies of a message, each of which names whom it goes to. */
+    export interface Repeat {
+        /** The same for every copy of the message that takes the same ways. */
+        readonly key: string;
+        readonly recipients: readonly string[];
     }
 }
 
@@ -29,6 +38,7 @@ export const RTC_NEIGHBOUR_TURN_LIMITS: RtcNeighbourTurns.Input = {
 };
 
 interface WaitingCopy {
+    readonly repeat: RtcNeighbourTurns.Repeat | undefined;
     readonly isOrdered: boolean;
     readonly byteLength: number;
     /** True: the copy's turn begins. False: the copy is given up. */
@@ -59,22 +69,28 @@ export class RtcNeighbourTurns {
     }
 
     /**
-     * Resolves true at the copy's turn, which lasts until `end`; at once when a turn is free. False when it is given up:
+     * False, and no turn, when an earlier copy of the message still waits behind the same neighbour and goes to everybody
+     * that this one names: a page that is behind would else pass on each resend after that one.
+     * Resolves true at the copy's turn, which lasts until `end`; at once when a turn is free. Resolves false when it is given up:
      * past its neighbour's bounds, it is the oldest unordered copy of the origin that has the most waiting there, else that origin's newest.
      */
-    begin(copy: RtcNeighbourTurns.Copy): Promise<boolean> | true {
+    begin(copy: RtcNeighbourTurns.Copy): Promise<boolean> | boolean {
         if (this.#judged < this.#input.judgedAtOnce) {
             this.#judged += 1;
             return true;
         }
-        const byteLength = copy.computeByteLength();
         const waiting: WaitingByOrigin = this.#waitingByPeerId.get(copy.fromPeerId) ?? new Map();
+        const repeat = copy.readRepeat();
+        if (repeat && waiting.get(copy.originPeerId)?.copies.some((earlier) => isServedBy(repeat, earlier.repeat))) {
+            return false;
+        }
+        const byteLength = copy.computeByteLength();
         this.#waitingByPeerId.set(copy.fromPeerId, waiting);
         const ofOrigin = waiting.get(copy.originPeerId) ?? { copies: [], bytes: 0 };
         waiting.set(copy.originPeerId, ofOrigin);
         ofOrigin.bytes += byteLength;
         const turn = new Promise<boolean>((settle) =>
-            ofOrigin.copies.push({ isOrdered: copy.isOrdered, byteLength, settle })
+            ofOrigin.copies.push({ repeat, isOrdered: copy.isOrdered, byteLength, settle })
         );
         giveUpPastBounds(waiting, this.#input);
         return turn;
@@ -109,6 +125,10 @@ export class RtcNeighbourTurns {
         }
         copy.settle(true);
     }
+}
+
+function isServedBy(repeat: RtcNeighbourTurns.Repeat, earlier: RtcNeighbourTurns.Repeat | undefined): boolean {
+    return repeat.key === earlier?.key && repeat.recipients.every((peerId) => earlier.recipients.includes(peerId));
 }
 
 function takeNextCopy(waiting: WaitingByOrigin): WaitingCopy {

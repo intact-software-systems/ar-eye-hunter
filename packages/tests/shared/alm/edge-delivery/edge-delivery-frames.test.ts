@@ -15,9 +15,11 @@ import {
     decodeEdgeStatements,
     toEdgeConfirmationMessage,
     toEdgeConfirmationMessages,
-    toEdgeCopyMessage
+    toEdgeCopyMessage,
+    toEdgeCopyRepeat
 } from '@shared/alm/edge-delivery/edge-delivery-frames.ts';
 import type { EdgeReceiverLedger } from '@shared/alm/edge-delivery/edge-receiver-ledger.ts';
+import type { EdgeSenderLedger } from '@shared/alm/edge-delivery/edge-sender-ledger.ts';
 import type { JsonObject } from '@shared/alm/edge-delivery/edge-wire-json.ts';
 
 import { ORIGIN_ROOM } from '../../multicast/rtc-origin-overlay-fixture.ts';
@@ -31,7 +33,7 @@ const STATEMENT: EdgeReceiverLedger.Statement = {
     asksThrough: 6
 };
 
-function createCopy(message: ALMessage): ALMessage {
+function createCopy(message: ALMessage, change: Partial<EdgeSenderLedger.Copy<ALMessage>> = {}): ALMessage {
     return toEdgeCopyMessage({
         message,
         copy: {
@@ -44,7 +46,8 @@ function createCopy(message: ALMessage): ALMessage {
             position: 7,
             lowestOpenPosition: 3,
             recipients: ['bob'],
-            takesEveryWay: false
+            takesEveryWay: false,
+            ...change
         }
     });
 }
@@ -67,6 +70,28 @@ function createConfirmation(selfSessionId: string, statement: EdgeReceiverLedger
 function takeApart(value: JsonObject) {
     return isEdgeConfirmationBundle(value) ? decodeEdgeConfirmationBundle(value) : expect.fail('The frame is not a joined one.');
 }
+
+describe('the copies of one message that wait at a page', () => {
+    it('are known as such by their place in the stream and the ways they take, each with whom it goes to', () => {
+        // A sender freezes the audience of a room message before its first copy.
+        const plain = createRoomSend('ann', 'hello');
+        const message = {
+            ...plain,
+            targets: { ...plain.targets, mode: 'multicast', snapshotVersion: 4, recipientPeerIds: ['bob', 'cat'] }
+        } as ALMessage;
+        const first = toEdgeCopyRepeat(createCopy(message, { number: 1, recipients: ['bob', 'cat'] }))!;
+
+        expect(toEdgeCopyRepeat(createCopy(message, { number: 2, recipients: ['cat'] }))).toEqual({ key: first.key, recipients: ['cat'] });
+        expect(toEdgeCopyRepeat(createCopy(message, { takesEveryWay: true }))!.key).not.toBe(first.key);
+        expect(toEdgeCopyRepeat(createCopy(message, { position: 8 }))!.key).not.toBe(first.key);
+        expect(toEdgeCopyRepeat(createCopy(message, { stream: 's2' }))!.key).not.toBe(first.key);
+    });
+
+    it('are none of a confirmation, nor of a message itself', () => {
+        expect(toEdgeCopyRepeat(createConfirmation('bob'))).toBeUndefined();
+        expect(toEdgeCopyRepeat(createRoomSend('ann', 'hello'))).toBeUndefined();
+    });
+});
 
 describe('the frames of edge delivery', () => {
     it('gives back from a copy the message as its sender gave it, with its place', () => {
