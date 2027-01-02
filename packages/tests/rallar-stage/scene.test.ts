@@ -39,7 +39,7 @@ describe('what the screens show', () => {
     it.each([
         ['text', 'Welcome!'],
         ['an unknown kind', { kind: 'film', line: '' }],
-        ['a guest on stage without a turn', { ...guest, turnId: undefined }],
+        ['a guest on stage without a turn', { ...guest, turnId: null }],
         ['a guest on stage without a line that is known', { kind: 'guest', turnId: 2, principalId: 'maja', name: 'Maja' }],
         ['a line that is too long', { ...line, line: 'x'.repeat(161) }],
         ['an open vote that gives the right answer away', { ...poll, rightChoice: 1 }],

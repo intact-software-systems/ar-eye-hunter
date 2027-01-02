@@ -16,7 +16,7 @@ describe('a line from a guest', () => {
     });
 
     it.each([
-        ['a whole show', { ...started, scene: { ...started.scene } }],
+        ['a whole show', JSON.parse(JSON.stringify(started))],
         ['a line with a name', { turnId: 2, line: first, name: 'The host' }],
         ['no turn', { line: first }],
         ['no text', { turnId: 2, line: { order: 1, text: '  ' } }],
