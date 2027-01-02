@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { createGameNight } from '../guest-lobby.ts';
-import { pairDisplay } from '../pair-display.ts';
+import { createGameNight } from './guest-lobby.ts';
+import { pairDisplay } from './pair-display.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 

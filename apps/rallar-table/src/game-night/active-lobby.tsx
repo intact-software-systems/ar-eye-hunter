@@ -6,8 +6,8 @@ import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-ro
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
-import { isEventGame, type NightGame } from '../../public-description.ts';
 import { NightDiagnostics } from '../diagnostics/night.ts';
+import { isCupGame } from '../tournament/cup.ts';
 import { TournamentNight } from '../tournament/tournament-night.tsx';
 import { toGameNightReference } from './alerts/table-alerts-opened.tsx';
 import { TableAlerts } from './alerts/table-alerts.tsx';
@@ -15,9 +15,10 @@ import { Court } from './court.tsx';
 import type { GameNightEntry, GameNightVisit } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { useCourts } from './lobby/use-courts.ts';
-import { activityNames, clockLabel } from './round.ts';
+import { activityNames, type NightGame } from './round.ts';
 import { Seating } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
+import { isCourtGame } from './table-layout.ts';
 import { TableOrganizerControls } from './table-organizer-controls.tsx';
 import { SendPlace } from './transfer/send-place.tsx';
 import { UnavailableLobby } from './unavailable-lobby.tsx';
@@ -64,7 +65,7 @@ function LobbyCourts({ game, rotation, view, event, courts }: LobbyCourtsProps) 
                 <Court
                     key={court.groupId + ':' + court.occurrence}
                     {...courtProps}
-                    game={isEventGame(court.activity) ? court.activity : game}
+                    game={isCourtGame(court.activity) ? court.activity : game}
                     rotation={rotation}
                     index={index}
                     selection={selection}
@@ -93,7 +94,7 @@ export function ActiveLobby(
         );
     }
     const canWatch = !view.queue && !view.offer;
-    const canEnterTournament = canWatch && !view.courts[0]?.activity;
+    const canEnterTournament = canWatch && !view.courts[0]?.activity && isCupGame(game);
     if (tournament && canEnterTournament) {
         return (
             <TournamentNight
@@ -116,7 +117,7 @@ export function ActiveLobby(
     }
     return (
         <NightDiagnostics value={courts.night}>
-            <LobbyHeading game={game} view={view} visit={visit} turnSeconds={turnSeconds} />
+            <LobbyHeading view={view} visit={visit} turnSeconds={turnSeconds} />
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
             {canEnterTournament && <button onClick={() => setTournament(true)}>Tournament Night</button>}
             {view.eveningPoints !== undefined && <p>Evening points · {view.eveningPoints}</p>}
@@ -133,17 +134,16 @@ export function ActiveLobby(
 }
 
 interface LobbyHeadingProps {
-    readonly game: NightGame;
     readonly view: RoomEvent.View;
     readonly visit: GameNightVisit;
     readonly turnSeconds?: number;
 }
 
-function LobbyHeading({ game, view, visit, turnSeconds }: LobbyHeadingProps) {
+function LobbyHeading({ view, visit, turnSeconds }: LobbyHeadingProps) {
     return (
         <>
             <h1>Game Night lobby</h1>
-            {turnSeconds && <p>{clockLabel(game, turnSeconds, 'lobby')}</p>}
+            {turnSeconds && <p>{turnSeconds} seconds per turn. The clock runs even if you disconnect.</p>}
             <p>
                 Welcome, <bdi>{visit.displayName}</bdi> <bdi>{toParticipantCode(view.principalId)}</bdi>.{' '}
                 {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}

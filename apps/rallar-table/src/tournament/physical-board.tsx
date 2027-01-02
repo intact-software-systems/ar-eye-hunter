@@ -1,13 +1,8 @@
 import { useState } from 'react';
 
-import { nightGames } from '../../public-description.ts';
+import { nightGames } from '../game-night/round.ts';
 import type { Seat } from '../table-match.ts';
-import {
-    physicalStatus,
-    reportLabel,
-    type AssignmentView,
-    type PhysicalReport
-} from './cup.ts';
+import { physicalStatus, reportLabel, type AssignmentView, type PhysicalReport } from './cup.ts';
 import { entrantLabel } from './entrant-label.ts';
 import type { TournamentView } from './roster.ts';
 import type { TournamentActions } from './use-tournament.ts';

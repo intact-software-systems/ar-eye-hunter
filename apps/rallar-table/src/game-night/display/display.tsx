@@ -1,19 +1,13 @@
 import { useEffect, useState } from 'react';
 
-import { nightGames } from '../../../public-description.ts';
 import { toGameNightLink } from '../../read-invitation.ts';
 import { GameBoard } from '../../tournament/game-board.tsx';
 import type { StationView } from '../../tournament/station-view.ts';
 import { Television } from '../../tournament/television.tsx';
-import { RoundBoard } from '../round-table.tsx';
-import { activityNames, timeExpired } from '../round.ts';
+import { RoundBoard, turnLabel } from '../round-table.tsx';
+import { activityNames, nightGames, timeExpired } from '../round.ts';
 import { ScoreTables } from '../standings/scoreboard.tsx';
-import { turnLabel } from '../turn-label.ts';
-import {
-    idleTableLabel,
-    type DisplayView,
-    type LiveDisplay
-} from './display-view.ts';
+import { idleTableLabel, type DisplayView, type LiveDisplay } from './display-view.ts';
 import { ExitStation } from './exit-station.tsx';
 import { leaveDisplay, useDisplay } from './use-display.ts';
 import '../lobby.css';

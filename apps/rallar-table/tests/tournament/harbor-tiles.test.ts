@@ -14,7 +14,6 @@ import {
 } from '../../server/tournament/cup.ts';
 import { decodeTournamentSnapshot } from '../../server/tournament/decode-tournament-snapshot.ts';
 import { RoundBoard } from '../../src/game-night/round-table.tsx';
-import { harborTilesActions } from './replay/party-actions.ts';
 
 const entrants = [1, 2].map((id) => ({
     id,
@@ -42,7 +41,19 @@ test('recovers flipped placements for the called phones and releases the winning
     const waiting = computeCup(called, { ...pair, type: 'ready', seat: 0 }, access).right!;
     expect(toCupView(waiting, second).assignments[0].view.match).toBeUndefined();
     let cup = computeCup(waiting, { ...pair, type: 'ready', seat: 1 }, second).right!;
-    for (const [revision, action] of harborTilesActions.entries()) {
+    const moves = [
+        'Hook 0° B1',
+        'Hook flip-90° G6',
+        'Wake flip-270° D3',
+        'Wake flip-180° D7',
+        'Pier flip-270° C3',
+        'Bend flip-270° E2',
+        'Bend flip-270° A4',
+        'Pier flip-180° E1',
+        'Raft flip-180° C6',
+        'Raft flip-180° B7'
+    ];
+    for (const [revision, action] of moves.entries()) {
         const seat = revision % 2 ? 1 : 0;
         const next = computeCup(cup, { ...pair, type: 'turn', seat, id: '300/1/1', revision, action }, seat ? second : access);
         assert(next.right);

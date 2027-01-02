@@ -17,11 +17,9 @@ import {
 } from './ludo.ts';
 import './ludo.css';
 
-interface LudoBoardProps extends BoardProps<Position, number, number> {
-    readonly watching?: boolean;
-}
-
-export function LudoBoard({ position, seat, disabled, ended, onTurn, watching, orientation }: LudoBoardProps) {
+export function LudoBoard(
+    { position, seat, disabled, ended, onTurn, orientation }: BoardProps<Position, number, number>
+) {
     const { pawns } = position;
     const count = pawns.length;
     const home = corner(count, seat);
@@ -58,16 +56,16 @@ export function LudoBoard({ position, seat, disabled, ended, onTurn, watching, o
                     ))}
                 </div>
             </div>
-            {!ended && <LudoMoves position={position} seat={seat} onTurn={onTurn} watching={watching} moves={moves} />}
+            {!ended && <LudoMoves position={position} seat={seat} onTurn={onTurn} moves={moves} />}
         </div>
     );
 }
 
-interface LudoMovesProps extends Pick<LudoBoardProps, 'position' | 'seat' | 'onTurn' | 'watching'> {
+interface LudoMovesProps extends Pick<BoardProps<Position, number, number>, 'position' | 'seat' | 'onTurn'> {
     readonly moves: readonly number[];
 }
 
-function LudoMoves({ position, seat, moves, watching, onTurn }: LudoMovesProps) {
+function LudoMoves({ position, seat, moves, onTurn }: LudoMovesProps) {
     const { pawns, side, die } = position;
     return (
         <div className="ludo-moves">
@@ -75,7 +73,7 @@ function LudoMoves({ position, seat, moves, watching, onTurn }: LudoMovesProps) 
                 <span role="img" aria-label={'Die ' + die}>{String.fromCodePoint(0x267f + die)}</span>
                 {ludo.colours(pawns.length)[side]} rolled {die}
             </div>
-            {!watching && (moves.includes(pass)
+            {moves.includes(pass)
                 ? <button onClick={() => onTurn(pass)}>Pass</button>
                 : pawns[seat].map((step, pawn) => (
                     <button
@@ -85,7 +83,7 @@ function LudoMoves({ position, seat, moves, watching, onTurn }: LudoMovesProps) 
                     >
                         Pawn {pawn + 1} <small>{squareLabel(step)}</small>
                     </button>
-                )))}
+                ))}
         </div>
     );
 }

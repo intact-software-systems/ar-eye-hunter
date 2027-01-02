@@ -6,11 +6,11 @@ import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { EventInvitationView } from '@shared/api/room-events/event-invitation.ts';
 
-import { isEventGame, nightGames } from '../../../public-description.ts';
 import { toPairingLink } from '../../read-invitation.ts';
 import { InvitationQr } from '../../table-invitation.tsx';
 import { gameNightNavigation } from '../game-night-navigation.ts';
-import { readNightTitle } from '../round.ts';
+import { nightGames, readNightTitle } from '../round.ts';
+import { isMatchedGame } from '../table-layout.ts';
 import { tableRollout } from '../table-rollout.ts';
 import { FindOpponents } from './find-opponents.tsx';
 import { JoinNight } from './join-night.tsx';
@@ -121,7 +121,7 @@ interface InvitationActivity {
 
 function resolveInvitationActivity(view: EventInvitationView): InvitationActivity {
     if (view.matchedActivity !== undefined) {
-        return isEventGame(view.matchedActivity)
+        return isMatchedGame(view.matchedActivity)
             ? { heading: nightGames[view.matchedActivity], playable: true }
             : { heading: 'Unsupported activity', playable: false };
     }

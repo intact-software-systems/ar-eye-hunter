@@ -1,19 +1,27 @@
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
-import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding.ts';
 
-import { stigespillGames, type NightGame } from '../public-description.ts';
+import { stigespillGames } from '../public-description.ts';
 import { battleship } from '../src/battleship/battleship.ts';
 import { blackHole } from '../src/black-hole/black-hole.ts';
-import * as ChineseCheckers from '../src/chinese-checkers/chinese-checkers.ts';
-import * as Dominoes from '../src/dominoes/dominoes.ts';
+import { checkers } from '../src/checkers/checkers.ts';
+import { isPath } from '../src/checkers/is-position.ts';
 import * as FestivalFaces from '../src/festival-faces/festival-faces.ts';
-import { type PublicPositions, type VisibleMatch } from '../src/game-night/round.ts';
-import { definitionFor } from '../src/go/go.ts';
+import { fourInARow } from '../src/four-in-a-row/four-in-a-row.ts';
+import * as FourInARow from '../src/four-in-a-row/is-position.ts';
+import {
+    type NightGame,
+    type PublicPositions,
+    type VisibleMatch
+} from '../src/game-night/round.ts';
 import { createHarborTiles, harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
+import { hex } from '../src/hex/hex.ts';
+import * as Hex from '../src/hex/is-position.ts';
 import * as LanternCase from '../src/lantern-case/lantern-case.ts';
-import { createLudo, ludo } from '../src/ludo/ludo.ts';
 import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
 import { createNightMarket, nightMarket } from '../src/night-market/night-market.ts';
+import type { TableDecoder } from '../src/online/table-protocol.ts';
+import * as Reversi from '../src/reversi/is-position.ts';
+import { reversi } from '../src/reversi/reversi.ts';
 import { createRidgeLines, ridgeLines } from '../src/ridge-lines/ridge-lines.ts';
 import { rollDie } from '../src/roll-die.ts';
 import {
@@ -28,44 +36,38 @@ import {
     playTurn,
     type Match,
     type Seat,
+    type TableRules,
     type Turn,
     type TurnState
 } from '../src/table-match.ts';
 import * as Waypoints from '../src/waypoints/waypoints.ts';
 import * as WordFerries from '../src/word-ferries/word-ferries.ts';
-import {
-    classicRules,
-    createBackgammonRules,
-    type RefereeRules
-} from './classic-rules.ts';
 import type { RoundAccess } from './verify-round.ts';
+
+interface EventRules<P extends TurnState, A> {
+    readonly rules: TableRules<P, A>;
+    readonly isAction: TableDecoder<A>;
+}
 
 interface EventMatch<Game extends NightGame, P extends TurnState> {
     readonly game: Game;
     readonly match: Match<P>;
 }
 
-const seats = [0, 1] as const;
-const dominoesRules = Dominoes.dominoes.rules(2);
-const marbleRules = ChineseCheckers.createChineseCheckers(seats);
-const lanternRules = LanternCase.createLanternCase(seats);
-const ferryRules = WordFerries.createWordFerries(seats);
-const marketRules = createNightMarket(seats);
-const waypointRules = Waypoints.createWaypoints(seats);
-const festivalRules = FestivalFaces.createFestivalFaces(seats);
-const ridgeRules = createRidgeLines(seats);
-const harborRules = createHarborTiles(seats);
+const lanternRules = LanternCase.createLanternCase([0, 1] as const);
+const ferryRules = WordFerries.createWordFerries([0, 1] as const);
+const marketRules = createNightMarket([0, 1] as const);
+const waypointRules = Waypoints.createWaypoints([0, 1] as const);
+const festivalRules = FestivalFaces.createFestivalFaces([0, 1] as const);
+const ridgeRules = createRidgeLines([0, 1] as const);
+const harborRules = createHarborTiles([0, 1] as const);
 const patrolRules = MistPatrol.mistPatrol.rules(2);
-const signalRules = createSignalRuns(seats);
+const signalRules = createSignalRuns([0, 1] as const);
 const navalRules = battleship.rules(2);
-
-export type PublicMatch = {
-    [Game in keyof PublicPositions]: EventMatch<Game, PublicPositions[Game]>;
-}[keyof PublicPositions];
-
 export type RoundMatch =
-    | PublicMatch
-    | EventMatch<'dominoes', Dominoes.Position>
+    | {
+        [Game in keyof PublicPositions]: EventMatch<Game, PublicPositions[Game]>;
+    }[keyof PublicPositions]
     | EventMatch<'lantern-case', LanternCase.Position<Seat>>
     | EventMatch<'word-ferries', WordFerries.Position<Seat>>
     | EventMatch<'waypoints', Waypoints.Position<Seat>>
@@ -74,88 +76,53 @@ export type RoundMatch =
     | EventMatch<'signal-runs', ReturnType<typeof signalRules.initial>>
     | EventMatch<'battleship', ReturnType<typeof navalRules.initial>>;
 
-export function createRoundMatch(game: NightGame, id: string, roll = rollDie): RoundMatch {
+export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     switch (game) {
-        case 'dominoes':
-            return { game, match: createMatch(dominoesRules, id) };
         case 'lantern-case':
             return { game, match: createMatch(lanternRules, id) };
         case 'word-ferries':
             return { game, match: createMatch(ferryRules, id) };
+        case 'night-market':
+            return { game, match: createMatch(marketRules, id) };
         case 'waypoints':
             return { game, match: createMatch(waypointRules, id) };
         case 'festival-faces':
             return { game, match: createMatch(festivalRules, id) };
+        case 'ridge-lines':
+            return { game, match: createMatch(ridgeRules, id) };
         case 'mist-patrol':
             return { game, match: createMatch(patrolRules, id) };
         case 'signal-runs':
             return { game, match: createMatch(signalRules, id) };
-        case 'battleship':
-            return { game, match: createMatch(navalRules, id) };
-    }
-    return createPublicMatch(game, id, roll);
-}
-
-function createPublicMatch(game: keyof PublicPositions, id: string, roll: typeof rollDie): PublicMatch {
-    switch (game) {
-        case 'go':
-        case 'go-13':
-        case 'go-19':
-            return { game, match: createMatch(definitionFor(game).rules(2), id) };
-        case 'ludo':
-            return { game, match: createMatch(createLudo(seats, roll), id) };
-        case 'backgammon':
-            return { game, match: createMatch(createBackgammonRules(roll).rules, id) };
-        case 'chinese-checkers':
-            return { game, match: createMatch(marbleRules, id) };
-        case 'night-market':
-            return { game, match: createMatch(marketRules, id) };
-        case 'ridge-lines':
-            return { game, match: createMatch(ridgeRules, id) };
         case 'harbor-tiles':
             return { game, match: createMatch(harborRules, id) };
         case 'sugoroku':
-            return { game, match: createMatch(createSugoroku(seats, roll), id) };
+            return { game, match: createMatch(createSugoroku([0, 1] as const, rollDie), id) };
         case 'stigespill':
-        case 'stigespill-tactical':
-            return { game, match: createMatch(createStigespillEventRules(game, roll).rules, id) };
+        case 'stigespill-tactical': {
+            const variant = stigespillGames[game === 'stigespill' ? 0 : 1];
+            return { game, match: createMatch(createStigespill(variant, [0, 1] as const, rollDie), id) };
+        }
         case 'black-hole':
             return { game, match: createMatch(blackHole.rules(2), id) };
         case 'checkers':
-            return { game, match: createMatch(classicRules.checkers.rules, id) };
-        case 'xiangqi':
-            return { game, match: createMatch(classicRules.xiangqi.rules, id) };
-        case 'shogi':
-            return { game, match: createMatch(classicRules.shogi.rules, id) };
-        case 'chess':
-            return { game, match: createMatch(classicRules.chess.rules, id) };
+            return { game, match: createMatch(checkers, id) };
         case 'hex':
-            return { game, match: createMatch(classicRules.hex.rules, id) };
-        case 'nine-mens-morris':
-            return { game, match: createMatch(classicRules.morris.rules, id) };
-        case 'mancala':
-            return { game, match: createMatch(classicRules.mancala.rules, id) };
-        case 'hnefatafl':
-            return { game, match: createMatch(classicRules.hnefatafl.rules, id) };
+            return { game, match: createMatch(hex, id) };
         case 'reversi':
-            return { game, match: createMatch(classicRules.reversi.rules, id) };
+            return { game, match: createMatch(reversi, id) };
         case 'four-in-a-row':
-            return { game, match: createMatch(classicRules.fourInARow.rules, id) };
+            return { game, match: createMatch(fourInARow, id) };
+        case 'battleship':
+            return { game, match: createMatch(navalRules, id) };
     }
-}
-
-export function isTimedTurn(play: RoundMatch) {
-    if (play.game === 'go' || play.game === 'go-13' || play.game === 'go-19') {
-        return play.match.position.passes !== 2;
-    }
-    return play.game !== 'battleship' || play.match.position.fleets.length === 2;
 }
 
 export function isRoundPaused(play: RoundMatch | undefined, connected: readonly Seat[], timed: boolean) {
     if (!play || play.match.result) {
         return false;
     }
-    return timed && isTimedTurn(play) ? !connected.includes(play.match.position.side) : connected.length < 2;
+    return timed ? !connected.includes(play.match.position.side) : connected.length < 2;
 }
 
 export function compareSeats(left: RoundAccess, right: RoundAccess) {
@@ -173,7 +140,7 @@ export function resolveSeat(roster: readonly RoundAccess[], access: RoundAccess)
 function applyRoundTurn<Game extends NightGame, P extends TurnState, A>(
     play: EventMatch<Game, P>,
     turn: Turn<ApiJsonValue>,
-    { rules, isAction }: RefereeRules<P, A>
+    { rules, isAction }: EventRules<P, A>
 ): EventMatch<Game, P> {
     const { action } = turn;
     if (!isAction(action)) {
@@ -183,79 +150,49 @@ function applyRoundTurn<Game extends NightGame, P extends TurnState, A>(
     return { game: play.game, match };
 }
 
-function isMarbleMove(value: unknown): value is ChineseCheckers.Action {
-    return ChineseCheckers.chineseCheckers.isAction(value) && hasExactKeys(value, ['from', 'to']);
-}
-
 export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, roll = rollDie): RoundMatch {
     switch (play.game) {
-        case 'dominoes':
-            return applyRoundTurn(play, turn, { rules: dominoesRules, isAction: Dominoes.dominoes.isAction });
         case 'lantern-case':
             return applyRoundTurn(play, turn, { rules: lanternRules, isAction: LanternCase.lanternCase.isAction });
         case 'word-ferries':
             return applyRoundTurn(play, turn, { rules: ferryRules, isAction: WordFerries.wordFerries.isAction });
+        case 'night-market':
+            return applyRoundTurn(play, turn, { rules: marketRules, isAction: nightMarket.isAction });
         case 'waypoints':
             return applyRoundTurn(play, turn, { rules: waypointRules, isAction: Waypoints.waypoints.isAction });
         case 'festival-faces':
             return applyRoundTurn(play, turn, { rules: festivalRules, isAction: FestivalFaces.festivalFaces.isAction });
+        case 'ridge-lines':
+            return applyRoundTurn(play, turn, { rules: ridgeRules, isAction: ridgeLines.isAction });
         case 'mist-patrol':
             return applyRoundTurn(play, turn, { rules: patrolRules, isAction: MistPatrol.mistPatrol.isAction });
         case 'signal-runs':
             return applyRoundTurn(play, turn, { rules: signalRules, isAction: signalRuns.isAction });
-        case 'battleship':
-            return applyRoundTurn(play, turn, { rules: navalRules, isAction: battleship.isAction });
-    }
-    return computePublicTurn(play, turn, roll);
-}
-
-function computePublicTurn(play: PublicMatch, turn: Turn<ApiJsonValue>, roll: typeof rollDie): PublicMatch {
-    switch (play.game) {
-        case 'go':
-        case 'go-13':
-        case 'go-19': {
-            const game = definitionFor(play.game);
-            return applyRoundTurn(play, turn, { rules: game.rules(2), isAction: game.isAction });
-        }
-        case 'ludo':
-            return applyRoundTurn(play, turn, { rules: createLudo(seats, roll), isAction: ludo.isAction });
-        case 'backgammon':
-            return applyRoundTurn(play, turn, createBackgammonRules(roll));
-        case 'chinese-checkers':
-            return applyRoundTurn(play, turn, { rules: marbleRules, isAction: isMarbleMove });
-        case 'night-market':
-            return applyRoundTurn(play, turn, { rules: marketRules, isAction: nightMarket.isAction });
-        case 'ridge-lines':
-            return applyRoundTurn(play, turn, { rules: ridgeRules, isAction: ridgeLines.isAction });
         case 'harbor-tiles':
             return applyRoundTurn(play, turn, { rules: harborRules, isAction: harborTiles.isAction });
         case 'sugoroku':
-            return applyRoundTurn(play, turn, { rules: createSugoroku(seats, roll), isAction: sugoroku.isAction });
+            return applyRoundTurn(play, turn, {
+                rules: createSugoroku([0, 1] as const, roll),
+                isAction: sugoroku.isAction
+            });
         case 'stigespill':
-        case 'stigespill-tactical':
-            return applyRoundTurn(play, turn, createStigespillEventRules(play.game, roll));
+        case 'stigespill-tactical': {
+            const index = play.game === 'stigespill' ? 0 : 1;
+            const rules = createStigespill(stigespillGames[index], [0, 1] as const, roll);
+            return applyRoundTurn(play, turn, { rules, isAction: stigespillDefinitions[index].isAction });
+        }
         case 'black-hole':
             return applyRoundTurn(play, turn, { rules: blackHole.rules(2), isAction: blackHole.isAction });
         case 'checkers':
-            return applyRoundTurn(play, turn, classicRules.checkers);
-        case 'xiangqi':
-            return applyRoundTurn(play, turn, classicRules.xiangqi);
-        case 'shogi':
-            return applyRoundTurn(play, turn, classicRules.shogi);
-        case 'chess':
-            return applyRoundTurn(play, turn, classicRules.chess);
+            return applyRoundTurn(play, turn, { rules: checkers, isAction: isPath });
         case 'hex':
-            return applyRoundTurn(play, turn, classicRules.hex);
-        case 'nine-mens-morris':
-            return applyRoundTurn(play, turn, classicRules.morris);
-        case 'mancala':
-            return applyRoundTurn(play, turn, classicRules.mancala);
-        case 'hnefatafl':
-            return applyRoundTurn(play, turn, classicRules.hnefatafl);
+            return applyRoundTurn(play, turn, { rules: hex, isAction: Hex.isAction });
         case 'reversi':
-            return applyRoundTurn(play, turn, classicRules.reversi);
+            return applyRoundTurn(play, turn, { rules: reversi, isAction: Reversi.isAction });
         case 'four-in-a-row':
-            return applyRoundTurn(play, turn, classicRules.fourInARow);
+            return applyRoundTurn(play, turn, { rules: fourInARow, isAction: FourInARow.isAction });
+        case 'battleship':
+            return applyRoundTurn(play, turn, { rules: navalRules, isAction: battleship.isAction });
     }
 }
 
@@ -264,13 +201,6 @@ export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, se
         return { game };
     }
     const activeSeat = play.match.result ? null : seat;
-    if (play.game === 'dominoes') {
-        const { match } = play;
-        const position = activeSeat === null
-            ? Dominoes.toPublicView(match.position)
-            : Dominoes.dominoes.view(match.position, activeSeat);
-        return { game: play.game, match: { ...match, position } };
-    }
     if (play.game === 'lantern-case') {
         const { match } = play;
         return { game: play.game, match: { ...match, position: LanternCase.toView(match.position, activeSeat) } };
@@ -309,15 +239,4 @@ export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, se
     const { side, settingUp, shots, incoming } = view;
     const position = seat === null ? { side, settingUp, shots, incoming, result } : view;
     return { game: play.game, match: { id, history, revision, result, position } };
-}
-
-function createStigespillEventRules(
-    game: 'stigespill' | 'stigespill-tactical',
-    roll: typeof rollDie
-): RefereeRules<PublicPositions['stigespill'], number> {
-    const index = game === 'stigespill' ? 0 : 1;
-    return {
-        rules: createStigespill(stigespillGames[index], seats, roll),
-        isAction: stigespillDefinitions[index].isAction
-    };
 }

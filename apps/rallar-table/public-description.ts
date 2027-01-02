@@ -68,6 +68,7 @@ export const serverGames = {
 export const goGames = [serverGames.go, serverGames.go13, serverGames.go19] as const;
 export const stigespillGames = [serverGames.stigespill, serverGames.stigespillTactical] as const;
 
+/** Every game that Table offers. */
 export const tableGames = [
     checkersGame,
     serverGames.battleship,
@@ -100,14 +101,7 @@ export const tableGames = [
     ...goGames
 ] as const;
 
-export const nightGames = Object.fromEntries(tableGames.map(({ id, name }) => [id, name])) as {
-    [Game in typeof tableGames[number] as Game['id']]: Game['name'];
-};
-export type NightGame = keyof typeof nightGames;
-
-export function isEventGame(activity: ApiJsonValue | undefined): activity is NightGame {
-    return tableGames.some(({ id }) => id === activity);
-}
+type TableGame = typeof tableGames[number]['id'];
 
 const dice = 'It rolls dice, and the moves of the players cannot say what the dice show.';
 const deal = 'It shuffles and deals values that the other player may not see.';
@@ -130,12 +124,12 @@ const gamesBeyondReplay = {
     'word-ferries': deal,
     battleship: 'Each player places a fleet that the other may not see.',
     'mist-patrol': 'Each player moves patrols that the other may not see.'
-} as const satisfies Partial<Record<NightGame, string>>;
+} as const satisfies Partial<Record<TableGame, string>>;
 
-export type ReplayedGame = Exclude<NightGame, keyof typeof gamesBeyondReplay>;
+export type ReplayedGame = Exclude<TableGame, keyof typeof gamesBeyondReplay>;
 
 /** The games of the standalone Game Night, in the order of `tableGames`. */
-export const replayedGames = tableGames.filter((game) => isReplayedGame(game.id)) as readonly Extract<
+export const replayedGames = tableGames.filter(({ id }) => !(id in gamesBeyondReplay)) as readonly Extract<
     typeof tableGames[number],
     { readonly id: ReplayedGame; }
 >[];
@@ -166,7 +160,7 @@ const courtRulesVersions: Readonly<Record<ReplayedGame, number>> = {
 };
 
 export function isReplayedGame(activity: ApiJsonValue | undefined): activity is ReplayedGame {
-    return isEventGame(activity) && !(activity in gamesBeyondReplay);
+    return replayedGames.some(({ id }) => id === activity);
 }
 
 /** Names the rules that both pages replay. The event policy and the move list must agree on it. */

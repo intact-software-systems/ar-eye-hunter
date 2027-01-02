@@ -1,14 +1,9 @@
-import {
-    expect,
-    test,
-    type Page
-} from '@playwright/test';
-
-import { chineseCheckers, type Position } from '../../src/chinese-checkers/chinese-checkers.ts';
-import { chooseTurn } from '../../src/chinese-checkers/choose-turn.ts';
-import { holes } from '../../src/chinese-checkers/star.ts';
-import { reconnect } from '../players.ts';
-import { startParty } from '../start-party.ts';
+import { expect, test, type Page } from '@playwright/test';
+import { chineseCheckers, type Position } from '../src/chinese-checkers/chinese-checkers.ts';
+import { chooseTurn } from '../src/chinese-checkers/choose-turn.ts';
+import { holes } from '../src/chinese-checkers/star.ts';
+import { reconnect } from './players.ts';
+import { startParty } from './start-party.ts';
 
 async function move(page: Page, position: Position) {
     const action = chooseTurn(position, 'Hard', 0.5)!;

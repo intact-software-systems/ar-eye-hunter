@@ -1,9 +1,8 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { PendingDisplay } from '@shared/api/room-events/pending-display.ts';
 
-import type { NightGame } from '../../../public-description.ts';
 import type { TournamentScreen } from '../../tournament/screen.ts';
-import type { RoundView } from '../round.ts';
+import type { NightGame, RoundView } from '../round.ts';
 import type { EveningStandings } from '../standings/standings.ts';
 
 export interface DisplayTable {

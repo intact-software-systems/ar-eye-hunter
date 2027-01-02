@@ -1,16 +1,8 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 
-import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-
-import { RoundBoard } from '../game-night/round-table.tsx';
-import { turnLabel } from '../game-night/turn-label.ts';
+import { RoundBoard, turnLabel } from '../game-night/round-table.tsx';
 import { History } from '../game-table.tsx';
-import {
-    isPrivateGame,
-    PrivateChoice,
-    usePrivateCover,
-    type PrivateDraft
-} from '../local/private-turn.ts';
+import { isPrivateGame, usePrivateCover } from '../local/private-turn.ts';
 import {
     equipmentLabel,
     type AssignmentView,
@@ -27,8 +19,6 @@ export function GameBoard({ assignment, labels, submit }: GameBoardProps) {
     const { slot, attempt, allowed, view, ready, table } = assignment;
     const { match, paused } = view;
     const side = match?.position.side;
-    const shared = isSharedTurn(assignment);
-    const turnKey = shared && match ? match.id + ':' + match.revision : match?.id;
     return (
         <section
             id={'match-table-' + table}
@@ -62,9 +52,8 @@ export function GameBoard({ assignment, labels, submit }: GameBoardProps) {
                             ? 'Paused · waiting for connection'
                             : labels[side] + ' to move · Seat ' + (side + 1)}
                     </strong>
-                    {/* Reusing the live grid for the public finish can leave its size container's children without layout. */}
-                    <div className="play" key={match.result ? 'finish' : 'live'}>
-                        <TurnBoard key={turnKey} assignment={assignment} submit={submit} />
+                    <div className="play">
+                        <TurnBoard key={match.id} assignment={assignment} submit={submit} />
                     </div>
                     <History match={match} />
                 </>
@@ -74,22 +63,21 @@ export function GameBoard({ assignment, labels, submit }: GameBoardProps) {
 }
 
 function TurnBoard({ assignment, submit }: Pick<GameBoardProps, 'assignment' | 'submit'>) {
-    const { view, slot, attempt } = assignment;
+    const { view, slot, attempt, station } = assignment;
     const { match, seat } = view;
-    const shared = isSharedTurn(assignment);
-    const draft = useState<PrivateDraft>({});
-    const [revealed, setRevealed] = useState(false);
-    usePrivateCover(shared, () => setRevealed(false));
+    const shared = station !== null && seat !== null && isPrivateGame(view.game);
+    const [revealed, setRevealed] = useState<number>();
+    usePrivateCover(shared, () => setRevealed(undefined));
     if (!match) {
         return null;
     }
-    if (shared && seat !== null && (!revealed || view.paused)) {
+    if (shared && (revealed !== match.revision || view.paused)) {
         return (
             <button
                 disabled={view.paused}
                 onClick={(event) => {
                     if (event.detail < 2 && !document.hidden) {
-                        setRevealed(true);
+                        setRevealed(match.revision);
                     }
                 }}
             >
@@ -97,23 +85,21 @@ function TurnBoard({ assignment, submit }: Pick<GameBoardProps, 'assignment' | '
             </button>
         );
     }
-    const send = (action: ApiJsonValue) => {
-        if (seat !== null) {
-            setRevealed(false);
+    const send: ComponentProps<typeof RoundBoard>['send'] = (action) => {
+        if (
+            match && seat !== null &&
+            (typeof action === 'number' || typeof action === 'string' || Array.isArray(action))
+        ) {
+            setRevealed(undefined);
             submit({ type: 'turn', slot, attempt, seat, id: match.id, revision: match.revision, action });
         }
     };
     return (
-        <PrivateChoice.Provider value={shared ? draft : undefined}>
-            <RoundBoard
-                view={view}
-                ended={!!match.result}
-                send={seat === null ? undefined : send}
-            />
-        </PrivateChoice.Provider>
+        <RoundBoard
+            key={match.id}
+            view={view}
+            ended={!!match.result}
+            send={seat === null ? undefined : send}
+        />
     );
-}
-
-function isSharedTurn({ station, view }: AssignmentView) {
-    return station !== null && view.seat !== null && isPrivateGame(view.game);
 }

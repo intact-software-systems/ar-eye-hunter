@@ -4,9 +4,15 @@ import { validateRallarRouteId } from '../../../packages/shared/api/rallar-valid
 import { decodeRoomEventView } from '../../../packages/shared/api/room-events/decode-room-event-view.ts';
 import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
 
-import { isEventGame, type NightGame } from '../public-description.ts';
-import { readNightTitle, readRotation } from '../src/game-night/round.ts';
 import {
+    isNightGame,
+    readNightTitle,
+    readRotation,
+    type NightGame
+} from '../src/game-night/round.ts';
+import {
+    isCourtGame,
+    isMatchedGame,
     matchedNight,
     readLayout,
     supportsCourtActivities
@@ -100,7 +106,7 @@ export async function verifyRound(
             return await verification.run(() => readRoundAccess(request, kind));
         }
         if (
-            !isEventGame(game) || typeof groupId !== 'string' || !validateRallarRouteId(groupId).ok ||
+            !isNightGame(game) || typeof groupId !== 'string' || !validateRallarRouteId(groupId).ok ||
             typeof occurrence !== 'number' || !Number.isSafeInteger(occurrence) || occurrence < 1 ||
             typeof watch !== 'boolean'
         ) {
@@ -114,7 +120,7 @@ export async function verifyRound(
 }
 
 function isTableEvent(event: RoomEvent.View): event is TableEvent {
-    return event.matchedActivity === undefined || isEventGame(event.matchedActivity);
+    return event.matchedActivity === undefined || isMatchedGame(event.matchedActivity);
 }
 
 async function readEvent({ groups, lobbyId, credentials }: EventRequest): Promise<TableEvent | 4001 | 4004> {
@@ -157,7 +163,7 @@ async function readRoundAccess(
             return 4001;
         }
         const activity = event.courts[0]?.activity;
-        const settings = isEventGame(activity) ? { game: activity, timed: false } : event.matchedActivity === undefined
+        const settings = isCourtGame(activity) ? { game: activity, timed: false } : event.matchedActivity === undefined
             ? readNightTitle(snapshot.group.displayName)
             : { game: event.matchedActivity, timed: matchedNight.timed };
         if (!settings) {

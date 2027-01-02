@@ -5,9 +5,9 @@ import { EventMatchmaking } from '@shared-web/browser/matchmaking/event-matchmak
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
-import { isEventGame, nightGames } from '../../../public-description.ts';
 import { gameNightNavigation } from '../game-night-navigation.ts';
-import { matchedNight } from '../table-layout.ts';
+import { nightGames } from '../round.ts';
+import { isMatchedGame, matchedNight } from '../table-layout.ts';
 
 interface FindOpponentsProps {
     readonly source: GroupRef;
@@ -20,7 +20,7 @@ export function FindOpponents({ source, openNight }: FindOpponentsProps) {
     const [search, setSearch] = useState(() => owner.getState());
     useEffect(() => owner.onChange(setSearch), [owner]);
     const active = search.view?.activity;
-    const game = isEventGame(active) ? active : selection;
+    const game = isMatchedGame(active) ? active : selection;
     return (
         <div>
             <label>
@@ -38,7 +38,7 @@ export function FindOpponents({ source, openNight }: FindOpponentsProps) {
                 activity={game}
                 hostLabel="Host matched Game Night"
                 onHost={({ activity, searchId, expiresAtEpochMs }) => {
-                    if (searchId && expiresAtEpochMs !== null && isEventGame(activity)) {
+                    if (searchId && expiresAtEpochMs !== null && isMatchedGame(activity)) {
                         gameNightNavigation.hostFromParty({ activity, match: { source, searchId, expiresAtEpochMs } });
                         openNight();
                     }

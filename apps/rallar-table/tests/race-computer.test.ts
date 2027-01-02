@@ -5,7 +5,7 @@ import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import { createBackgammon, opening } from '../src/backgammon/backgammon.ts';
 import * as Backgammon from '../src/backgammon/choose-turn.ts';
 import type { Position } from '../src/backgammon/legal-turns.ts';
-import { createChineseCheckers } from '../src/chinese-checkers/chinese-checkers.ts';
+import { chineseCheckers } from '../src/chinese-checkers/chinese-checkers.ts';
 import * as ChineseCheckers from '../src/chinese-checkers/choose-turn.ts';
 import { holes } from '../src/chinese-checkers/star.ts';
 import type { Difficulty } from '../src/computer-match.tsx';
@@ -25,7 +25,7 @@ it.each([0, 1] as const)('Ludo seat %i can advance without moving into capture r
     const own = [36, 16, 4, -1];
     const rival = [11, -1, -1, -1];
     const position = { side, die: 2, pawns: side === 0 ? [own, rival] : [rival, own] };
-    const rules = createLudo([0, 1] as const, () => 1);
+    const rules = createLudo(2, () => 1);
     const draw = createSeededRandom(7)();
     const beginner = Ludo.chooseTurn(position, 'Beginner', draw)!;
     const expert = Ludo.chooseTurn(position, 'Expert', draw)!;
@@ -36,7 +36,7 @@ it.each([0, 1] as const)('Ludo seat %i can advance without moving into capture r
 });
 
 it.each([0, 1] as const)('Chinese Checkers seat %i steps or jumps toward the centre line', (side) => {
-    const rules = createChineseCheckers([0, 1] as const);
+    const rules = chineseCheckers.rules(2);
     const position = { ...rules.initial(), side };
     const draw = createSeededRandom(side === 0 ? 1 : 9)();
     const beginner = ChineseCheckers.chooseTurn(position, 'Beginner', draw)!;
@@ -85,7 +85,7 @@ it.each(matchups)('Ludo %s beats %s more often with paired rolls', (stronger, we
     compareSeats(stronger, weaker, {
         pairs: 64,
         play(seed, levels) {
-            const rules = createLudo([0, 1] as const, createRoll(seed));
+            const rules = createLudo(2, createRoll(seed));
             return playRace({ rules, chooseTurn: Ludo.chooseTurn }, seed, levels);
         }
     });
@@ -95,7 +95,7 @@ it.each(matchups)('Chinese Checkers %s beats %s more often across both camps', (
     compareSeats(stronger, weaker, {
         pairs: 12,
         play(seed, levels) {
-            const rules = createChineseCheckers([0, 1] as const);
+            const rules = chineseCheckers.rules(2);
             return playRace({ rules, chooseTurn: ChineseCheckers.chooseTurn }, seed, levels);
         }
     });
@@ -112,13 +112,13 @@ it.each(matchups)('Backgammon %s beats %s more often with paired rolls', (strong
 });
 
 it.each(['Beginner', 'Expert'] as const)('finishes larger %s races at every supported size', (level) => {
-    for (const seats of [[0, 1, 2], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5]]) {
-        const levels = seats.map(() => level);
-        if (seats.length <= 4) {
-            const rules = createLudo(seats, createRoll(1));
+    for (const count of [3, 4, 6]) {
+        const levels = Array.from({ length: count }, () => level);
+        if (count <= 4) {
+            const rules = createLudo(count, createRoll(1));
             playRace({ rules, chooseTurn: Ludo.chooseTurn }, 1, levels);
         }
-        const rules = createChineseCheckers(seats);
+        const rules = chineseCheckers.rules(count);
         playRace({ rules, chooseTurn: ChineseCheckers.chooseTurn }, 1, levels);
     }
 });

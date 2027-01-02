@@ -101,21 +101,10 @@
     border-radius: 9px;
     font: inherit;
 }
-.night-round .bones,
-.night-round .go-actions,
-.night-round :is(.morris-guide, .mancala > p, .tafl-count, .hex, .reversi-score),
-.night-round :is(.ludo-roll, .star-guide, .gammon-guide, .gammon-tray) {
-    color: var(--ink);
-}
 .night-round[data-game="battleship"] .play {
     background: var(--ink);
-    color: #fffaf0;
     border-radius: 12px;
     padding: 16px 8px;
-}
-.night-round[data-game="battleship"] .play > button {
-    background: #fffaf0;
-    color: var(--ink);
 }
 @media (max-width: 480px) {
     .night:has(.night-round) > h1 {
@@ -127,26 +116,5 @@
     .night:has(.night-round) .night-table {
         margin-top: 12px;
         padding: 12px;
-    }
-    .night:has(> .night-court > .night-round[data-game="battleship"]) {
-        padding-top: 8px;
-
-        & > h1 { margin-bottom: 6px; }
-        & > p { margin-block: 6px; }
-        & > button { margin-top: 0; }
-        & > .night-actions, & .round-status { margin-block: 8px; }
-        & > .night-actions .primary {
-            min-height: 44px;
-            font-size: 1.25rem;
-            padding-block: 6px;
-        }
-        & .night-table {
-            margin-top: 8px;
-            padding-block: 8px;
-        }
-        & .night-round .play {
-            margin-top: 8px;
-            padding-top: 10px;
-        }
     }
 }

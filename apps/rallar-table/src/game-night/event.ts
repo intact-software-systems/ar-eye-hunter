@@ -12,7 +12,6 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { isEventGame, type NightGame } from '../../public-description.ts';
 import { requestTable } from '../party/request-table.ts';
 import {
     readGameNightLink,
@@ -36,11 +35,13 @@ import {
     type PendingGameNight
 } from './pending-creation.ts';
 import {
+    isNightGame,
     nightTitle,
     readNightTitle,
-    turnSeconds
+    turnSeconds,
+    type NightGame
 } from './round.ts';
-import { gameNightCapacity, tableLayouts } from './table-layout.ts';
+import { gameNightCapacity, isCourtGame, tableLayouts } from './table-layout.ts';
 import { movedGuest, movedMessage } from './transfer/moved-guest.ts';
 
 export type GameNightEntry =
@@ -266,7 +267,7 @@ async function joinLobby(visit: GameNightVisit, signal: AbortSignal): Promise<Ga
         { kind: 'lobby', lobbyId: lobby.groupId },
         signal
     );
-    if (!isApiJsonObject(selection) || !isEventGame(selection.game)) {
+    if (!isApiJsonObject(selection) || !isNightGame(selection.game)) {
         return { kind: 'unavailable', message: 'Game Night is closed or unavailable.' };
     }
     const event = await startGuestEvent(lobby, signal);
@@ -274,7 +275,7 @@ async function joinLobby(visit: GameNightVisit, signal: AbortSignal): Promise<Ga
     return {
         kind: 'active',
         game: selection.game,
-        rotation: Array.isArray(selection.rotation) && selection.rotation.every(isEventGame)
+        rotation: Array.isArray(selection.rotation) && selection.rotation.every(isCourtGame)
             ? selection.rotation
             : undefined,
         turnSeconds: selection.turnSeconds === turnSeconds ? turnSeconds : undefined,

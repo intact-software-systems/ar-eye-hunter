@@ -1,13 +1,9 @@
 import { Chess, type Move } from 'chess.js';
 
-import { Either } from '../../../../packages/shared/resilience/Either.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import { chessGame } from '../games.ts';
-import type {
-    Outcome,
-    TableRules,
-    TurnState
-} from '../table-match.ts';
+import type { Outcome, TableRules, TurnState } from '../table-match.ts';
 
 export interface Position extends TurnState {
     readonly fen: string;

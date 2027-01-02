@@ -7,7 +7,8 @@ import {
 import { CatalogueCard, CatalogueHeading } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { InvitationPreview, privateHostingNotice } from '@shared-react/temporary-game/game-invitations.tsx';
 
-import { isReplayedGame, nightGames, replayedGames } from '../../rallar-table/public-description.ts';
+import { isReplayedGame, replayedGames } from '../../rallar-table/public-description.ts';
+import { activityNames } from '../night-activities.ts';
 import {
     enterEvening,
     type Entry,
@@ -35,7 +36,7 @@ export function useEvening({ entry, signal }: WelcomeProps) {
             }
             if (result && 'kind' in result) {
                 setFailure(
-                    'A Game Night is pending. Select ' + nightGames[result.game] + ' and host again to recover it.'
+                    'A Game Night is pending. Select ' + activityNames[result.game] + ' and host again to recover it.'
                 );
                 return;
             }

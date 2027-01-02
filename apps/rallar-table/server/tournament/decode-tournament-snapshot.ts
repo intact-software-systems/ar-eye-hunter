@@ -6,48 +6,13 @@ import {
 } from '../../../../packages/shared/api/exact-object-decoding.ts';
 import { jsonEquals } from '../../../../packages/shared/repository/state-utils.ts';
 
-import type { goGames } from '../../public-description.ts';
-import type { Position } from '../../src/go/go.ts';
-import type { Match } from '../../src/table-match.ts';
-import type { CupAssignment, CupState } from '../../src/tournament/cup.ts';
 import { entrantLimit } from '../../src/tournament/roster.ts';
-import type { RoundMatch } from '../round-match.ts';
 import type { Roster } from './compute-roster.ts';
-import {
-    createCup,
-    type Assignment,
-    type Cup
-} from './cup.ts';
+import { createCup, type Assignment, type Cup } from './cup.ts';
 import { decodeAssignment } from './decode-assignment.ts';
 import { decodeDraw } from './decode-draw.ts';
 import { isTournamentCommand } from './is-tournament-command.ts';
 import type { TournamentSnapshot, TournamentStorage } from './tournament-journal.ts';
-
-interface StoredCup extends CupState {
-    readonly assignments: readonly StoredAssignment[];
-}
-
-interface StoredAssignment extends CupAssignment {
-    readonly play: RoundMatch | StoredGo | null;
-}
-
-interface StoredGo {
-    readonly game: typeof goGames[number]['id'];
-    readonly match: Match<Omit<Position, 'history'>>;
-}
-
-// Go's accepted moves reconstruct every superko key. Keep the final board for the replay comparison.
-export function toStoredCup(cup: Cup): StoredCup {
-    const assignments = cup.assignments.map((assignment) => {
-        const { play } = assignment;
-        if (play?.game !== 'go' && play?.game !== 'go-13' && play?.game !== 'go-19') {
-            return assignment;
-        }
-        const { history, ...position } = play.match.position;
-        return { ...assignment, play: { ...play, match: { ...play.match, position } } };
-    });
-    return { ...cup, assignments };
-}
 
 export function decodeTournamentSnapshot(value: unknown, storage: TournamentStorage): TournamentSnapshot {
     const snapshot = requireRecord(value, 'Tournament');
@@ -79,7 +44,7 @@ export function decodeTournamentSnapshot(value: unknown, storage: TournamentStor
         assignments.push(assignment);
     }
     const recovered = { ...cup, assignments };
-    if (!jsonEquals(raw, toStoredCup(recovered))) {
+    if (!jsonEquals(raw, recovered)) {
         throw new TypeError('Inconsistent tournament settings or game state');
     }
     return { roster, cup: recovered };

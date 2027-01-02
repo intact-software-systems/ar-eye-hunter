@@ -1,11 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { amberWin } from './game-night/won-rounds.ts';
-import {
-    play,
-    reconnect,
-    startTable
-} from './players.ts';
+import { play, reconnect, startTable } from './players.ts';
 
 test('Mancala gives a store bonus and finishes against a worker on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -33,7 +28,8 @@ test('Mancala friends recover a bonus turn and finish with a sweep', async ({ br
     const host = await browser.newPage();
     const guest = await browser.newPage();
     await startTable(host, guest, /Mancala/);
-    for (const [index, pit] of amberWin.entries()) {
+    const pits = [3, 2, 12, 3, 8, 2, 9, 4, 12, 7, 5, 12, 9, 6];
+    for (const [index, pit] of pits.entries()) {
         await play(pit <= 6 ? host : guest, ['Pit ' + pit + ',']);
         for (const page of [host, guest]) {
             await expect(page.getByRole('listitem')).toHaveCount(index + 1);

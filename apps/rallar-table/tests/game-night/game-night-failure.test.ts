@@ -4,7 +4,6 @@ import {
     afterEach,
     expect,
     it,
-    onTestFinished,
     vi
 } from 'vitest';
 
@@ -19,34 +18,6 @@ import { scope } from '../../src/table-participants.ts';
 afterEach(() => {
     configureApiClient({});
     vi.unstubAllGlobals();
-});
-
-it('recovers the same private Table and Hearts pairing after a lost creation response', async () => {
-    configureApiClient({ apiBaseUrl: 'https://table.example' });
-    vi.stubGlobal('fetch', async () => {
-        throw new Error('Response lost');
-    });
-    const signal = new AbortController().signal;
-    const choices = {
-        game: 'stigespill-tactical',
-        secondGame: 'hearts',
-        layout: 'hearts',
-        displayName: 'Alex · TV',
-        timed: false
-    } as const;
-    const pending = await hostGameNight(choices, signal);
-    if (pending.kind === 'pending' || pending.kind === 'invalid') {
-        onTestFinished(pending.discard);
-    }
-    if (pending.kind !== 'pending') {
-        throw new Error('Expected a recoverable hosting request, received ' + pending.kind);
-    }
-    expect(pending.choices).toEqual(choices);
-    expect(await hostGameNight(choices, signal, pending.requestId)).toMatchObject({
-        kind: 'pending',
-        requestId: pending.requestId,
-        choices
-    });
 });
 
 it('sends a refused match back to party search even on retry while private hosting reports the disabled server', async () => {

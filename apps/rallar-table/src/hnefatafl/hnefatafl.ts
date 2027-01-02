@@ -1,5 +1,5 @@
-import type { ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
-import { Either } from '../../../../packages/shared/resilience/Either.ts';
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import { hnefataflGame } from '../games.ts';
 import type { TableRules, TurnState } from '../table-match.ts';

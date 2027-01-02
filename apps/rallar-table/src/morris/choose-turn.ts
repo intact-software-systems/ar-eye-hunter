@@ -1,4 +1,4 @@
-import { Either } from '../../../../packages/shared/resilience/Either.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import type { Difficulty } from '../computer-match.tsx';
 import { searchTurn, type SearchLimits } from '../search-turn.ts';

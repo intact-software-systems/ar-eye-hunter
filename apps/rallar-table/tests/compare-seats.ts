@@ -1,11 +1,10 @@
 import { expect } from 'vitest';
 
 import type { Difficulty } from '../src/computer-match.tsx';
-import type { Seat } from '../src/table-match.ts';
 
 interface PairedGames {
     readonly pairs: number;
-    play(seed: number, levels: readonly [Difficulty, Difficulty]): Seat | 'draw';
+    play(seed: number, levels: readonly [Difficulty, Difficulty]): number | 'draw';
 }
 
 export function compareSeats(stronger: Difficulty, weaker: Difficulty, games: PairedGames) {

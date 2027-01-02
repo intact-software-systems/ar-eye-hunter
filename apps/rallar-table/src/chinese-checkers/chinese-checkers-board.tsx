@@ -17,12 +17,8 @@ import {
 } from './star.ts';
 import './chinese-checkers.css';
 
-interface ChineseCheckersBoardProps extends BoardProps<Position, Action, number> {
-    readonly watching?: boolean;
-}
-
 export function ChineseCheckersBoard(
-    { position, seat, onTurn, disabled, ended, onActionPending, watching, orientation }: ChineseCheckersBoardProps
+    { position, seat, onTurn, disabled, ended, onActionPending, orientation }: BoardProps<Position, Action, number>
 ) {
     const [selected, setSelected] = useState<number>();
     const camps = starts(position.count);
@@ -49,7 +45,7 @@ export function ChineseCheckersBoard(
         <div className="star-race" role="group" aria-label="Chinese Checkers board">
             <div className="board-frame">
                 <div className="board">
-                    <Star goalCamp={watching ? undefined : goal(position.count, seat)} turned={turned} />
+                    <Star goalCamp={goal(position.count, seat)} turned={turned} />
                     <canvas ref={canvas} hidden={!visible} aria-hidden="true" />
                     {order.map((index, slot) => (
                         <Marble
@@ -66,7 +62,7 @@ export function ChineseCheckersBoard(
                     ))}
                 </div>
             </div>
-            {!watching && !ended && <TurnGuide disabled={disabled} from={from} choices={choices} choose={choose} />}
+            {!ended && <TurnGuide disabled={disabled} from={from} choices={choices} choose={choose} />}
         </div>
     );
 }
@@ -132,7 +128,7 @@ function Marble({ index, piece, selected, selectable, destination, flat, choose,
 }
 
 interface StarProps {
-    readonly goalCamp: number | undefined;
+    readonly goalCamp: number;
     readonly turned: boolean;
 }
 

@@ -6,7 +6,7 @@ import {
     createGameNight,
     releaseTable,
     takeSeat
-} from '../guest-lobby.ts';
+} from './guest-lobby.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
