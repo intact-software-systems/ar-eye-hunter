@@ -173,7 +173,8 @@ describe('a live value the server passed on directly, at the page that receives 
     });
 
     it('is shown to each listener registered in the turn of the first, also to one that stops at its first value', async () => {
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const logged: string[] = [];
+        vi.spyOn(console, 'error').mockImplementation((entry) => void logged.push(String(entry)));
         const shown: string[] = [];
         const page = await openConnectingPage((name) => void shown.push(`first ${name}`));
         (await page.passOn(createValue(1))).forEach((frame) => page.socket.receive(frame));
@@ -190,6 +191,6 @@ describe('a live value the server passed on directly, at the page that receives 
         await vi.waitFor(() => expect(shown).toContain('first 2'));
         await settle();
         expect(shown).toEqual(['first 1', 'second 1', 'first 2']);
-        expect(logged.mock.calls).toEqual([]);
+        expect(logged).toEqual([]);
     });
 });

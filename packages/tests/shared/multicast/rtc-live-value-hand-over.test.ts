@@ -55,7 +55,8 @@ describe('a live value that arrives over RTC', () => {
     });
 
     it('waits for the listeners registered in one turn, also for one that stops at its first value', async () => {
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const logged: string[] = [];
+        vi.spyOn(console, 'error').mockImplementation((entry) => void logged.push(String(entry)));
         const heard: string[] = [];
         const page = openRelayingPage(async () => {});
         page.service.removeInboxMessageCallback('*');
@@ -75,7 +76,7 @@ describe('a live value that arrives over RTC', () => {
         await page.arrive(await sign(createValue(2)), 'a');
 
         await vi.waitFor(() => expect(heard).toEqual(['first 1', 'second 1', 'second 2']));
-        expect(logged.mock.calls).toEqual([]);
+        expect(logged).toEqual([]);
     });
 
     it('is heard although a newer one came before it that its sender did not sign', async () => {
