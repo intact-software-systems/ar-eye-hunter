@@ -1,4 +1,5 @@
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
+import { AtMostOnceRuns } from '@shared/cache/at-most-once-runs.ts';
 
 import type { DrawingInk } from '../drawing/ink.ts';
 import { WorkshopGuest } from './guest/workshop-guest.ts';
@@ -23,6 +24,9 @@ export namespace WorkshopReceiver {
     }
 }
 
+/** More packets than the players of a room send while the later copy of one is still under way. */
+const REMEMBERED_PACKETS = 1024;
+
 /**
  * Routes what a seat receives under the current appointment: a packet from a seated peer to the seat's role, a
  * preview to the board, and another build's packet to a reload or a refusal.
@@ -30,6 +34,7 @@ export namespace WorkshopReceiver {
 export class WorkshopReceiver {
     private readonly dependencies: WorkshopReceiver.Dependencies;
     private readonly lastPreview = new Map<string, number>();
+    private readonly taken = new AtMostOnceRuns<string>({ maxKeys: REMEMBERED_PACKETS });
 
     constructor(dependencies: WorkshopReceiver.Dependencies) {
         this.dependencies = dependencies;
@@ -41,15 +46,30 @@ export class WorkshopReceiver {
     }
 
     receive(role: WorkshopHost | WorkshopGuest | undefined, reception: WorkshopTransport.Reception): void {
-        const { packet, senderId } = reception;
+        const { packet, senderId, sendNumber } = reception;
         const seat = findWorkshopSeat(this.dependencies.session, senderId);
         if (senderId === this.dependencies.own || role === undefined || !role.isConnected() || seat === undefined) {
             return;
         }
         packet.fold(
             (rejection) => this.receiveOtherBuild(role, rejection, senderId),
-            (received) => this.receivePacket(role, received, seat)
+            (received) => {
+                if (received.directorEpoch === role.director.epoch && this.isFirstCopy(senderId, sendNumber)) {
+                    this.receivePacket(role, received, seat);
+                }
+            }
         );
+    }
+
+    /** The host answers what it receives, so the second copy of a packet would cost a second answer. */
+    private isFirstCopy(senderId: string, sendNumber: number | undefined): boolean {
+        if (sendNumber === undefined) {
+            return true;
+        }
+        const packet = JSON.stringify([senderId, sendNumber]);
+        const isFirst = !this.taken.isKnown(packet);
+        this.taken.note(packet);
+        return isFirst;
     }
 
     private receivePacket(
@@ -57,11 +77,8 @@ export class WorkshopReceiver {
         packet: WorkshopPacket,
         seat: GroupPresenceSession
     ): void {
-        if (packet.directorEpoch !== role.director.epoch) {
-            return;
-        }
         if (packet.type === 'incompatible') {
-            if (packet.recipient === this.dependencies.own && seat.sessionId === role.director.sessionId) {
+            if (seat.sessionId === role.director.sessionId) {
                 this.dependencies.events.showIncompatible();
             }
         }

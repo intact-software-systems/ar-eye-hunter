@@ -94,15 +94,23 @@ export function isRoomReachable(roomRef: GroupRef) {
     return rallar.ws.status().isOpen && rallar.director.status(roomRef).isFresh;
 }
 
-export function resolvePrincipal(roomRef: GroupRef, sessionId: string) {
+function readActiveSessions(roomRef: GroupRef) {
     const room = rallar.rooms.state().currentRoom;
     if (!room || !isSameGroupRef(room.group, roomRef)) {
-        return;
+        return [];
     }
-    return room.activeSessions.find((session) =>
-        session.sessionId === sessionId && session.status === 'active' && isSameGroupRef(session, roomRef)
-    )?.principalId;
+    return room.activeSessions.filter((session) => session.status === 'active' && isSameGroupRef(session, roomRef));
 }
+
+export function resolvePrincipal(roomRef: GroupRef, sessionId: string) {
+    return readActiveSessions(roomRef).find((session) => session.sessionId === sessionId)?.principalId;
+}
+
+/** Everyone else this page knows in the room. */
+export function readOtherSessionIds({ roomRef, own }: RoomIdentity) {
+    return readActiveSessions(roomRef).map((session) => session.sessionId).filter((id) => id !== own);
+}
+
 export async function disconnectRoom() {
     try {
         const room = rallar.rooms.state().currentRoom;

@@ -1,3 +1,4 @@
+import type { GroupRef } from '@shared/api/group-types.ts';
 import Ajv from 'ajv';
 
 import { AREA, MAX_DEPTH, type SceneHit } from '../../drawing/extrusion.ts';
@@ -100,6 +101,8 @@ export type Signal =
     };
 export type Cursor = Extract<Signal, { kind: 'cursor'; }>;
 export interface Transmission {
+    /** A direct link between two browsers does not tell which room a signal is for. */
+    readonly roomRef: GroupRef;
     readonly epoch: number;
     readonly recipient: string;
     readonly seq: number;
@@ -192,6 +195,7 @@ function quickMessage(kind: 'quick' | 'announcement') {
     ];
 }
 export const isTransmission = validator.compile<Transmission>(fields({
+    roomRef: fields({ applicationId: id, workspaceId: id, groupId: id }),
     epoch: seq,
     recipient: id,
     seq,

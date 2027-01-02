@@ -8,6 +8,7 @@ import {
     sameRoster,
     validateCheckpointProposal
 } from './checkpoint-policy.ts';
+import { EarlyAcknowledgements } from './early-acknowledgements.ts';
 import { isShownStateAhead } from './is-shown-state-ahead.ts';
 import {
     canHostGoOnFrom,
@@ -68,6 +69,7 @@ export class TownMatchCheckpoints {
     private authority: TownMatchAuthority;
     private pending: TownMatchCheckpoints.Pending | undefined;
     private committed: TownCheckpoint | undefined;
+    private readonly earlyAcknowledgements = new EarlyAcknowledgements();
     private recoverySessions = new Set<string>();
     private recoveryRequired = false;
     private retainedProposals: readonly TownCheckpoint[] = [];
@@ -120,7 +122,8 @@ export class TownMatchCheckpoints {
             return decision;
         }
         this.retainPendingProposal();
-        this.pending = { checkpoint, acknowledgements: [], commitReceived: false };
+        const acknowledgements = this.earlyAcknowledgements.getSessionIds(checkpoint);
+        this.pending = { checkpoint, acknowledgements, commitReceived: false };
         return Either.ofRight(true);
     }
 
@@ -132,6 +135,7 @@ export class TownMatchCheckpoints {
             return Either.ofRight(false);
         }
         if (!this.pending || !sameCheckpoint(this.pending.checkpoint, checkpoint)) {
+            this.earlyAcknowledgements.note(senderId, checkpoint);
             return Either.ofLeft('The acknowledgement does not name the outstanding checkpoint.');
         }
         this.pending = {
@@ -174,6 +178,7 @@ export class TownMatchCheckpoints {
         this.waitForReports.restart();
         this.authority = authority;
         this.retainPendingProposal();
+        this.earlyAcknowledgements.clear();
         this.recoverySessions.clear();
         this.recoveryCheckpoint = this.recoveryCheckpoint ?? this.committed;
         this.recoveryCommitWitness = false;
