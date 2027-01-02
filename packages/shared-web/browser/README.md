@@ -626,8 +626,9 @@ Message ownership is concentrated under [`messages/`](./messages/):
     acknowledgement, a message sent after a pause still says its predecessor can arrive for 500 ms: a receiver
     that never gets that predecessor waits that long for it, and one whose first message it is waits its entry
     window. Nothing is stored, so order restarts at a reload. A listener that
-    never settles stops the later turns of its own stream, and, as a listener of any channel does, the deliveries
-    of the carrier its message came over; a stream that arrives over the other carrier goes on.
+    never settles stops the later turns of its own stream, and, as a listener of any channel that is not `live` does,
+    the deliveries of the carrier its message came over; a stream that arrives over the other carrier goes on. Live
+    values reach the sorter as they arrive (D1527), so there it stops its own stream only.
   - **First consumer.** The director relay's output type is edge-ordered.
     [BrowserDirectorOutputChannels](./director/browser-director-output-channels.ts), one per page, declares each
     relay's output channel with no room and `orderGapWaitMs` 3 000 ms, and fans each gap out to every live relay on

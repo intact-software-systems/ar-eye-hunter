@@ -40,18 +40,6 @@ export default defineConfig({
         ...(privateGames || publicGames
             ? [
                 {
-                    stderr: 'ignore' as const,
-                    cwd: publicGames ? '../rallar-cards' : '../rallar-game-night/mixed',
-                    command: publicGames ? 'npm run dev:api' : 'bun run --no-env-file serve-mixed-api.ts',
-                    url: 'http://127.0.0.1:18381/api/config',
-                    timeout: 120000
-                },
-                {
-                    cwd: '../rallar-cards',
-                    command: 'vite build && vite preview --host 127.0.0.1 --port 5381 --strictPort',
-                    url: 'http://127.0.0.1:5381'
-                },
-                {
                     cwd: '../rallar-party',
                     stderr: 'ignore' as const,
                     command: 'npm run dev:api',

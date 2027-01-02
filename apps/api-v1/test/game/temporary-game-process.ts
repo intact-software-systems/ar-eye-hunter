@@ -4,11 +4,14 @@ import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts'
 import { isTemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 import { randomBytes } from 'node:crypto';
 
-import { eightsGame } from '../../../rallar-cards/server/eights-game.ts';
-import { heartsGame } from '../../../rallar-cards/server/hearts-game.ts';
-import { createTemporaryGameEnvironment } from '../../src/game/temporary-game-environment.ts';
+import { sketchGame } from '../../../rallar-party/server/sketch-game.ts';
+import { triviaGame } from '../../../rallar-party/server/trivia-game.ts';
+import {
+    createTemporaryGameEnvironment,
+    temporaryPlayerRoomPolicy
+} from '../../src/game/temporary-game-environment.ts';
 
-const CARDS_ROOT = new URL('../../../rallar-cards', import.meta.url).pathname;
+const PARTY_ROOT = new URL('../../../rallar-party', import.meta.url).pathname;
 const START_POLL_MS = 100;
 
 export interface TemporaryGameProcess {
@@ -21,13 +24,13 @@ export interface TemporaryGameGuest {
     readonly headers: Readonly<Record<string, string>>;
 }
 
-/** The entry that serves the card games, with publications, on the in-memory profile and no env files. */
+/** The entry that serves Trivia, with publications, and Sketch on the in-memory profile and no env files. */
 export async function startTemporaryGameProcess(): Promise<TemporaryGameProcess> {
     const port = readFreePort();
     const baseUrl = `http://127.0.0.1:${port}`;
     const child = Bun.spawn({
         cmd: [process.execPath, '--no-env-file', 'run', 'server/api.ts'],
-        cwd: CARDS_ROOT,
+        cwd: PARTY_ROOT,
         stdin: 'ignore',
         stdout: 'ignore',
         stderr: 'inherit',
@@ -36,7 +39,11 @@ export async function startTemporaryGameProcess(): Promise<TemporaryGameProcess>
             ...createTemporaryGameEnvironment({
                 origin: baseUrl,
                 port,
-                rooms: [heartsGame, eightsGame].map(({ binding }) => ({ binding, capacity: 4 }))
+                bindings: [triviaGame.binding, sketchGame.binding],
+                roomPoliciesByApplication: {
+                    [triviaGame.binding.applicationId]: temporaryPlayerRoomPolicy(6),
+                    [sketchGame.binding.applicationId]: temporaryPlayerRoomPolicy(2)
+                }
             })
         }
     });
@@ -50,7 +57,7 @@ export async function startTemporaryGameProcess(): Promise<TemporaryGameProcess>
 }
 
 export async function createTemporaryGameGuest(baseUrl: string): Promise<TemporaryGameGuest> {
-    const { applicationId, workspaceId } = heartsGame.binding;
+    const { applicationId, workspaceId } = triviaGame.binding;
     const roomsPath = `/api/state/apps/${applicationId}/workspaces/${workspaceId}/temporary-rooms`;
     const response = await fetch(baseUrl + toApiMutationRequestPath(roomsPath, crypto.randomUUID()), {
         method: 'POST',

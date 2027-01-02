@@ -393,7 +393,8 @@ of 30 the server took 1 to 8 ms to pass one on in the median, against 30 to 65 m
 ([D1426](decisions/alm/d1426.md#d1426)). `best-effort` alone is no such level: it asks for no receipt, but its message still
 passes the page's outbox and the server's inbox, where a fast one passes neither. Between two pages in Chromium that was 29
 to 36 ms against 4 to 5 ms. Only the values of a `live` channel skip the server's inbox too, on every topic and without a
-permission ([D1521](decisions/alm/d1521.md#d1521)).
+permission ([D1521](decisions/alm/d1521.md#d1521)). The recipient's page hands them on as they arrive as well, over WebSocket and RTC, so a
+`live` listener too can be called again while an earlier call still runs ([D1527](decisions/alm/d1527.md#d1527)).
 
 - **The topic's name allows it.** An app turns the level on for a topic it makes up by starting the id with `room.fast.` or
   `app.fast.`. That needs no setting and no restart ([D1522](decisions/alm/d1522.md#d1522)). The name says that any member may

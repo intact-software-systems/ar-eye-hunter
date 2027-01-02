@@ -16,7 +16,6 @@ import type { PublicGame } from '../../../scripts/public-apps/read-public-games.
 import { FavoriteProfile } from './favorite-scope.ts';
 
 const localGames = new Map([
-    ['rallar-cards/hearts', { applicationId: 'rallar-cards', workspaceId: 'default', origin: 'http://127.0.0.1:5381' }],
     ['rallar-party/trivia', { applicationId: 'rallar-party', workspaceId: 'default', origin: 'http://127.0.0.1:5282' }]
 ]);
 

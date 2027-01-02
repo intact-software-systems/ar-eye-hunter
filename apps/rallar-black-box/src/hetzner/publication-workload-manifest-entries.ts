@@ -1,5 +1,9 @@
 import type { AlmConformanceCarrier } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import {
+    computePublicationWorkloadArrivalWaves,
+    type PublicationWorkloadArrivalWaves
+} from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/arrival/validate-publication-workload-arrival.ts';
+import {
     createPublicationWorkloadRecipes,
     resolvePublicationWorkloadPrincipals,
     type PublicationWorkloadRecipes
@@ -70,6 +74,7 @@ export const PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT: PublicationWorkloadPoi
         minReceiveRatio: 0.95,
         minSendSuccessRatio: 0.95,
         readyTimeoutMs: 45_000,
+        arrival: { kind: 'together' },
         loss: { kind: 'none' },
         churn: { kind: 'none' },
         topic: { kind: 'granted', unsubscribedHolderCount: 1, nonHolderCount: 1 },
@@ -112,6 +117,7 @@ const FIRST_RUNG_PARAMETERS: Omit<PublicationWorkloadParameters, 'carrier' | 'lo
     minReceiveRatio: 0.95,
     minSendSuccessRatio: 0.95,
     readyTimeoutMs: 45_000,
+    arrival: { kind: 'together' },
     churn: { kind: 'none' },
     topic: { kind: 'room' },
     subscriberAlmDiagnostics: 'admissions',
@@ -175,6 +181,14 @@ const LARGE_ROOM_WS_SIZES = [
     { orderIndex: 36, participantCount: 100 }
 ] as const;
 
+/** The subscribers of a large room arrive in waves, and each request of a room join may be asked again after a 503. */
+const LARGE_ROOM_ARRIVAL: PublicationWorkloadArrivalWaves = {
+    kind: 'waves',
+    size: 15,
+    intervalMs: 12_000,
+    roomJoinAttempts: 4
+};
+
 /**
  * The hosted points of the family. A point of several rooms gives the rooms after the manifest's group in
  * `metadata.furtherRooms`, which the materializer moves with the group and the judge reads. A granted point's grantees are
@@ -226,11 +240,18 @@ function toLargeRoomWsHostedPoint(orderIndex: number, participantCount: number):
         point: {
             name: `large-room-${participantCount}-ws`,
             description: `One room of ${participantCount} on ws, in steady state, on the API's default topology, ` +
-                'which its owner checks before the first frame.',
+                'which its owner checks before the first frame. Its subscribers connect ' +
+                `${LARGE_ROOM_ARRIVAL.size} at a time, ${
+                    LARGE_ROOM_ARRIVAL.intervalMs / 1_000
+                } s apart, and the wait ` +
+                `for all to be connected is ${toArrivalSpreadMs(participantCount) / 1_000} s longer for it. ` +
+                `Each request of a room join that the server answers 503 is asked again with the same request id, ` +
+                `${LARGE_ROOM_ARRIVAL.roomJoinAttempts} times in all at most; the verdict states every 503.`,
             parameters: {
                 ...FIRST_RUNG_PARAMETERS,
                 participantCount,
                 carrier: 'ws',
+                arrival: LARGE_ROOM_ARRIVAL,
                 loss: { kind: 'none' },
                 topology: {
                     kind: 'stated',
@@ -241,6 +262,12 @@ function toLargeRoomWsHostedPoint(orderIndex: number, participantCount: number):
         },
         apiReplicaFault: null
     };
+}
+
+/** From the first wave to the last. */
+function toArrivalSpreadMs(participantCount: number): number {
+    const subscriberCount = participantCount - FIRST_RUNG_PARAMETERS.publisherCount;
+    return computePublicationWorkloadArrivalWaves(LARGE_ROOM_ARRIVAL, subscriberCount).at(-1)!.delayMs;
 }
 
 function toFirstRungHostedPoint(

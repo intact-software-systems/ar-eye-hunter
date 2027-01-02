@@ -11,6 +11,7 @@ import { computeRoomMoveListChange } from '@shared/api/room-move-lists/compute-r
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { toRoomMoveList, type RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import { toRoomShare, type RoomShare, type RoomSharesRecord } from '@shared/api/room-move-lists/room-shares.ts';
 
 import { createManualTimers } from '../../../../shared/resilience/manual-timers.ts';
 import { COURT_MATCH_ID, toCourtRoomSnapshot } from '../../../../shared/to-court-room-snapshot.ts';
@@ -32,6 +33,16 @@ const EXHAUSTED = {
 };
 const COURT = toCourtRoomSnapshot(createGroupSnapshotFixture({ ...ROOM, sessionIds: PLAYERS }));
 
+/** A room that plays match after match, with a seat for each player and one person who only watches. */
+export function toPrivateRoomSnapshot(players: readonly string[], watcher: string): GroupSnapshot {
+    const snapshot = createGroupSnapshotFixture({ ...ROOM, sessionIds: [...players, watcher] });
+    return {
+        ...snapshot,
+        group: { ...snapshot.group, maxMembers: players.length },
+        members: snapshot.members.map((member) => member.principalId === watcher ? { ...member, role: 'spectator' } : member)
+    };
+}
+
 /** The seat of the first `won` move ranks first. */
 export function rankWinner(moves: readonly RoomMoveList.Move[]): readonly number[] | null {
     const winner = moves.find(({ value }) => value === 'won')?.seat;
@@ -49,13 +60,16 @@ class MatchPage {
     connection: 'answers' | 'loses-answers' | 'unreachable' | 'exhausts-retries' = 'answers';
     /** While set, the server's answers wait for it. */
     heldAnswer: Promise<void> | null = null;
+    /** How often this page asked for its share. */
+    shareReads = 0;
     hearsNotices = true;
     private readonly name: string;
     private readonly court: SimulatedCourt;
     private listener: ((update: RoomMoveListPlace.Update) => void) | null = null;
     private seen = 0;
+    private seenOpenedAtEpochMs = 0;
 
-    constructor(court: SimulatedCourt, name: string, computeRanks: RoomMatchRules['computeRanks']) {
+    constructor(court: SimulatedCourt, name: string, rules: Omit<RoomMatchRules, 'rulesId'>) {
         this.court = court;
         this.name = name;
         this.match = new RallarRoomMatch({
@@ -69,13 +83,17 @@ class MatchPage {
                 this.roomListeners.add(listener);
                 return () => this.roomListeners.delete(listener);
             }
-        }, { matchId: COURT_MATCH_ID, rulesId: 'rules@1', computeRanks });
+        }, { rulesId: 'rules@1', ...rules });
     }
 
     /** What this page lacks of the list, as a page reads it after a notice. */
     read(): void {
         const { record, moves } = this.court;
         if (this.isSocketOpen && this.listener) {
+            if (record && record.openedAtEpochMs !== this.seenOpenedAtEpochMs) {
+                this.seen = 0;
+                this.seenOpenedAtEpochMs = record.openedAtEpochMs;
+            }
             this.listener({
                 status: 'current',
                 place: 'server',
@@ -97,13 +115,19 @@ class MatchPage {
         this.read();
     }
 
-    private toList(): Pick<RallarRoomMoveList, 'open' | 'append' | 'report' | 'watch' | 'close'> {
+    private toList(): RallarRoomMatch.Dependencies['list'] {
         const change = async ({ requestId, signal: _signal, ...fields }: { readonly requestId: string; readonly signal?: AbortSignal; }) =>
             this.court.change(this, { by: this.name, requestId, change: fields as RoomMoveListChange });
         return {
             open: change as RallarRoomMoveList['open'],
             append: change as RallarRoomMoveList['append'],
+            deal: change as RallarRoomMoveList['deal'],
+            pass: change as RallarRoomMoveList['pass'],
             report: change as RallarRoomMoveList['report'],
+            readShare: (deal) => {
+                this.shareReads += 1;
+                return this.court.readShare(this, this.name, deal);
+            },
             watch: (listener) => {
                 this.listener = listener;
                 this.court.timers.schedule(() => this.read(), 10);
@@ -120,27 +144,37 @@ interface SentChange {
     readonly change: RoomMoveListChange;
 }
 
-/** An event's court room and its list on the server, which decides by the server's own rule. */
+/** A room, by default an event's court, and its list on the server, which decides by the server's own rule. */
 export class SimulatedCourt {
     readonly timers = createManualTimers(1_000);
     readonly sent: SentChange[] = [];
     record: RoomMoveListRecord | null = null;
     moves: RoomMoveList.Move[] = [];
+    /** The server's shares by the number of their deal. Dealt values go out in the order they were asked. */
+    readonly shares = new Map<number, RoomSharesRecord>();
+    private readonly room: GroupSnapshot;
     private readonly pages = new Map<string, MatchPage>();
     private readonly answers = new Map<string, RoomMoveListChange.Outcome>();
     private readonly exhaustedRequestIds = new Set<string>();
 
-    /** The room with the sessions of the open pages, which renew their leases. */
-    get snapshot(): GroupSnapshot {
-        const activeSessions = COURT.activeSessions.filter(({ principalId }) => {
-            const page = this.pages.get(principalId);
-            return page?.isPresent && page.isSocketOpen;
-        });
-        return { ...COURT, activeSessions: activeSessions.map((session) => ({ ...session, expiresAtEpochMs: this.timers.nowMs() + LEASE_MS })) };
+    constructor(room: GroupSnapshot = COURT) {
+        this.room = room;
     }
 
-    open(name: string, computeRanks: RoomMatchRules['computeRanks'] = rankWinner): MatchPage {
-        const page = new MatchPage(this, name, computeRanks);
+    /** The room with the sessions of the open pages, which renew their leases. */
+    get snapshot(): GroupSnapshot {
+        const activeSessions = this.room.activeSessions.filter(({ principalId }) => this.pages.get(principalId)?.isSocketOpen);
+        return { ...this.room, activeSessions: activeSessions.map((session) => ({ ...session, expiresAtEpochMs: this.timers.nowMs() + LEASE_MS })) };
+    }
+
+    /** What the server knows of it, which can be more than the pages were told. */
+    private get serverSnapshot(): GroupSnapshot {
+        const { snapshot } = this;
+        return { ...snapshot, activeSessions: snapshot.activeSessions.filter(({ principalId }) => this.pages.get(principalId)?.isPresent) };
+    }
+
+    open(name: string, rules: Partial<RoomMatchRules> = {}): MatchPage {
+        const page = new MatchPage(this, name, { matchId: COURT_MATCH_ID, computeRanks: rankWinner, ...rules });
         this.pages.set(name, page);
         this.tellRoomChange();
         return page;
@@ -178,6 +212,15 @@ export class SimulatedCourt {
         }
     }
 
+    async readShare(page: MatchPage, name: string, deal: number): Promise<RoomShare> {
+        if (page.connection !== 'answers') {
+            throw new TypeError('fetch failed');
+        }
+        const share = toRoomShare(this.shares.get(deal)!, this.record!.seats.find(({ principalId }) => principalId === name)!.seat);
+        await page.heldAnswer;
+        return share;
+    }
+
     async change(page: MatchPage, sent: SentChange): Promise<RoomMoveListChange.Outcome> {
         this.sent.push(sent);
         if (page.connection === 'unreachable') {
@@ -201,13 +244,24 @@ export class SimulatedCourt {
     /** Takes a change by the server's rule, and tells every open page. */
     decide({ by, change }: Pick<SentChange, 'by' | 'change'>): RoomMoveListChange.Outcome {
         const { outcome, write } = computeRoomMoveListChange(
-            { snapshot: this.snapshot, nowEpochMs: this.timers.nowMs(), list: this.record },
+            {
+                snapshot: this.serverSnapshot,
+                nowEpochMs: this.timers.nowMs(),
+                list: this.record,
+                hidden: { shuffled: change.action === 'deal' ? change.values : null, shares: this.shares.get(resolveNamedDeal(change)) ?? null }
+            },
             { roomRef: ROOM, principalId: by, sessionId: by },
             change
         );
         if (write) {
             this.record = write.list;
-            this.moves = write.move ? [...this.moves, write.move] : this.moves;
+            this.moves = write.move ? [...this.moves, write.move] : change.action === 'open' ? [] : this.moves;
+            if (change.action === 'open') {
+                this.shares.clear();
+            }
+            if (write.shares) {
+                this.shares.set(write.shares.deal, write.shares);
+            }
             this.timers.schedule(() => [...this.pages.values()].filter((page) => page.hearsNotices).forEach((page) => page.read()), 10);
         }
         return outcome;
@@ -216,4 +270,8 @@ export class SimulatedCourt {
     private tellRoomChange(): void {
         this.pages.forEach(({ roomListeners }) => roomListeners.forEach((listener) => listener()));
     }
+}
+
+function resolveNamedDeal(change: RoomMoveListChange): number {
+    return change.action === 'pass' ? change.deal : change.action === 'append' ? change.proof?.deal ?? 0 : 0;
 }

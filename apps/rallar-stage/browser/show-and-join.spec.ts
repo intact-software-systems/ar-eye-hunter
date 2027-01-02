@@ -82,6 +82,25 @@ test('a reload of the host continues the same show', async ({ browser }) => {
     await expect(screen.getByText('After the reload')).toBeVisible();
 });
 
+test('the host reads what the big screen shows before the first line, and that a reloaded page does not know who is here', async ({ browser }) => {
+    const host = await openShow(browser, 'Slow reload');
+    await joinAs(browser, host, 'Ada');
+    await expect(host.getByLabel('On the big screen now')).toHaveText('The join code');
+    // The host's page is no big screen: its label is no large text that moves.
+    await expect(host.getByText('On the big screen now')).toHaveCSS('font-weight', '400');
+    await expect(host.getByText('In the room: 1')).toBeVisible();
+    const server = Promise.withResolvers<void>();
+    await host.route(({ pathname }) => pathname.startsWith('/api/'), async (route) => {
+        await server.promise;
+        await route.continue();
+    });
+    await host.reload();
+    await expect(host.getByText('Shown as soon as this page is connected.')).toBeVisible();
+    await expect(host.getByText('Nobody yet')).toBeHidden();
+    server.resolve();
+    await expect(host.getByText('In the room: 1')).toBeVisible();
+});
+
 test('another tab of the host takes the show over, and the first tab can take it back', async ({ browser }) => {
     const first = await openShow(browser, 'Two tabs');
     const guest = await joinAs(browser, first, 'Ada');
@@ -151,6 +170,15 @@ test('a guest cannot send on the show', async ({ browser }) => {
     await expect(screen.getByText('The next line')).toBeVisible();
     await expect(guest.getByText('The next line')).toBeVisible();
     await expect(screen.getByRole('heading', { name: 'Forged line' })).toBeVisible();
+});
+
+test('a double click on the end asks and ends nothing', async ({ browser }) => {
+    const host = await openShow(browser, 'Double click');
+    await host.getByRole('button', { name: 'End the show' }).dblclick();
+    await expect(host.getByText('Ending the show…')).toBeHidden();
+    await putOnScreen(host, 'We go on');
+    await expect(host.getByLabel('On the big screen now')).toHaveText('We go on');
+    await expect(host.getByRole('button', { name: 'End the show' })).toBeVisible();
 });
 
 test('everyone sees that the show has ended, also a guest who was away', async ({ browser }) => {

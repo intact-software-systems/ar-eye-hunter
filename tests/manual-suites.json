@@ -9,13 +9,13 @@
     "paths": ["apps/rallar-game-night/mixed"],
     "owner": "Knut-Helge Vik",
     "command": "npm run test:mixed -w rallar-game-night",
-    "reason": "This six-player suite runs Game Night, Table, Cards and Party on four independent origins against one local API with a fixed Hearts deal."
+    "reason": "This six-player suite runs Game Night, Table, Cards and Party on four independent origins against one local API, with a Hearts match to its end."
   },
   {
     "paths": ["apps/rallar-stage/browser"],
     "owner": "Knut-Helge Vik",
     "command": "npm run test:browser -w rallar-stage",
-    "reason": "This manual browser suite runs Rallar Stage against a local API that declares its granted topic, with a host, a big screen and guests who have no account."
+    "reason": "This manual browser suite runs Rallar Stage against a local API, with a host, a big screen and guests who have no account."
   },
   {
     "paths": ["tests/playwright/game-assets"],
@@ -36,7 +36,7 @@
     "paths": ["apps/rallar-cards/browser"],
     "owner": "Rallar Cards",
     "command": "npm --workspace rallar-cards run test:browser",
-    "reason": "The Hearts browser suite runs the Cards API and Vite preview with four players, one spectator and solo keyboard and touch exercises. Opt in with CARDS_RECOVERY=1 for restart and rematch or CARDS_NIGHT=1 with the Table preview for cross-origin launch, score recovery and release."
+    "reason": "The Hearts browser suite runs a local API and the Vite preview with four players, one watcher and solo keyboard and touch exercises. Four players play a match to its end and another one, through a restart of the API, a lost answer, a phone locked for 90 seconds and a reload of every page."
   },
   {
     "paths": [

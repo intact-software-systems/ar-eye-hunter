@@ -121,7 +121,10 @@ function expectPublicationWorkloadRoleMap(manifest: RallarBlackBoxDistributedRun
         const agentIdsOf = (role: string): readonly string[] => roles[`publication-workload-room-${index + 1}-${role}`] ?? [];
         return {
             publisher: agentIdsOf('publisher'),
-            subscriber: agentIdsOf('subscriber'),
+            // One role, or one for each wave the subscribers connect in.
+            subscriber: Object.entries(roles)
+                .filter(([role]) => role.startsWith(`publication-workload-room-${index + 1}-subscriber`))
+                .flatMap(([, agentIds]) => agentIds),
             'unsubscribed-holder': agentIdsOf('unsubscribed-holder'),
             'non-holder': agentIdsOf('non-holder')
         };

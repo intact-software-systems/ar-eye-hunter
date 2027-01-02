@@ -13,6 +13,7 @@ import { RESPONSE_MARGIN_MS, STATS_TIMEOUT_MS } from '../alm-conformance-budgets
 import { computeCommandsTimeoutMs } from '../cell/compute-commands-timeout-ms.ts';
 import { createAlmCohortBarrier } from '../cohort/create-alm-cohort-barrier.ts';
 import {
+    ALM_COHORT_ARRIVES_TOGETHER,
     computeAlmCohortGroupRequestTimeoutMs,
     computeAlmCohortQueuedTimeouts,
     createAlmCohortSetupCommands,
@@ -23,6 +24,10 @@ import {
 } from '../cohort/create-alm-cohort-setup-commands.ts';
 import { toAlmCohortCommandPrefix } from '../cohort/to-alm-cohort-command-prefix.ts';
 import { toPauseWait } from '../to-pause-command.ts';
+import {
+    computePublicationWorkloadArrivalWaves,
+    type PublicationWorkloadArrivalWave
+} from './arrival/validate-publication-workload-arrival.ts';
 import {
     createPublicationWorkloadClockCommands,
     type PublicationWorkloadClockCommands
@@ -85,7 +90,7 @@ export interface PublicationWorkloadRoomRecipes {
     readonly roles: readonly PublicationWorkloadRoleRecipe[];
 }
 
-/** One role's recipe and how many agents of the room run it. */
+/** One role's recipe, or one wave's of it, and how many agents of the room run it. */
 export interface PublicationWorkloadRoleRecipe {
     readonly kind: PublicationWorkloadRoleKind;
     readonly role: PublicationWorkloadRecipeRole;
@@ -102,7 +107,7 @@ export type PublicationWorkloadRoleKind = 'publisher' | 'subscriber' | 'excluded
 /**
  * A recipe of a room: one of the three kinds; for a publisher whether it writes the group or joins it, for a
  * subscriber whether it stays or churns, and for an excluded member whether it holds `subscribe` or nothing. A recipe's
- * id ends in it.
+ * id ends in it, followed by its wave where the point's subscribers connect in waves.
  */
 export type PublicationWorkloadRecipeRole =
     | 'publisher'
@@ -136,7 +141,11 @@ interface PublicationWorkloadRoom {
 /** What a role runs inside and after the cohort's setup, and how many agents of the room run it. */
 interface PublicationWorkloadRoleRecipeInput {
     readonly role: PublicationWorkloadRecipeRole;
+    /** Counted from 1; absent for a role whose agents all run one recipe. */
+    readonly waveNumber: number | undefined;
     readonly agentCount: number;
+    /** What its agents wait between the group's creation and their connect. */
+    readonly arrivalDelayMs: number;
     /** Between the cohort's entry and its gathering: the owner's read of the room's topology config, where stated. */
     readonly entrySetupCommands: readonly RallarBlackBoxTestCommand[];
     /**
@@ -284,17 +293,30 @@ function createRoomRoles(room: PublicationWorkloadRoom): readonly PublicationWor
     const windowCommands = createRoleWindowCommands(room);
     const grantedSetup = createGrantedSetupCommands(room, agentCounts);
     const latenessSetup = createLatenessSetupCommands(room.parameters);
+    const subscriberWaves = computeSubscriberWaves(room);
     return ROOM_ROLE_ORDER
         .filter((role) => agentCounts[role] > 0)
-        .map((role) =>
+        .flatMap((role) =>
+            (role === 'subscriber' ? subscriberWaves : [{ agentCount: agentCounts[role], delayMs: 0 }])
+                .map((wave, index, waves) => ({ role, wave, waveNumber: waves.length === 1 ? undefined : index + 1 }))
+        )
+        .map(({ role, wave, waveNumber }) =>
             createRoleRecipe(room, {
                 role,
-                agentCount: agentCounts[role],
+                waveNumber,
+                agentCount: wave.agentCount,
+                arrivalDelayMs: wave.delayMs,
                 entrySetupCommands: role === 'publisher' ? room.topologyCommands.config : [],
                 middleSetupCommands: [...grantedSetup[role], ...latenessSetup[RECIPE_ROLES[role].kind]],
                 windowCommands: windowCommands[role]
             })
         );
+}
+
+function computeSubscriberWaves(
+    { parameters, plan }: PublicationWorkloadRoom
+): readonly PublicationWorkloadArrivalWave[] {
+    return computePublicationWorkloadArrivalWaves(parameters.arrival, plan.stableSubscriberCount);
 }
 
 function toRoleAgentCounts(room: PublicationWorkloadRoom): Readonly<Record<PublicationWorkloadRecipeRole, number>> {
@@ -404,7 +426,10 @@ function createRoleWindowCommands(
     });
     const publisherWindow = createPublisherWindowCommands(room, lossCommands);
     const churnerCycles = parameters.churn.kind === 'cycles'
-        ? createPublicationWorkloadChurnerCycles({ cohort: toCohortInput(room, 'subscriber'), churn: parameters.churn })
+        ? createPublicationWorkloadChurnerCycles({
+            cohort: toCohortInput(room, 'subscriber', 0),
+            churn: parameters.churn
+        })
         : [];
     const completeTimeoutMs = Math.max(
         topologyCommands.readTimeoutMs + computeCommandsTimeoutMs(publisherWindow, 'the complete barrier'),
@@ -463,14 +488,18 @@ function createRoleRecipe(
     input: PublicationWorkloadRoleRecipeInput
 ): PublicationWorkloadRoleRecipe {
     const { kind, title } = RECIPE_ROLES[input.role];
+    const { role, waveNumber } = input;
     return {
         kind,
-        role: input.role,
+        role,
         agentCount: input.agentCount,
         recipe: {
             schemaVersion: 1,
-            recipeId: `${SCOPE}-room-${room.roomNumber}-${input.role}`,
-            name: `Publication workload room ${room.roomNumber} ${title}`,
+            recipeId: `${SCOPE}-room-${room.roomNumber}-${role}${
+                waveNumber === undefined ? '' : `-wave-${waveNumber}`
+            }`,
+            name: `Publication workload room ${room.roomNumber} ${title}` +
+                (waveNumber === undefined ? '' : ` wave ${waveNumber}`),
             continueOnFailure: false,
             ...(kind === 'publisher' && room.parameters.lateness.kind === 'not-measured' && room.window.kind === 'gated'
                 ? {}
@@ -513,10 +542,10 @@ function createBarrier(
  */
 function createSetupCommands(
     room: PublicationWorkloadRoom,
-    { role, entrySetupCommands, middleSetupCommands }: PublicationWorkloadRoleRecipeInput
+    { role, arrivalDelayMs, entrySetupCommands, middleSetupCommands }: PublicationWorkloadRoleRecipeInput
 ): readonly RallarBlackBoxTestCommand[] {
     const { kind, cohortRole } = RECIPE_ROLES[role];
-    const setup = createAlmCohortSetupCommands(toCohortInput(room, kind), cohortRole);
+    const setup = createAlmCohortSetupCommands(toCohortInput(room, kind, arrivalDelayMs), cohortRole);
     const commands = [
         ...(kind === 'excluded' ? [] : toClockCommands(room.parameters, kind).measure),
         ...setup.entry,
@@ -569,13 +598,22 @@ function computeRunQueuedTimeouts({ parameters, plan }: PublicationWorkloadRoom)
  * excluded member's, which its gates read, a publisher's of a point that measures its lateness, which the record reads,
  * and a subscriber's as the point states, which the verdict reads.
  */
-function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWorkloadRoleKind): AlmCohortSetupInput {
+function toCohortInput(
+    room: PublicationWorkloadRoom,
+    memberKind: PublicationWorkloadRoleKind,
+    arrivalDelayMs: number
+): AlmCohortSetupInput {
     return {
         group: room.group,
         participantCount: room.parameters.participantCount,
         readyTimeoutMs: room.parameters.readyTimeoutMs,
         queuedTimeouts: computeRunQueuedTimeouts(room),
         groupCreatedExtraWaitMs: computeGroupCreatedExtraWaitMs(room, memberKind),
+        memberArrival: room.parameters.arrival.kind === 'together' ? ALM_COHORT_ARRIVES_TOGETHER : {
+            delayMs: arrivalDelayMs,
+            lastDelayMs: Math.max(...computeSubscriberWaves(room).map(({ delayMs }) => delayMs)),
+            roomJoinAttempts: room.parameters.arrival.roomJoinAttempts
+        },
         almDiagnostics: memberKind === 'subscriber'
             ? room.parameters.subscriberAlmDiagnostics
             : memberKind === 'excluded' || room.parameters.lateness.kind === 'measured',

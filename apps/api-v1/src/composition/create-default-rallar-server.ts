@@ -26,6 +26,7 @@ import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-p
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
+import { drawForDeal } from '@shared/random/draw-for-deal.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { resolveExposedGarbageCollector } from '@shared/runtime-health/resolve-exposed-garbage-collector.ts';
 
@@ -460,7 +461,8 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         appInbox: runtime.appInbox,
         groups: runtime.topologyServices.groupStateRepository,
         moveLists,
-        nowEpochMs
+        nowEpochMs,
+        random: drawForDeal
     }, { serviceId: myServerId, finishedRetentionMs: configuration.appInbox.finishedRetentionMs });
     const { admin, crdtAdminMutations } = createDefaultApiV1AdminServices(rest);
     return createDefaultApiV1RouteInstallers({
