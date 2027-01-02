@@ -294,7 +294,7 @@ RALLAR_BLACK_BOX_ALM_CARRIERS=rtc RALLAR_BLACK_BOX_ALM_SCOPE=full npm run test:r
 A hold or a drop of the lane names a message's type or id, or ACKs. Edge delivery puts both in frames of its own, so at first
 none of them did anything. A scripted fault now meets a copy by the message in it, and a confirmation as an ACK.
 
-Scope `full`, one machine with 4 cores. Off: commits `9e91b9126` to `e0533cefb`. On: `bf7e875ba`, one run with nothing beside it. Cells that passed:
+Scope `full`, in-memory API, one machine with 4 cores. One run each on 2027-01-02 on the frozen code, with nothing beside it. Cells that passed:
 
 | Family           | `rtc`, off | `rtc`, on | `rtc-with-ws-fallback`, off | `rtc-with-ws-fallback`, on |
 | ---------------- | ---------- | --------- | --------------------------- | -------------------------- |
@@ -305,9 +305,8 @@ Scope `full`, one machine with 4 cores. Off: commits `9e91b9126` to `e0533cefb`.
 | `four-role`      | 6 of 6     | 6 of 6    | 6 of 6                      | 6 of 6                     |
 | `same-context`   | 2 of 2     | 1 of 2    | 1 of 1                      | 1 of 1                     |
 
-On, 85 of 94 and 72 of 79 passed. The cells that failed are the 11 of the table below, and no other. In the runs with the setting off the
-whole machine stood still twice for 27 s and more, and the family stopped there. The cells left over ran on their own, and count as that
-run says. The lane with the setting off did not run again on `bf7e875ba`, and neither ran since the rule for a sender that stood still changed.
+On, 85 of 94 and 72 of 79 passed. The cells that failed are the 11 of the table below, and no other. They are the same as
+at `bf7e875ba`. With the setting off every cell passed.
 
 **Repaired.** The first was found here and repaired otherwise later. Each has a test that failed before.
 
