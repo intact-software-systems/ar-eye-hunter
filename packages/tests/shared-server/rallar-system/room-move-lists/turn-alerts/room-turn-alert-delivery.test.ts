@@ -75,6 +75,17 @@ describe('an alert about a move', () => {
         expect(alerts.sent[1].topic).toBe(alerts.sent[0].topic);
     });
 
+    it('goes out for a move that named no number, as long as that move is the last one', async () => {
+        await alerts.room.setPresent('ben', false);
+        await alerts.appendFor('ada', undefined, [2]);
+        expect(await alerts.appendFor('ada', undefined, [2])).toMatchObject({ status: 'appended', move: { number: 2 } });
+        expect(await alerts.appendFor('ada', undefined, [1])).toEqual({ status: 'refused', code: 'alert-seat-invalid' });
+        passDelay();
+        await alerts.deliverAlerts();
+        expect(await readSignals()).toHaveLength(2);
+        expect(alerts.sent.map(({ endpoint }) => endpoint)).toEqual([toDevice('ben').endpoint]);
+    });
+
     it('is written once for a repeated request, and without the endpoint', async () => {
         await alerts.room.setPresent('ben', false);
         const command = alerts.room.command('ada', { action: 'append', listId: 'list-1', expectedNumber: 1, value: 0, alertSeats: [2] });

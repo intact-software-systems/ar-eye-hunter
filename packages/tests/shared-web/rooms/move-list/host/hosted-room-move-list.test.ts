@@ -30,8 +30,10 @@ describe('a list that a browser hosts', () => {
 
     it('refuses a move that asks for alerts, which only the server can send', async () => {
         const room = await openRoom(['ada', 'ben']);
-        const append = { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'x' } as const;
-        expect(await room.answer(room.browser('ada').change({ ...append, alertSeats: [2] }, 'an-alerting-request-1')))
+        const append = { action: 'append', listId: 'list-1', value: 'x', alertSeats: [2] } as const;
+        expect(await room.answer(room.browser('ada').change({ ...append, expectedNumber: 1 }, 'an-alerting-request-1')))
+            .toEqual({ status: 'refused', code: 'alerts-need-server' });
+        expect(await room.answer(room.browser('ada').change(append, 'an-alerting-request-2')))
             .toEqual({ status: 'refused', code: 'alerts-need-server' });
         expect(valuesOf(room, 'ada')).toEqual([]);
         expect(await room.answer(room.browser('ada').append(1, 'x'))).toMatchObject({ status: 'appended', move: { value: 'x' } });
