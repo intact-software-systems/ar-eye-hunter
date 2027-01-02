@@ -38,8 +38,7 @@ invitation. The platform cannot know what an app hides. So:
    process. It stores no view and does not look into it.
 3. **Viewers.** A viewer opens a read-only socket with the viewing id. It can send nothing, holds no seat and has no row in
    the database. The guest booking watch (`register-guest-booking-watch.ts`) is the pattern.
-4. **Page parts.** Shared React parts for the agreement and for the viewer, and a list of rooms whose players all chose to
-   be listed. That is a separate choice, never part of the agreement to view by link.
+4. **Page parts.** Shared React parts for the agreement and for the viewer. Any app places them; they name none.
 
 Whether the view also goes straight between browsers was put to the maintainer, who wrote: "I believe it is in Rallar's best
 interest to build both. Analyse my claim". The analysis was given. In which order to build them is asked and open. Slices 1
@@ -52,14 +51,17 @@ viewer learns the player's network address.
 
 1. Agreement: contract, service, routes, browser class, black-box recipe. Built (RM22).
 2. The view: sending, the viewers' sockets, several API processes, an end-to-end test of what a viewer receives. Built (RM23).
-3. Shared page parts and the list. Then propose the apps to the maintainer before any app changes.
-4. Remove the old publication code once no game uses it. Hearts and Trivia leave the API in their own pull requests.
+3. Page parts: the players' hook and panel, the viewer's part, and the link. Built (RM24). Then propose the apps to the
+   maintainer before any app changes.
+4. A public list of rooms to watch, if the maintainer wants it. It lets strangers find a room, so it needs its own separate
+   choice by every player, and its own limits. The question goes to the maintainer together with the choice of apps.
+5. Remove the old publication code once no game uses it. Hearts and Trivia leave the API in their own pull requests.
 
 Without a place in the order: direct viewing between browsers, if and when chosen. It needs its own connection route and its
 own agreement text, because a direct connection shows network addresses.
 
 State: slices 1 and 2 had a review on 2027-01-02. Its findings on timing, order, reads, logging and documents are repaired,
-each code fault with a test that failed before.
+each code fault with a test that failed before. Slice 3 changes no app.
 
 ## Needs the maintainer's yes
 
