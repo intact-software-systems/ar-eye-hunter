@@ -50,12 +50,14 @@ export interface RoomSharesInput {
     readonly seatCount: number;
 }
 
-/** A pass must fit a hand and leave its seat. */
+/** There is a value to give out, and a pass fits a hand and leaves its seat. */
 export function computeRoomShares(
     { roomRef, number, deal: { values, handSize, pass }, shuffled, seatCount }: RoomSharesInput
 ): Either<RoomMoveListChange.Refusal, RoomSharesRecord> {
     const handedOut = handSize * seatCount;
-    if (handedOut > values.length || pass !== null && (pass.count > handSize || pass.offset >= seatCount)) {
+    if (
+        values.length < Math.max(handedOut, 1) || pass !== null && (pass.count > handSize || pass.offset >= seatCount)
+    ) {
         return Either.ofLeft('deal-too-small');
     }
     const seats = Array.from({ length: seatCount }, (_, index) => index);

@@ -13,8 +13,7 @@ import { decodeRoomMoveListId } from './decode-room-move-list-id.ts';
 import {
     decodeRoomDeal,
     decodeRoomPass,
-    decodeRoomShareProof,
-    decodeRoomTake,
+    decodeRoomProofAndTake,
     type RoomDeal,
     type RoomPass,
     type RoomShareProof,
@@ -169,8 +168,7 @@ function decodeRoomMoveShareFacts(value: unknown): Pick<RoomMoveList.Move, 'deal
     return {
         ...(dealt === undefined ? {} : { dealt: decodeRoomDeal(dealt) }),
         ...(passed === undefined ? {} : { passed: decodeRoomPass(passed) }),
-        ...(proof === undefined ? {} : { proof: decodeRoomShareProof(proof) }),
-        ...(take === undefined ? {} : { take: decodeRoomTake(take) })
+        ...decodeRoomProofAndTake({ proof, take })
     };
 }
 

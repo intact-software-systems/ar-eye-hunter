@@ -11445,8 +11445,8 @@ components:
           required: [action, listId, expectedNumber, values, handSize, pass]
           description: >-
             Shuffles the values and gives every seat `handSize` of them. The rest is the pile. The entry may hold at most
-            4096 bytes. `deal-too-small` refuses fewer values than the hands need, and a pass of more values than a hand
-            has or to a seat that the list does not have.
+            4096 bytes. `deal-too-small` refuses a deal without values, fewer values than the hands need, and a pass of more
+            values than a hand has or to a seat that the list does not have.
           properties:
             action: { type: string, const: deal }
             listId: { $ref: '#/components/schemas/RoomMoveListId' }

@@ -12,8 +12,7 @@ import { decodeRoomMoveListId } from './decode-room-move-list-id.ts';
 import {
     decodeRoomDeal,
     decodeRoomDealTexts,
-    decodeRoomShareProof,
-    decodeRoomTake,
+    decodeRoomProofAndTake,
     type RoomDeal,
     type RoomPass,
     type RoomShareProof,
@@ -192,16 +191,10 @@ function decodeAppend(value: unknown): Omit<RoomMoveListChange.Append, 'action' 
         label: 'Room move'
     });
     requirePositiveInteger(change.expectedNumber, 'Expected room move number');
-    const proof = change.proof === undefined ? undefined : decodeRoomShareProof(change.proof);
-    const take = change.take === undefined ? undefined : decodeRoomTake(change.take);
-    if (proof !== undefined && take !== undefined && proof.deal !== take.deal) {
-        throw new TypeError('Room move names two deals');
-    }
     return {
         expectedNumber: change.expectedNumber,
         value: decodeJsonPayload(change.value, 'move'),
-        ...(proof && { proof }),
-        ...(take && { take }),
+        ...decodeRoomProofAndTake(change),
         ...(change.roll === undefined ? {} : { roll: decodeAskedRoll(change.roll) }),
         ...(change.alertSeats === undefined ? {} : { alertSeats: decodeAlertSeats(change.alertSeats) })
     };

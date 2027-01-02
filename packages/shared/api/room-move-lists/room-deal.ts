@@ -60,7 +60,21 @@ export function decodeRoomPass(value: unknown): RoomPass {
     return { deal: pass.deal };
 }
 
-export function decodeRoomTake(value: unknown): RoomTake {
+/** What one move says of its seat's share and what it takes from the pile, which both belong to one deal. */
+export function decodeRoomProofAndTake(
+    { proof, take }: { readonly proof?: unknown; readonly take?: unknown; }
+): { readonly proof?: RoomShareProof; readonly take?: RoomTake; } {
+    const facts = {
+        ...(proof === undefined ? {} : { proof: decodeRoomShareProof(proof) }),
+        ...(take === undefined ? {} : { take: decodeRoomTake(take) })
+    };
+    if (facts.proof && facts.take && facts.proof.deal !== facts.take.deal) {
+        throw new TypeError('Room move names two deals');
+    }
+    return facts;
+}
+
+function decodeRoomTake(value: unknown): RoomTake {
     const take = requireRecord(value, 'Room take');
     requireExactKeys(take, ['deal', 'count'], 'Room take');
     requirePositiveInteger(take.deal, 'Room deal number');
@@ -68,7 +82,7 @@ export function decodeRoomTake(value: unknown): RoomTake {
     return { deal: take.deal, count: take.count };
 }
 
-export function decodeRoomShareProof(value: unknown): RoomShareProof {
+function decodeRoomShareProof(value: unknown): RoomShareProof {
     const proof = requireRecord(value, 'Room share proof');
     requireExactKeys(proof, ['deal', 'holds', 'lacks'], 'Room share proof');
     requirePositiveInteger(proof.deal, 'Room deal number');

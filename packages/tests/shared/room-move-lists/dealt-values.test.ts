@@ -121,6 +121,7 @@ describe('a deal', () => {
         [
             ['fewer values than the hands need', { values: ASKED.slice(1) }],
             ['hands larger than the values', { handSize: 3 }],
+            ['no values at all, also without hands', { values: [], handSize: 0 }],
             ['a pass of more values than a hand has', { pass: { count: 3, offset: 1 } }],
             ['a pass to the seat itself', { pass: { count: 1, offset: 4 } }]
         ] as const
@@ -378,7 +379,7 @@ describe('the wire form of dealt values', () => {
         }
     });
 
-    it('reads an entry that is a deal, a pass or a move with a proof and a take, and refuses one that is two of them', () => {
+    it('reads an entry that is a deal, a pass or a move with a proof and a take of one deal, and refuses one that is two of them', () => {
         const move: RoomMoveList.Move = { number: 1, seat: 1, acceptedAtEpochMs: 2, value: null };
         const [dealt, passed, proof] = [{ values: ['a'], handSize: 1, pass: null }, { deal: 1 }, { deal: 1, holds: [], lacks: ['a'] }];
         for (const entry of [{ ...move, dealt }, { ...move, passed }, { ...move, proof }, { ...move, take }, { ...move, proof, take }]) {
@@ -386,6 +387,10 @@ describe('the wire form of dealt values', () => {
         }
         for (
             const entry of [{ ...move, dealt, passed }, { ...move, passed, proof }, { ...move, dealt, take }, { ...move, passed, take }, {
+                ...move,
+                proof,
+                take: { ...take, deal: 2 }
+            }, {
                 ...move,
                 share: ['a']
             }]
