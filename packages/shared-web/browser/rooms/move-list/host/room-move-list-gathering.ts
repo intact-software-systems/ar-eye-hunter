@@ -1,13 +1,13 @@
+import { isPresentRoomPlayer } from '@shared/api/group-presence/present-room-players.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { isPresentRoomPlayer } from '@shared/api/room-move-lists/present-room-players.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
+import { toObservedRoomPresence } from '../../../state-read/to-observed-room-presence.ts';
 import type { GroupSnapshot } from '../../room-group-state-translation.ts';
 import { joinRoomMoveListParts, type CollectedRoomMoveListPart } from './compute-room-move-list-merge.ts';
 import type { RoomMoveListCopy } from './room-move-list-copy.ts';
 import type { RoomMoveListFrame } from './room-move-list-frame.ts';
 import { toRoomMoveListRoute, type RoomMoveListLink } from './room-move-list-link.ts';
-import { toObservedRoomPresence } from './to-observed-room-presence.ts';
 
 const ASK_AGAIN_MS = 1_000;
 /** How long a new host waits for a browser that says nothing, counted from its start or the last list that came. */

@@ -1,4 +1,5 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { CommandTimedOutError } from '@shared/cache/Command.ts';
 
 import { hasApiErrorStatus, readRateLimitedMessage } from '../api/http-error.ts';
 import { isUnrequestedSessionEnd } from '../session/is-guest-seat-end.ts';
@@ -21,6 +22,9 @@ export function toSessionEndNotice(previous: AuthSession | undefined, state: Ral
 export function toRequestFailureMessage(error: Error, session: AuthSession | undefined): string {
     if (session !== undefined && session.guestRoom === undefined && hasApiErrorStatus(error, 401)) {
         return SESSION_ENDED;
+    }
+    if (error instanceof CommandTimedOutError) {
+        return 'The server did not answer in time.';
     }
     return readRateLimitedMessage(error) ?? error.message;
 }

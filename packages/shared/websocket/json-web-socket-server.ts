@@ -53,6 +53,8 @@ export namespace ConnectionContext {
          */
         acceptsInbound?(message: ALMessage): Promise<boolean>;
         send(text: string): number;
+        /** The bytes sent and not yet taken by the connection, where the runtime tells. */
+        getBufferedAmount?(): number;
         close(code?: number, reason?: string): void;
     }
 

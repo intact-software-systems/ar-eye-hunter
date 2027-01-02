@@ -3,7 +3,7 @@ import type { GroupMember } from '@shared/api/group-types.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { MOVE_LIST_ROOM } from '../room-move-list-fixture.ts';
+import { PLAYERS_ROOM } from '../../room-players/room-players-fixture.ts';
 import { createRoomTurnAlertFixture, toDevice, type RoomTurnAlertFixture } from './room-turn-alert-fixture.ts';
 
 let alerts: RoomTurnAlertFixture;
@@ -13,7 +13,7 @@ beforeEach(async () => {
 afterEach(async () => await alerts.room.storage.close());
 
 async function readConsentRevisions(): Promise<readonly number[]> {
-    const stored = await alerts.room.turnAlerts.readRoom(MOVE_LIST_ROOM);
+    const stored = await alerts.room.turnAlerts.readRoom(PLAYERS_ROOM);
     return stored.flatMap(({ value }) => value.devices.map(({ revision }) => revision));
 }
 
@@ -37,7 +37,7 @@ it('withdraws only the caller\'s own device', async () => {
 });
 
 it('enables a guest like an account, until the guest\'s time in the room is over', async () => {
-    const ben = (await alerts.room.groups.findMember({ ...MOVE_LIST_ROOM, principalId: 'ben' }))!;
+    const ben = (await alerts.room.groups.findMember({ ...PLAYERS_ROOM, principalId: 'ben' }))!;
     const seat = async (admittedAtEpochMs: number) =>
         await alerts.room.groups.putMember({
             ...ben,

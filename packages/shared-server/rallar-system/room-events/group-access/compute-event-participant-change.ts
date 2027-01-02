@@ -1,4 +1,11 @@
-import type { GroupMutationComputed } from '../../group-state/mutation/group-mutation-contracts.ts';
+import type { Group, GroupMember } from '@shared/api/group-types.ts';
+
+import type {
+    GroupMutationCommand,
+    GroupMutationComputed,
+    GroupMutationDomainWrite,
+    GroupMutationFacts
+} from '../../group-state/mutation/group-mutation-contracts.ts';
 import {
     computeDepartureGrantEffects,
     computeMembershipSubscriptionEffects
@@ -26,27 +33,9 @@ export function computeEventParticipantChange(
     const guestCourtOwner = courtOwner && input.after.guestHosted &&
         (change.kind === 'admit' ? input.actorGuestLease !== undefined : read.targetMember?.guestLease !== undefined);
     if (courtOwner && !guestCourtOwner) {
-        const group = { ...stored, eventRoom: { ...binding, organizerPlaying: change.kind === 'admit' } };
-        if (change.kind === 'admit') {
-            return publishEventGroup(data, group);
-        }
-        if (!read.targetMember) {
-            throw new TypeError('Event court organizer is missing.');
-        }
-        // The organizer retains ownership, but releasing its playing seat revokes the current court sessions.
-        const departed = createUpsertGroupMember({
-            command,
-            facts,
-            existing: read.targetMember,
-            role: 'owner',
-            status: 'left',
-            invitedByPrincipalId: null,
-            invitationExpiresAtEpochMs: null
-        });
-        return publishEventGroup(data, group, {
-            presenceAdmission: computeMemberPresenceAdmission({ read, facts, members: [departed] }),
-            publicationGrantEffects: computeDepartureGrantEffects(read, departed),
-            subscriptionEffects: computeMembershipSubscriptionEffects(data.ref, read, departed)
+        return computeCourtOrganizerChange(change, data, {
+            ...stored,
+            eventRoom: { ...binding, organizerPlaying: change.kind === 'admit' }
         });
     }
     if (change.kind === 'release' && read.targetMember?.status !== 'active') {
@@ -73,15 +62,7 @@ export function computeEventParticipantChange(
         ? administrativeOwner
         : base;
     const departingPlayer = guestCourtOwner && change.kind === 'release'
-        ? createUpsertGroupMember({
-            command,
-            facts,
-            existing: base,
-            role: 'owner',
-            status: 'left',
-            invitedByPrincipalId: null,
-            invitationExpiresAtEpochMs: null
-        })
+        ? toDepartedOwner(command, facts, base)
         : undefined;
     return computeGroupMembershipWrite({
         command,
@@ -90,19 +71,66 @@ export function computeEventParticipantChange(
         members: [member],
         eventMembership: {
             ...(guestCourtOwner && { organizerPlaying: change.kind === 'admit', departingPlayer }),
-            transport: lease && transport
-                ? {
-                    ...transport,
-                    guestRoom: data.ref,
-                    clientId: change.principal,
-                    username: change.principal,
-                    issuedAtEpochMs: lease.admittedAtEpochMs,
-                    expiresAtEpochMs: lease.expiresAtEpochMs
-                }
-                : undefined
+            transport: toGuestTransportSession(data, change.principal, { lease, transport })
         },
         eventType: status === 'active' ? 'member-joined' : status === 'left' ? 'member-left' : 'member-banned',
         publicationGrantEffects: computeDepartureGrantEffects(read, departingPlayer ?? member),
         subscriptionEffects: computeMembershipSubscriptionEffects(data.ref, read, departingPlayer ?? member)
     });
+}
+
+/** The organizer retains ownership, but releasing its playing seat ends its stay as a player and its court sessions. */
+function computeCourtOrganizerChange(
+    change: Extract<RoomChange, { principal: string; }>,
+    data: RoomChangeRead,
+    group: Group
+): GroupMutationComputed {
+    const { command, read, facts } = data;
+    if (change.kind === 'admit') {
+        return publishEventGroup(data, group);
+    }
+    if (!read.targetMember || command.operation !== 'upsertMember') {
+        throw new TypeError('Event court organizer is missing.');
+    }
+    const departed = toDepartedOwner(command, facts, read.targetMember);
+    return publishEventGroup(data, group, {
+        members: [{ ...read.targetMember, updated: departed.updated }],
+        presenceAdmission: computeMemberPresenceAdmission({ read, facts, members: [departed] }),
+        publicationGrantEffects: computeDepartureGrantEffects(read, departed),
+        subscriptionEffects: computeMembershipSubscriptionEffects(data.ref, read, departed)
+    });
+}
+
+/** The owner as a player who has left. The stored owner stays active. */
+function toDepartedOwner(
+    command: Extract<GroupMutationCommand, { operation: 'upsertMember'; }>,
+    facts: GroupMutationFacts,
+    existing: GroupMember
+): GroupMember {
+    return createUpsertGroupMember({
+        command,
+        facts,
+        existing,
+        role: 'owner',
+        status: 'left',
+        invitedByPrincipalId: null,
+        invitationExpiresAtEpochMs: null
+    });
+}
+
+function toGuestTransportSession(
+    { ref }: RoomChangeRead,
+    principalId: string,
+    { lease, transport }: ReturnType<typeof eventParticipantLease>
+): GroupMutationDomainWrite['guestTransportSession'] {
+    return lease && transport
+        ? {
+            ...transport,
+            guestRoom: ref,
+            clientId: principalId,
+            username: principalId,
+            issuedAtEpochMs: lease.admittedAtEpochMs,
+            expiresAtEpochMs: lease.expiresAtEpochMs
+        }
+        : undefined;
 }

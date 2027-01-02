@@ -110,6 +110,24 @@ const entries = [
         brotliBudgetKiB: budgetsKiB['browser/rooms/move-list/rallar-room-move-list.ts']
     },
     {
+        label: 'browser/rooms/viewing/rallar-room-view-sender.ts',
+        entry: 'packages/shared-web/browser/rooms/viewing/rallar-room-view-sender.ts',
+        output: 'rallar-room-view-sender.min.js',
+        brotliBudgetKiB: budgetsKiB['browser/rooms/viewing/rallar-room-view-sender.ts']
+    },
+    {
+        label: 'browser/rooms/viewing/rallar-room-viewer.ts',
+        entry: 'packages/shared-web/browser/rooms/viewing/rallar-room-viewer.ts',
+        output: 'rallar-room-viewer.min.js',
+        brotliBudgetKiB: budgetsKiB['browser/rooms/viewing/rallar-room-viewer.ts']
+    },
+    {
+        label: 'browser/rooms/viewing/rallar-room-viewing.ts',
+        entry: 'packages/shared-web/browser/rooms/viewing/rallar-room-viewing.ts',
+        output: 'rallar-room-viewing.min.js',
+        brotliBudgetKiB: budgetsKiB['browser/rooms/viewing/rallar-room-viewing.ts']
+    },
+    {
         label: 'browser/rooms/directory/rallar-room-directory.ts',
         entry: 'packages/shared-web/browser/rooms/directory/rallar-room-directory.ts',
         output: 'rallar-room-directory.min.js',

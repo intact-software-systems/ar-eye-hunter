@@ -1,3 +1,4 @@
+import { decodeAppChosenId } from '../../encoding/decode-app-chosen-id.ts';
 import type { ApiJsonValue } from '../api-json-value.ts';
 import {
     requireEpoch,
@@ -8,7 +9,6 @@ import {
     requireRecord
 } from '../exact-object-decoding.ts';
 import { assertValidRallarJsonPayload } from '../rallar-validation.ts';
-import { decodeRoomMoveListId } from './decode-room-move-list-id.ts';
 import {
     decodeRoomDeal,
     decodeRoomDealTexts,
@@ -131,7 +131,7 @@ export const ROOM_MOVE_LIST_REFUSALS = [
 export function decodeRoomMoveListChange(value: unknown): RoomMoveListChange {
     const change = requireRecord(value, 'Room move list change');
     const action = requireOneOf(change.action, ['open', 'append', 'deal', 'pass', 'report'], 'Room move list action');
-    const listId = decodeRoomMoveListId(change.listId, 'Room move list id');
+    const listId = decodeAppChosenId(change.listId, 'Room move list id');
     switch (action) {
         case 'open':
             return { action, listId, ...decodeOpening(change) };
@@ -158,7 +158,7 @@ function decodeOpening(value: unknown): Omit<RoomMoveListChange.Open, 'action' |
         optional: ['seatCount'],
         label: 'Room move list opening'
     });
-    const rulesId = decodeRoomMoveListId(change.rulesId, 'Room move list rules id');
+    const rulesId = decodeAppChosenId(change.rulesId, 'Room move list rules id');
     if (change.seatCount === undefined) {
         return { rulesId };
     }

@@ -1,3 +1,4 @@
+import { decodeAppChosenId } from '../../encoding/decode-app-chosen-id.ts';
 import type { ApiJsonValue } from '../api-json-value.ts';
 import {
     requireEpoch,
@@ -9,7 +10,6 @@ import {
     requireString
 } from '../exact-object-decoding.ts';
 import type { PrincipalId } from '../group-types.ts';
-import { decodeRoomMoveListId } from './decode-room-move-list-id.ts';
 import {
     decodeRoomDeal,
     decodeRoomPass,
@@ -100,8 +100,8 @@ export function decodeRoomMoveList(value: unknown): RoomMoveList {
         throw new TypeError('Room move list result belongs to an earlier move');
     }
     return {
-        listId: decodeRoomMoveListId(list.listId, 'Room move list id'),
-        rulesId: decodeRoomMoveListId(list.rulesId, 'Room move list rules id'),
+        listId: decodeAppChosenId(list.listId, 'Room move list id'),
+        rulesId: decodeAppChosenId(list.rulesId, 'Room move list rules id'),
         seats: decodeRoomMoveListSeats(list.seats),
         openedAtEpochMs: list.openedAtEpochMs,
         lastNumber: list.lastNumber,

@@ -383,6 +383,178 @@ In React, `useRoomMatch(seat, options)` from `@shared-react/temporary-game/use-r
 private room with the list on the server, and takes the seat again after the page was hidden or offline. An event's court room has
 nobody who may take the host's seat, so its list does not run in a browser.
 
+## Agreeing that a room may be viewed
+
+Players can agree that people outside their room may view it. What such a viewer then sees is the next section.
+Use `RallarRoomViewing` from `@shared-web/browser/rooms/viewing/rallar-room-viewing.ts` and create `new
+RallarRoomViewing(rallar, roomRef)`. Call `start()` after entering the room and `stop()` when the page leaves it.
+`onChange(listener)` delivers the current state, which the class reads again after a room notice, a reconnect and a
+change of who is in the room.
+
+To agree means that whoever gets the link may view. It is no agreement to appear in a public list; that will need its
+own separate choice, so say so on the page.
+
+A present player calls `agree(subjectId)` for themselves. The subject is an id that the app chooses for what it would
+show, for example the match: up to 128 letters, digits and `. _ : @ -`. Agreeing to another subject starts from nothing,
+with a new link and only that player's agreement. Call it only for what the page shows now. A player whose page is
+behind gets a refusal in `error`. Guests can agree; spectators cannot, and nobody can agree for somebody else.
+
+The viewing is open while every player of the room has agreed, also those who are away, and at least one is present. A
+player who enters without having agreed therefore closes it until they agree or leave. Losing the connection changes no
+agreement. Leaving the room, returning to it, becoming a spectator or getting another role ends the player's agreement,
+so they have to agree again.
+
+Every member calls `withdraw()` to take their agreement back, also as a spectator. It does not wait for an agreement that is
+still on its way: the page gives that request up, and the server refuses it when it arrives later. When the withdrawal could
+not be sent, `error` says so; call it again. A withdrawal also refuses every agreement that
+was decided before it and arrives later, from any player of the room. `error` then asks that player to look and decide
+again. When the answer to either call was lost, or did not come within 10 seconds, `retryPending` is true: nobody knows on the page whether
+the server got it. The next call takes its place.
+
+A member reads `{ subjectId, agreed, agreedCount, playerCount, open, viewingId, choiceToken }`. The counts name nobody.
+`viewingId` is given to present players, and only while the viewing is open. A withdrawal ends that id for good: when the
+players agree again, the viewing has another one. `choiceToken` is for the class itself, which sends it with `agree`. The
+record is deleted with the room.
+
+## Showing a room to people outside it
+
+Once the players agreed, one player's page sends a public view of the game, and anybody with the viewing id can watch. The
+app supplies one pure function that turns its state into that view.
+
+**Build the view from nothing, field by field.** Never copy the state and remove fields: a field that somebody adds to the
+state later would reach strangers. Leave out cards in a hand, answers before they are shown, words to guess, names, account
+and session ids, the room's id and its invitation. The server cannot know what an app hides, and it does not look. Test the
+function with a state that holds secrets, and compare the whole view with what you expect.
+
+Every player's page creates a sender with `createRoomViewSender({ browser: rallar, room: roomRef, viewing, toView })` from
+`@shared-web/browser/rooms/viewing/rallar-room-view-sender.ts`, where `viewing` is the page's started `RallarRoomViewing`.
+
+```ts
+const sender = createRoomViewSender<Match>({
+    browser: rallar,
+    room: roomRef,
+    viewing,
+    toView: (match) => ({
+        score: match.score,
+        board: match.board.map(({ x, y, colour }) => ({ x, y, colour }))
+    })
+});
+sender.show(match.id, match); // after every change, with the subject that the players agree to
+sender.stop(); // when the page leaves the room
+```
+
+- The page of the player who entered first sends, and one page for a player with several devices. The others take over in
+  a fixed order, after 7 seconds for each silent page before them: the second page after 7 seconds, the third after 14.
+  Every page calls `show`, so each must be able to compute the same public view. Who is present goes by the server's clock, so a
+  device with a wrong clock still sends.
+- A locked phone keeps its place in that order for up to about 3 minutes after its page last renewed the session. The
+  session lease ends after 2 minutes, the server looks for lapsed sessions once a minute, and the other pages wait for its
+  word.
+- At most four views a second leave the page, and only the newest counts. A view that does not change is repeated every 3 seconds.
+- A view and its subject may take 16 KiB as JSON. A larger one is not shown, and the console says so once.
+  The same happens when `toView` throws. The next state that gives a good view is shown.
+- Players are trusted to send a true view. The room's other members receive it too.
+
+**Choose the subject with care.** When the first player agrees to another subject, the old viewing ends for good: its link
+is used up and its viewers read `ended`. The sender also stops for the old subject once `show` gets the new one. So:
+
+- One subject for each match gives a new link and a new agreement for each match.
+- One subject for a whole session gives one link and one agreement. That agreement covers everything that the session
+  shows, so say so on the page that asks for it.
+
+The viewer's page needs no account and no room client. `watchRoomViewing(viewingId, onChange)` from
+`@shared-web/browser/rooms/viewing/rallar-room-viewer.ts` calls `onChange` with a `status` and returns a function that stops it:
+
+- `live`, with the newest `view`.
+- `paused`: there is nothing to show now. Not every player agrees, for example because somebody entered, no player is
+  present, no page sends, or the pages show another subject. The next view at this link shows at once.
+- `connecting`: no current picture. The page tries again by itself.
+- `ended`: for good. A link that was never valid reads the same.
+
+When the viewer's page is on another host than the API, it calls `configureApiClient({ apiBaseUrl })` first. Otherwise it
+asks its own host. A whole viewer:
+
+```ts
+import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import { watchRoomViewing } from '@shared-web/browser/rooms/viewing/rallar-room-viewer.ts';
+
+configureApiClient({ apiBaseUrl: 'https://api.example.com' }); // leave it out when the API has the page's own host
+const stop = watchRoomViewing(location.hash.slice(1), ({ status, view }) => {
+    document.body.textContent = status === 'live' && typeof view.score === 'string'
+        ? view.score
+        : status;
+});
+// stop() closes the connection, for a page that goes on without the viewing.
+```
+
+One API process takes 200 viewers of one viewing and 1,024 in all; above that the page reads `connecting` and tries again.
+
+`view` is `null` in all but `live`, so a page cannot go on showing an old picture. Check the view's fields before you draw
+them: a player's page made it, perhaps an older build. The link to share is the app's own page with the viewing id in it.
+Put the id after `#`, so that it is not sent to the server that hosts the page.
+
+After a withdrawal the viewers are cut off at once. A view that is on its way can still pass within one second. What somebody
+saw or recorded before cannot be taken back, so say that on the page that asks for the agreement.
+
+## Page parts for viewing
+
+A React app uses the parts in `@shared-react/room-viewing/` for both sides. Import
+`@shared-react/room-viewing/room-viewing-panel.css` for the panel's layout. The colours and the fonts are the app's.
+
+On the players' side, `useRoomViewing` owns the agreement and the sender for one room. Call it once, in the component that lives as
+long as the player is in the room, and after entering it. A new `state` object is shown at once. `RoomViewingPanel` explains
+what agreeing means, counts who agreed without naming anybody, and offers the buttons and the link. A player can take an
+agreement back while it is still on its way. When its answer was lost, the panel says so until a read
+shows what became of it. While nothing can be read, a player who may have agreed can still take it back. The panel starts closed, as one line
+that also says when others can watch. Opening and closing it does not stop the view. `whatViewersSee` is the app's own sentence on what viewers see and what they do not.
+
+```tsx
+const viewing = useRoomViewing({
+    browser: rallar,
+    room: roomRef,
+    subjectId: match.id,
+    state: match,
+    toView: toPublicMatch
+});
+return (
+    <RoomViewingPanel
+        viewing={viewing}
+        whatViewersSee="Viewers see the board and the score. They see no cards."
+        viewerPage="/watch"
+    />
+);
+```
+
+For a match in a room's move list, `RoomMatchViewing` from `@shared-react/temporary-game/room-match-viewing.tsx` does both. It
+takes what `useRoomMatch` gives, and the id of the list is the subject:
+
+```tsx
+<RoomMatchViewing
+    match={match}
+    room={seat.roomRef}
+    toView={(moves) => toPublicMatch(replayMatch(moves))}
+    whatViewersSee="Viewers see the board. They see no name."
+    viewerPage="/watch"
+/>;
+```
+
+When the app shows another subject than the one that the players agreed to, the panel asks for a new agreement and shows no link.
+
+The viewer's page needs one part. It reads the viewing id after `#`, follows a change of the address, and shows one sentence
+whenever there is no picture. `decodeView` gets JSON that a player's page made: it throws for what it refuses, and the page
+then says that there is nothing to show. It says the same when `renderView` throws, and tries again with the next view.
+
+```tsx
+configureApiClient({ apiBaseUrl: 'https://api.example.com' }); // leave it out when the API has the page's own host
+createRoot(document.body).render(
+    <RoomViewer decodeView={decodePublicMatch} renderView={(match) => <Board match={match} />} />
+);
+```
+
+Keep the viewer's page apart from the players' page, so that it does not load the room client. The link is `viewerPage` with the
+id after `#`. So `viewerPage` needs a path of its own: the panel throws for one with a query, which may name the room, or with a part
+after `#`, such as `/#/watch`. `room-viewing-link.ts` makes the link and reads it.
+
 ## Temporary games and pickup events
 
 An app can enable private games for players with temporary identities. Starting a game creates the room and seats its creator in one operation. An invitation preview shows the room name and available seats. Joining takes an explicit action. The room has a fixed expiry, an empty-room return window, and an app-configured capacity that includes the creator. Grumpy Town uses four seats by default. Opening the shared link on a different device creates a separate visit.

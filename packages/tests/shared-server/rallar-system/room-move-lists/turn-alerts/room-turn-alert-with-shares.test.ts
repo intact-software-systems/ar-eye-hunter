@@ -4,7 +4,7 @@ import { ROOM_TURN_ALERT_DELAY_MS, ROOM_TURN_ALERT_TOPIC } from '@shared-server/
 import type { RoomShareProof } from '@shared/api/room-move-lists/room-deal.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MOVE_LIST_ROOM } from '../room-move-list-fixture.ts';
+import { PLAYERS_ROOM } from '../../room-players/room-players-fixture.ts';
 import { createRoomTurnAlertFixture, toDevice, type RoomTurnAlertFixture } from './room-turn-alert-fixture.ts';
 
 const DEAL = { values: ['a', 'b', 'c', 'd'], pass: null };
@@ -19,7 +19,7 @@ beforeEach(async () => {
     alerts = await createRoomTurnAlertFixture();
     await alerts.enable('ben');
     await alerts.room.deal('ada', 1, DEAL);
-    held = (await alerts.room.moveLists.readOwnShare(MOVE_LIST_ROOM, 1, 'ada')).right!.values;
+    held = (await alerts.room.moveLists.readOwnShare(PLAYERS_ROOM, 1, 'ada')).right!.values;
     await alerts.room.setPresent('ben', false);
 });
 afterEach(async () => {
@@ -50,19 +50,19 @@ describe('a move that proves something about its share and alerts a seat', () =>
         const findListWithShares = alerts.room.moveLists.findListWithShares.bind(alerts.room.moveLists);
         vi.spyOn(alerts.room.moveLists, 'findListWithShares').mockImplementationOnce(async (roomRef, deal) => {
             const read = await findListWithShares(roomRef, deal);
-            await alerts.room.groups.putGroup({ ...(await alerts.room.groups.findGroup(MOVE_LIST_ROOM))!, displayName: 'changed meanwhile' });
+            await alerts.room.groups.putGroup({ ...(await alerts.room.groups.findGroup(PLAYERS_ROOM))!, displayName: 'changed meanwhile' });
             return read;
         });
         const proof = { deal: 1, holds: [held[0]], lacks: [] };
         const command = prove(proof);
-        const first = await alerts.room.run(command);
+        const first = await alerts.room.change(command);
         expect(first).toStrictEqual({
             status: 'appended',
             move: { number: 2, seat: 1, acceptedAtEpochMs: expect.any(Number), value: 'x', proof }
         });
-        expect(await alerts.room.run({ ...command, sessionId: 'ada-after-login' })).toEqual(first);
+        expect(await alerts.room.change({ ...command, sessionId: 'ada-after-login' })).toEqual(first);
         const silent = { action: 'append', listId: 'list-1', expectedNumber: 2, value: 'x', proof } as const;
-        await expect(alerts.room.run({ ...command, change: silent }))
+        await expect(alerts.room.change({ ...command, change: silent }))
             .rejects.toThrow('app-inbox-idempotency-conflict');
         expect(await countSignals()).toBe(1);
 
@@ -72,14 +72,14 @@ describe('a move that proves something about its share and alerts a seat', () =>
 
     it('tells nobody when the proof or the seat is wrong', async () => {
         const untrue = { deal: 1, holds: [], lacks: [held[0]] };
-        expect(await alerts.room.run(prove(untrue))).toEqual({ status: 'refused', code: 'values-held' });
+        expect(await alerts.room.change(prove(untrue))).toEqual({ status: 'refused', code: 'values-held' });
         const ownSeat = prove({ deal: 1, holds: held, lacks: [] }, [1]);
-        expect(await alerts.room.run(ownSeat)).toEqual({ status: 'refused', code: 'alert-seat-invalid' });
+        expect(await alerts.room.change(ownSeat)).toEqual({ status: 'refused', code: 'alert-seat-invalid' });
         expect(await countSignals()).toBe(0);
     });
 
     it('is the last move no longer once a deal follows, so its alert is dropped', async () => {
-        await alerts.room.run(prove({ deal: 1, holds: held, lacks: [] }));
+        await alerts.room.change(prove({ deal: 1, holds: held, lacks: [] }));
         await alerts.room.deal('ada', 3, DEAL);
         await deliverDueAlerts();
         expect(alerts.sent).toEqual([]);
@@ -88,7 +88,7 @@ describe('a move that proves something about its share and alerts a seat', () =>
 
 describe('the rows of a list with a deal and a pending alert', () => {
     beforeEach(async () => {
-        await alerts.room.run(prove({ deal: 1, holds: held, lacks: [] }));
+        await alerts.room.change(prove({ deal: 1, holds: held, lacks: [] }));
         expect(await countRows([ROOM_MOVES_NAMESPACE, ROOM_SHARES_NAMESPACE, ROOM_TURN_ALERTS_NAMESPACE])).toEqual([2, 1, 1]);
     });
 
@@ -101,7 +101,7 @@ describe('the rows of a list with a deal and a pending alert', () => {
     });
 
     it('go with the room, and so does the consent', async () => {
-        await alerts.room.retire();
+        await alerts.room.deleteRoom();
         expect(await countRows([ROOM_MOVES_NAMESPACE, ROOM_SHARES_NAMESPACE, ROOM_TURN_ALERTS_NAMESPACE])).toEqual([0, 0, 0]);
         await deliverDueAlerts();
         expect(alerts.sent).toEqual([]);

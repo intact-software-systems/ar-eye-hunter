@@ -1781,6 +1781,129 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/room-viewings/{viewingId}/watch:
+    get:
+      tags: [Group State]
+      summary: Watch a room from outside by its viewing id
+      description: |
+        Upgrades to a read-only WebSocket for somebody outside the room. The viewing id is all it takes: no sign-in, no
+        seat and no database row. Every frame is a RoomViewingFrame, either the players' newest view or the word that
+        the viewing is paused. Paused means that there is nothing to show now: not every player agrees, no player is
+        present, or no page has sent a view for 10 seconds. The server says so again about every 10 seconds, and the
+        next view follows on the same connection. A picture that no frame renewed for 10 seconds is out of date.
+
+        The connection closes with code 4410 and reason `viewing-ended` when the viewing has ended and when the id is
+        unknown. The two look the same. Code 1013 means that the server cannot check the viewing now and the viewer
+        may try again. A viewer sends nothing: any frame from it closes the connection with code 1008.
+      security: []
+      parameters:
+        - name: viewingId
+          in: path
+          required: true
+          description: The id that the room's players share.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '101':
+          description: Websocket upgrade accepted. Each message is JSON, a RoomViewingFrame.
+        '426':
+          description: '`Upgrade: websocket` header missing; a request without it is plain HTTP and echoes its trace.'
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+        '503':
+          description: This viewing, or this API process, has as many viewers as it takes.
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing:
+    get:
+      tags: [Group State]
+      summary: Read whether people outside the room may view it
+      description: >-
+        Every current room member may read, spectators and room guests included. A former member receives 403.
+        The answer holds the subject, counts and the caller's own choice, and never who else agreed.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: The room's viewing as the caller may know it.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema:
+                type: string
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomViewing'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Agree that people outside the room may view it, or withdraw that
+      description: >-
+        One idempotent AppInbox change by a member, a guest included, for itself: a retry with the same request ID and body
+        receives the same outcome. To agree means viewing by link, not being listed anywhere. Only a present player can
+        agree; every current member can withdraw, also from away. The viewing is open while every player of the room has
+        agreed to the same subject, also the ones who are away, and at least one is present. Another subject starts a new
+        viewing with only the caller's agreement. An agreement ends when its player leaves the room or gets another role. A withdrawal
+        ends the viewing id for good. An agreement carries the choiceToken that the caller read; once anybody in the room withdraws,
+        or the caller's stay or role changes, that token is refused as stale-choice, and the caller reads again and decides again.
+        A withdrawal therefore counts also when the caller has not agreed. Agreeing twice changes nothing. A refusal is a 200
+        outcome with a code.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomViewingChange'
+      responses:
+        '200':
+          description: What the server committed for this request ID.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema:
+                type: string
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomViewingOutcome'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/room-event-alerts/public-key:
     get:
       tags: [Group State]
@@ -11520,6 +11643,89 @@ components:
               type: string
               enum: [not-present-player, too-many-devices]
               description: A player keeps at most eight devices in one room.
+
+    RoomViewingFrame:
+      description: All that a viewer ever gets. Nothing in it names the room or who is in it, unless the app's own view does.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, view]
+          properties:
+            kind:
+              type: string
+              const: view
+            view:
+              type: object
+              description: What the app lets everybody see. The server does not look into it.
+              additionalProperties: true
+        - type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind:
+              type: string
+              const: paused
+              description: There is nothing to show now. Not every player agrees, no player is present, or no page sends.
+    RoomViewing:
+      type: object
+      additionalProperties: false
+      required: [subjectId, agreed, agreedCount, playerCount, open, viewingId, choiceToken]
+      properties:
+        subjectId:
+          type: [string, 'null']
+          description: What the agreements are for, by the app's own id. Null while nobody has agreed.
+        agreed: { type: boolean, description: Whether the caller has agreed. }
+        agreedCount: { type: integer, minimum: 0, description: The players who have agreed. }
+        playerCount: { type: integer, minimum: 0, description: 'The players of the room, present or away. Spectators do not count.' }
+        open: { type: boolean, description: Whether at least one player is present and every player has agreed. }
+        viewingId:
+          type: [string, 'null']
+          description: The id to share. Only a present player gets it, and only while the viewing is open.
+        choiceToken:
+          type: string
+          minLength: 1
+          description: To send with the caller's own agreement. It has no meaning of its own.
+
+    RoomViewingChange:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, subjectId, replaces, choiceToken]
+          properties:
+            action: { type: string, const: agree }
+            subjectId:
+              type: string
+              pattern: '^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$'
+              description: What would be shown, by an id that the app chooses, for example the match.
+            replaces:
+              type: [string, 'null']
+              pattern: '^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$'
+              description: >-
+                The subject the caller read as the current one. Another subject replaces only that one; otherwise the
+                outcome is stale-subject. It does not matter when subjectId is the current subject.
+            choiceToken:
+              type: string
+              minLength: 1
+              description: The token of the viewing that the caller decided on.
+        - type: object
+          additionalProperties: false
+          required: [action]
+          properties:
+            action: { type: string, const: withdraw }
+
+    RoomViewingOutcome:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status: { type: string, enum: [agreed, withdrawn] }
+        - type: object
+          additionalProperties: false
+          required: [status, code]
+          properties:
+            status: { type: string, const: refused }
+            code: { type: string, enum: [not-present-player, not-member, stale-choice, stale-subject] }
 
     RoomDeadline:
       type: object

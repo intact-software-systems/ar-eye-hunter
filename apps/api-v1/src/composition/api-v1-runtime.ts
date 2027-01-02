@@ -22,6 +22,8 @@ import type { GroupStateMembershipCache } from '@shared-server/rallar-system/gro
 import type { RallarMiddlewareRuntime } from '@shared-server/rallar-system/middleware/rallar-middleware-runtime.ts';
 import type { RallarAlmReceiptDiagnosticsRecorder } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import type { RallarGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
+import type { RoomViewAudience } from '@shared-server/rallar-system/room-viewing/room-view-audience.ts';
+import type { RoomViewRelay } from '@shared-server/rallar-system/room-viewing/room-view-relay.ts';
 import type { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
 import type {
     RtcTopologyExecutionRepository
@@ -83,6 +85,9 @@ interface ApiV1RuntimeAdditions {
     readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
     /** The direct delivery of the messages applications send as fast, which the router hands them to. */
     readonly fastMessages: Pick<DirectMessageDelivery, 'accept' | 'getCounts'>;
+    /** The viewers outside the rooms that this process serves, and what hands them the views their players send. */
+    readonly roomViewAudience: RoomViewAudience;
+    readonly roomViewRelay: RoomViewRelay;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -117,6 +122,8 @@ export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runti
         readReplicaLinks: input.readReplicaLinks,
         readRtcSignalCounts: input.readRtcSignalCounts,
         fastMessages: input.fastMessages,
+        roomViewAudience: input.roomViewAudience,
+        roomViewRelay: input.roomViewRelay,
         groupCurrentSnapshotCache: input.groupCurrentSnapshotCache,
         groupMembershipCache: input.groupMembershipCache,
         backgroundTasks: input.backgroundTasks,

@@ -3223,6 +3223,29 @@
       "description": "No-browser API-v1 shared move list with two players. The server seats both from their presence and numbers and times each move; a stale number, other rules, a running list and a move after the end each get their own refusal code. So does a move that asks to alert the mover's own seat; one that names the other seat is accepted, also on this server, which has no Web Push key and therefore answers a turn alert request as unavailable. A retried move returns its first receipt. One report leaves the result unconfirmed, equal reports agree, and a new list then replaces the finished one. A deal gives each seat a share that only it can read, both seats pass a value, a move's claim about a share is checked, and the shares go with their list."
     },
     {
+      "id": "api-v1-room-viewing",
+      "recipe": "tests/api-v1/api-v1-room-viewing.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-room-viewing",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 agreement that a room may be viewed by link, with two players. An outsider cannot read it and an absent member cannot agree. One agreement of two opens nothing, both open the viewing and name its id, and a withdrawal stops it. When that player agrees again the viewing opens under another id. A player who leaves and returns has to agree again, another match starts from nothing, and a late agreement to the earlier match is refused. So is an agreement decided before a withdrawal of anybody. A retried agreement returns its receipt. While it is open, a connection without an account, at the second server where there is one, gets the view that a player sends in the room, and nothing besides; the withdrawal closes it, and a later connection with that id is closed the same way."
+    },
+    {
       "id": "api-v1-group-publication-grants",
       "recipe": "tests/api-v1/api-v1-group-publication-grants.json",
       "category": "api-v1-black-box",

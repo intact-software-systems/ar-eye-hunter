@@ -1,0 +1,1206 @@
+{
+  "description": "No-browser API-v1 agreement that a room may be viewed by link, with two players. An outsider cannot read it and an absent member cannot agree. One agreement of two opens nothing, both open the viewing and name its id, and a withdrawal stops it. When that player agrees again the viewing opens under another id. A player who leaves and returns has to agree again, another match starts from nothing, and a late agreement to the earlier match is refused. So is an agreement decided before a withdrawal of anybody. A retried agreement returns its receipt. While it is open, a connection without an account, at the second server where there is one, gets the view that a player sends in the room, and nothing besides; the withdrawal closes it, and a later connection with that id is closed the same way.",
+  "variables": {
+    "rallarApiBaseUrl": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "rallarWsBaseUrl": {
+      "env": "RALLAR_WS_BASE_URL",
+      "default": "ws://127.0.0.1:18080"
+    },
+    "viewerWsBaseUrl": {
+      "env": "RALLAR_WS_BASE_URL_SECONDARY",
+      "default": "ws://127.0.0.1:18080"
+    },
+    "applicationId": {
+      "env": "RALLAR_BB_VIEWING_APPLICATION_ID",
+      "default": "api-v1-black-box-{runId}-viewing"
+    },
+    "workspaceId": {
+      "env": "RALLAR_BB_VIEWING_WORKSPACE_ID",
+      "default": "workspace-viewing-{runId}"
+    },
+    "groupId": {
+      "env": "RALLAR_BB_VIEWING_GROUP_ID",
+      "default": "viewing-group-{runId}"
+    },
+    "clientPassword": {
+      "env": "RALLAR_BB_VIEWING_PASSWORD",
+      "default": "api-v1-viewing-password",
+      "secret": true
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    }
+  },
+  "execution": {
+    "correlation": {
+      "injectHeaders": true,
+      "injectPayloads": false
+    }
+  },
+  "connections": {
+    "api": {
+      "type": "http",
+      "baseUrl": "{rallarApiBaseUrl}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 10000
+    },
+    "wsPlayerA": {
+      "type": "ws",
+      "timeoutMs": 10000
+    },
+    "wsViewer": {
+      "type": "ws",
+      "timeoutMs": 10000
+    },
+    "wsLateViewer": {
+      "type": "ws",
+      "timeoutMs": 10000
+    }
+  },
+  "steps": [
+    {
+      "name": "registerPlayerA",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/viewing-register-playera-{runId}",
+        "body": {
+          "username": "viewing-playera-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "playera client"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginPlayerA",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/viewing-login-playera-{runId}",
+        "body": {
+          "username": "viewing-playera-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "playeraClientId": "body.clientId",
+          "playeraSessionId": "body.sessionId",
+          "playeraAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "derivePlayerAAuthHeader",
+      "type": "set",
+      "output": "playeraAuthHeader",
+      "secret": true,
+      "redactAs": "playeraAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.playeraAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerPlayerB",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/viewing-register-playerb-{runId}",
+        "body": {
+          "username": "viewing-playerb-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "playerb client"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginPlayerB",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/viewing-login-playerb-{runId}",
+        "body": {
+          "username": "viewing-playerb-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "playerbClientId": "body.clientId",
+          "playerbSessionId": "body.sessionId",
+          "playerbAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "derivePlayerBAuthHeader",
+      "type": "set",
+      "output": "playerbAuthHeader",
+      "secret": true,
+      "redactAs": "playerbAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.playerbAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "playerACreatesTheRoom",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/viewing-create-group-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "groupId": "{groupId}",
+          "displayName": "Viewing room {runId}",
+          "kind": "room",
+          "joinMode": "open",
+          "createdByPrincipalId": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "aPlayerOutsideTheRoomCannotReadTheViewing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "type": "api-mutation-failure",
+          "status": 403
+        }
+      }
+    },
+    {
+      "name": "playerBJoins",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{playerbClientId}/requests/viewing-playerb-joins-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "members": [
+            {
+              "principalId": "{playerbClientId}",
+              "status": "active"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "aMemberWhoIsNotPresentCanRead",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "outputs": {
+          "playerbChoiceToken": "body.choiceToken"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": null,
+          "agreed": false,
+          "agreedCount": 0,
+          "open": false,
+          "viewingId": null,
+          "playerCount": 2,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "aMemberWhoIsNotPresentCannotAgree",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-agree-while-absent-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": null,
+          "choiceToken": "{playerbChoiceToken}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "refused",
+          "code": "not-present-player"
+        }
+      }
+    },
+    {
+      "name": "connectPlayerAPresence",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{playeraSessionId}/requests/viewing-playera-connects-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "generationId": "viewing-generation-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "viewing-connection-generation-{runId}",
+          "principalId": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "connectPlayerBPresence",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{playerbSessionId}/requests/viewing-playerb-connects-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "generationId": "viewing-generation-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "viewing-connection-generation-{runId}",
+          "principalId": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "aRoomStartsWithoutAnAgreement",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": null,
+          "agreed": false,
+          "agreedCount": 0,
+          "playerCount": 2,
+          "open": false,
+          "viewingId": null,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerAReadsTheViewing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "outputs": {
+          "playeraChoiceToken": "body.choiceToken"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": null,
+          "agreed": false,
+          "agreedCount": 0,
+          "open": false,
+          "viewingId": null,
+          "playerCount": 2,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerBWithdrawsWithoutHavingAgreed",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-player-b-withdraws-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "withdraw"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "withdrawn"
+        }
+      }
+    },
+    {
+      "name": "anAgreementDecidedBeforeAWithdrawalIsRefused",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-agree-from-before-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": null,
+          "choiceToken": "{playeraChoiceToken}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "refused",
+          "code": "stale-choice"
+        }
+      }
+    },
+    {
+      "name": "playerAReadsTheViewingAgain",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "outputs": {
+          "playeraChoiceToken": "body.choiceToken"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": null,
+          "agreed": false,
+          "agreedCount": 0,
+          "open": false,
+          "viewingId": null,
+          "playerCount": 2,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerAAgrees",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-player-a-agrees-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": null,
+          "choiceToken": "{playeraChoiceToken}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "agreed"
+        }
+      }
+    },
+    {
+      "name": "playerARetriesItsAgreementAndGetsItsReceipt",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-player-a-agrees-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": null,
+          "choiceToken": "{playeraChoiceToken}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "agreed"
+        }
+      }
+    },
+    {
+      "name": "oneAgreementOfTwoOpensNothing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-1-{runId}",
+          "agreed": true,
+          "agreedCount": 1,
+          "playerCount": 2,
+          "open": false,
+          "viewingId": null,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerBReadsTheSubject",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "outputs": {
+          "playerbChoiceToken": "body.choiceToken"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-1-{runId}",
+          "agreed": false,
+          "agreedCount": 1,
+          "playerCount": 2,
+          "open": false,
+          "viewingId": null,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerBAgrees",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-player-b-agrees-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": "match-1-{runId}",
+          "choiceToken": "{playerbChoiceToken}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "agreed"
+        }
+      }
+    },
+    {
+      "name": "bothAgreementsOpenTheViewing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "outputs": {
+          "firstViewingId": "body.viewingId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-1-{runId}",
+          "agreed": true,
+          "agreedCount": 2,
+          "playerCount": 2,
+          "open": true,
+          "viewingId": "string",
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "createPlayerAWsTicket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/viewing-ws-ticket-playera-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "outputs": {
+          "playeraWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "derivePlayerAWsUrl",
+      "type": "set",
+      "output": "playeraWsUrl",
+      "secret": true,
+      "redactAs": "playeraWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.playeraSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.playeraWsTicket"
+            }
+          },
+          "&applicationId={applicationId}&workspaceId={workspaceId}"
+        ]
+      }
+    },
+    {
+      "name": "openPlayerAWs",
+      "type": "ws.open",
+      "connection": "wsPlayerA",
+      "request": {
+        "url": "{playeraWsUrl}",
+        "timeoutMs": 10000
+      }
+    },
+    {
+      "name": "deriveTheViewerUrl",
+      "type": "set",
+      "output": "viewerUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.viewerWsBaseUrl"
+          },
+          "/api/room-viewings/",
+          {
+            "path": "outputs.firstViewingId"
+          },
+          "/watch"
+        ]
+      }
+    },
+    {
+      "name": "aViewerWithoutAnAccountWatches",
+      "type": "ws.open",
+      "connection": "wsViewer",
+      "request": {
+        "url": "{viewerUrl}",
+        "timeoutMs": 10000
+      }
+    },
+    {
+      "name": "theViewerHearsNothingBeforeAViewIsSent",
+      "type": "ws.wait",
+      "connection": "wsViewer",
+      "expect": {
+        "connection": "wsViewer",
+        "withinMs": 1000,
+        "absent": {
+          "kind": "view"
+        }
+      }
+    },
+    {
+      "name": "describeTheView",
+      "type": "set",
+      "output": "roomView",
+      "transform": {
+        "jsonStringify": {
+          "subjectId": "match-1-{runId}",
+          "view": {
+            "score": "1-0"
+          }
+        }
+      }
+    },
+    {
+      "name": "playerASendsTheView",
+      "type": "ws.send",
+      "connection": "wsPlayerA",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "viewing-view-1-{runId}",
+            "ts": 0,
+            "senderId": "{playeraSessionId}",
+            "sessionId": "{playeraSessionId}",
+            "traceId": "viewing-view-trace-{runId}"
+          },
+          "route": {
+            "topicId": "room.viewing",
+            "resourceId": "view",
+            "contextId": "{groupId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "room",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "qos": {
+            "durability": {
+              "algo": "volatile"
+            },
+            "supersedence": {
+              "algo": "latest-wins",
+              "opts": {
+                "supersedenceKey": "view"
+              }
+            }
+          },
+          "payload": {
+            "typeId": "room.viewing",
+            "contentType": "application/json",
+            "resource": "{roomView}"
+          }
+        }
+      }
+    },
+    {
+      "name": "theViewerGetsTheViewAndNothingBesides",
+      "type": "ws.wait",
+      "connection": "wsViewer",
+      "expect": {
+        "connection": "wsViewer",
+        "withinMs": 5000,
+        "comparison": "exact",
+        "message": {
+          "kind": "view",
+          "view": {
+            "score": "1-0"
+          }
+        }
+      }
+    },
+    {
+      "name": "playerAWithdraws",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-player-a-withdraws-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "withdraw"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "withdrawn"
+        }
+      }
+    },
+    {
+      "name": "theWithdrawalClosesTheViewer",
+      "type": "ws.wait",
+      "connection": "wsViewer",
+      "expect": {
+        "connection": "wsViewer",
+        "withinMs": 5000,
+        "close": {
+          "code": 4410,
+          "reason": "viewing-ended"
+        }
+      }
+    },
+    {
+      "name": "aLateViewerConnectsWithTheUsedUpId",
+      "type": "ws.open",
+      "connection": "wsLateViewer",
+      "request": {
+        "url": "{viewerUrl}",
+        "timeoutMs": 10000
+      }
+    },
+    {
+      "name": "theLateViewerIsClosedTheSameWay",
+      "type": "ws.wait",
+      "connection": "wsLateViewer",
+      "expect": {
+        "connection": "wsLateViewer",
+        "withinMs": 5000,
+        "close": {
+          "code": 4410,
+          "reason": "viewing-ended"
+        }
+      }
+    },
+    {
+      "name": "aWithdrawalStopsTheViewing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-1-{runId}",
+          "agreed": true,
+          "agreedCount": 1,
+          "playerCount": 2,
+          "open": false,
+          "viewingId": null,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerAReadsTheStoppedViewing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "outputs": {
+          "playeraChoiceToken": "body.choiceToken"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-1-{runId}",
+          "agreed": false,
+          "agreedCount": 1,
+          "playerCount": 2,
+          "open": false,
+          "viewingId": null,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerAAgreesAgain",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-player-a-agrees-again-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": "match-1-{runId}",
+          "choiceToken": "{playeraChoiceToken}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "agreed"
+        }
+      }
+    },
+    {
+      "name": "theViewingOpensAgain",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "outputs": {
+          "secondViewingId": "body.viewingId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-1-{runId}",
+          "agreed": true,
+          "agreedCount": 2,
+          "playerCount": 2,
+          "open": true,
+          "viewingId": "string",
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "theNewViewingHasAnotherId",
+      "type": "assert",
+      "actual": {
+        "before": "{firstViewingId}",
+        "after": "{secondViewingId}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "comparators": [
+          {
+            "path": "before",
+            "notEquals": "{secondViewingId}"
+          },
+          {
+            "path": "before",
+            "notEquals": "MISSING"
+          },
+          {
+            "path": "after",
+            "notEquals": "MISSING"
+          }
+        ]
+      }
+    },
+    {
+      "name": "playerBLeaves",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{playerbClientId}/requests/viewing-playerb-leaves-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "status": "left"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "playerBReturns",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{playerbClientId}/requests/viewing-playerb-returns-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "aPlayerWhoReturnsHasToAgreeAgain",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-1-{runId}",
+          "agreed": false,
+          "agreedCount": 1,
+          "playerCount": 2,
+          "open": false,
+          "viewingId": null,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "playerAAgreesToAnotherMatch",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-player-a-agrees-next-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "agree",
+          "subjectId": "match-2-{runId}",
+          "replaces": "match-1-{runId}",
+          "choiceToken": "{playeraChoiceToken}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "agreed"
+        }
+      }
+    },
+    {
+      "name": "aLateAgreementToTheEarlierMatchIsRefused",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing/requests/viewing-player-a-agrees-late-{runId}",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        },
+        "body": {
+          "action": "agree",
+          "subjectId": "match-1-{runId}",
+          "replaces": "match-1-{runId}",
+          "choiceToken": "{playeraChoiceToken}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "status": "refused",
+          "code": "stale-subject"
+        }
+      }
+    },
+    {
+      "name": "anotherMatchStartsFromNothing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/viewing",
+        "headers": {
+          "Authorization": "{playeraAuthHeader}",
+          "x-client-id": "{playeraClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "subjectId": "match-2-{runId}",
+          "agreed": true,
+          "agreedCount": 1,
+          "playerCount": 2,
+          "open": false,
+          "viewingId": null,
+          "choiceToken": "string"
+        }
+      }
+    },
+    {
+      "name": "closePlayerAWs",
+      "type": "ws.close",
+      "connection": "wsPlayerA",
+      "request": {
+        "code": 1000,
+        "reason": "api-v1 black-box recipe done"
+      }
+    }
+  ]
+}

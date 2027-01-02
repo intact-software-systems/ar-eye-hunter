@@ -199,7 +199,7 @@ function installMiddlewareQueuePubSubBridge(input: InstallMiddlewareQueuePubSubB
         jitterUnit: bridgeOptions.jitterUnit,
         onValidatedOutboxKeyReceived: (entry) => {
             bridgeOptions.onValidatedOutboxKeyReceived?.(entry);
-            if (entry.key.topicId === AppTopics.viewInvalidated) {
+            if (wsQBoxServerService.sessionViewObservers.takesTopic(entry.key.topicId)) {
                 wsQBoxServerService.sessionViewObservers.acceptCommitted(decodePersistedALMessageRow(entry));
             }
         },

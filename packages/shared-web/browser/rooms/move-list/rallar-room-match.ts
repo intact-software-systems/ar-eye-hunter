@@ -1,12 +1,12 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
-import type { RoomMoveRequest } from '@shared/api/room-move-lists/compute-requested-room-move.ts';
 import {
     computePresentRoomPlayers,
     hasEnoughRoomPlayers,
     isPresentRoomPlayer
-} from '@shared/api/room-move-lists/present-room-players.ts';
+} from '@shared/api/group-presence/present-room-players.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RoomMoveRequest } from '@shared/api/room-move-lists/compute-requested-room-move.ts';
 import type { RoomDeal, RoomShareProof } from '@shared/api/room-move-lists/room-deal.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
@@ -16,8 +16,8 @@ import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
 
 import { notifyListener } from '../../messages/rallar-listener-delivery.ts';
 import { explicitRoomRef } from '../../state-read/observed-room.ts';
+import { toObservedRoomPresence } from '../../state-read/to-observed-room-presence.ts';
 import type { GroupSnapshot } from '../room-group-state-translation.ts';
-import { toObservedRoomPresence } from './host/to-observed-room-presence.ts';
 import { computeRoomMatchView, type RoomMatchView } from './match/compute-room-match-view.ts';
 import { resolveRoomMatchChange } from './match/resolve-room-match-change.ts';
 import { RoomMatchRequest } from './match/room-match-request.ts';

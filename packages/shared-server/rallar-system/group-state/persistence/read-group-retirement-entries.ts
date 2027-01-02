@@ -21,6 +21,12 @@ import {
     ROOM_TURN_ALERTS_NAMESPACE
 } from '../../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import {
+    canonicalStoredRoomViewing,
+    ROOM_VIEWINGS_NAMESPACE,
+    toViewedRoomStorageKey,
+    VIEWED_ROOMS_NAMESPACE
+} from '../../room-viewing/room-viewing-storage.ts';
+import {
     RTC_TOPOLOGY_ACCEPTED_SNAPSHOTS_NAMESPACE,
     RTC_TOPOLOGY_SNAPSHOTS_NAMESPACE
 } from '../../topology/persistence/rtc-topology-snapshot-repository.ts';
@@ -85,6 +91,7 @@ const RETIREMENT_ROW_CHECKS = new Map<string, RetirementRowCheck>([
     [ROOM_MOVES_NAMESPACE, canonicalStoredRoomMove],
     [ROOM_SHARES_NAMESPACE, canonicalStoredRoomShares],
     [ROOM_TURN_ALERTS_NAMESPACE, canonicalStoredRoomTurnAlerts],
+    [ROOM_VIEWINGS_NAMESPACE, canonicalStoredRoomViewing],
     [SUBSCRIPTIONS_NAMESPACE, canonicalStoredTopicSubscription],
     [GROUP_LIFECYCLE_POLICIES_NAMESPACE, validateLifecyclePolicy],
     [GROUP_CONNECT_TRIGGER_LATCHES_NAMESPACE, validateConnectTriggerLatch]
@@ -126,6 +133,7 @@ export async function readGroupRetirementEntries(
             GROUP_SESSION_RESERVATIONS_NAMESPACE,
             GROUP_CHECKPOINTS_NAMESPACE,
             ROOM_MOVE_LISTS_NAMESPACE,
+            ROOM_VIEWINGS_NAMESPACE,
             ...LAYOUT_NAMESPACES
         ].map(
             (namespace) => ({
@@ -136,7 +144,7 @@ export async function readGroupRetirementEntries(
             })
         )
     ]);
-    return selections.flatMap((selection) =>
+    const owned = selections.flatMap((selection) =>
         selection.entries.map((entry) => {
             // A layout is derived and nothing reads it after its room, so one that no longer decodes goes as well.
             if (!LAYOUT_NAMESPACES.includes(selection.selectorId)) {
@@ -145,6 +153,30 @@ export async function readGroupRetirementEntries(
             return { namespace: selection.selectorId, entry };
         })
     );
+    return [...owned, ...await readViewingIdEntries(repository, ref, owned)];
+}
+
+/** The viewing id is not the room's key, so only the room's own record names that row. */
+async function readViewingIdEntries(
+    repository: RuntimeStateRepositoryLike,
+    ref: GroupRef,
+    owned: readonly GroupRetirementEntry[]
+): Promise<readonly GroupRetirementEntry[]> {
+    const keys = owned.filter(({ namespace }) => namespace === ROOM_VIEWINGS_NAMESPACE).flatMap(({ entry }) => {
+        const value = decodeJsonWireValue(JSON.parse(entry.value), 'Retirement child');
+        const { viewing } = canonicalStoredRoomViewing({ entry, value }, ref).value;
+        return viewing === null ? [] : [toViewedRoomStorageKey(viewing.viewingId)];
+    });
+    if (keys.length === 0) {
+        return [];
+    }
+    const selections = await repository.readRuntimeStateBatch(keys.map((key) => ({
+        selectorId: key,
+        kind: 'key' as const,
+        namespace: VIEWED_ROOMS_NAMESPACE,
+        key
+    })));
+    return selections.flatMap(({ entries }) => entries.map((entry) => ({ namespace: VIEWED_ROOMS_NAMESPACE, entry })));
 }
 
 function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, ref: GroupRef): void {

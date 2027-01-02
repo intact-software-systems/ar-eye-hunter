@@ -112,6 +112,8 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         paths: [/^tests\/playwright\/(?:observe-rtc-channels|page-frame)\.ts$/u],
         lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'dropworks', 'fjordfall-multiplayer']
     },
+    // Only the manual suites of Cards and Game Night load it.
+    { paths: [/^tests\/playwright\/public-viewing\.ts$/u], lanes: [] },
     { paths: [/^tests\/playwright\/[^/]+$/u], lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS] },
 
     // Vitest and Bun tests
@@ -231,7 +233,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     // Tooling
     {
         paths: [/^scripts\/page-headers\//u],
-        lanes: ['checks-games', 'dropworks', 'grumpy-town', 'e2e-rallar-table', ...FJORDFALL_LANES]
+        lanes: ['unit', 'checks-games', 'dropworks', 'grumpy-town', 'e2e-rallar-table', ...FJORDFALL_LANES]
     },
     // The Worker configuration of every web app reads its address here.
     { paths: [/^scripts\/public-apps\/public-root\.ts$/u], lanes: toLanesWithout('bun-games') },

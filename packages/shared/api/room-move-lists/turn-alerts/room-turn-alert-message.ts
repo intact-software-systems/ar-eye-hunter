@@ -1,7 +1,7 @@
+import { decodeAppChosenId } from '../../../encoding/decode-app-chosen-id.ts';
 import { decodeExactGroupRef } from '../../../encoding/decode-exact-group-ref.ts';
 import { requireExactKeys, requirePositiveInteger, requireRecord } from '../../exact-object-decoding.ts';
 import type { GroupRef } from '../../group-types.ts';
-import { decodeRoomMoveListId } from '../decode-room-move-list-id.ts';
 
 /** The Web Push payload that tells a player about a move. The page's service worker words it. */
 export interface RoomTurnAlertMessage {
@@ -26,7 +26,7 @@ export function decodeRoomTurnAlertMessage(value: unknown): RoomTurnAlertMessage
     return {
         type: message.type,
         room: decodeExactGroupRef(message.room, 'Turn notification room'),
-        listId: decodeRoomMoveListId(message.listId, 'Turn notification list id'),
+        listId: decodeAppChosenId(message.listId, 'Turn notification list id'),
         moveNumber: message.moveNumber,
         tag: message.tag
     };

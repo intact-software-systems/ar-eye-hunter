@@ -12,10 +12,10 @@ export function allowsGuestStateSync(message: ALMessage, guest: RoomGuestRequest
     if (topic === AppTopics.viewInvalidated) {
         const notice = decodeIfValid(message, decodeViewInvalidationMessage);
         // Event participants may be on a court while the event is in its lobby.
-        // An access or move list change belongs only to the exact admitted room.
+        // An access, move list or viewing change belongs only to the exact admitted room.
         return notice !== undefined && (notice.resource === 'room-event' ||
-            ((notice.resource === 'room-access' || notice.resource === 'room-move-list') &&
-                notice.groupId === guest.roomRef.groupId)) &&
+            ((notice.resource === 'room-access' || notice.resource === 'room-move-list' ||
+                notice.resource === 'room-viewing') && notice.groupId === guest.roomRef.groupId)) &&
             notice.principalId === guest.clientId && isSameGroupScope(notice.scope, guest.roomRef);
     }
     if (topic === AppTopics.viewResync) {

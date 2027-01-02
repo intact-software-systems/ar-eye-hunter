@@ -2,6 +2,7 @@ import { AL_MESSAGE_ENVELOPE_VERSION, newALMulticastMessage, type ALMessage } fr
 import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { ROOM_VIEW_TOPIC } from '@shared/api/room-viewing/room-view.ts';
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 import { allowsGuestRoomFrame } from '../src/runtime/room-guest-frame-policy.ts';
@@ -19,6 +20,8 @@ test('a guest socket confines send and receive to the admitted room and rejects 
         resource: {}
     });
     assert.equal(allowsGuestRoomFrame(frame, { direction: 'inbound', guest, snapshot, now: 100 }), true);
+    const view = { ...frame, route: { ...frame.route, topicId: ROOM_VIEW_TOPIC } };
+    assert.equal(allowsGuestRoomFrame(view, { direction: 'inbound', guest, snapshot, now: 100 }), true);
     assert.equal(allowsGuestRoomFrame({ ...frame, id: { ...frame.id, senderId: 'other' } }, { direction: 'inbound', guest, snapshot, now: 100 }), false);
     for (const direction of ['inbound', 'outbound'] as const) {
         assert.equal(allowsGuestRoomFrame({ ...frame, targets: { mode: 'broadcast', scope: 'world' } }, { direction, guest, snapshot, now: 100 }), false);

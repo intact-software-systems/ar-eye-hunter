@@ -61,17 +61,23 @@ async function stopApiApplication(
             await stopApiHttpServer(server, {
                 graceMs: computeApiShutdownGraceMs(input.configuration.http),
                 timers: createDefaultBackgroundTimers(),
-                closeWebSockets: () =>
-                    input.rallar.runtime.wsQBoxServerService.socket.stopAcceptingConnections(
-                        1001,
-                        'server-shutting-down'
-                    ),
+                closeWebSockets: () => closeWebSockets(input.rallar.runtime, 1001, 'server-shutting-down'),
                 log: console
             });
         },
         () => input.rallar.runtime.qboxEngine.stop(),
         () => input.rallar.runtime.backgroundTasks.stop()
     ], 'API shutdown failed');
+}
+
+/** The clients' connections, and those of the people who only watch a room. */
+function closeWebSockets(
+    { wsQBoxServerService, roomViewAudience }: Pick<ApiV1Runtime, 'wsQBoxServerService' | 'roomViewAudience'>,
+    code: number,
+    reason: string
+): void {
+    wsQBoxServerService.socket.stopAcceptingConnections(code, reason);
+    roomViewAudience.stop();
 }
 
 async function cleanupApiStartup(
@@ -131,11 +137,7 @@ async function stopApiOnHealthFailure(
         onHealthFailure: (error) => console.error('RTC topology delivery health failed; stopping API process:', error),
         stopReceivingClusterNotices: rallar.runtime.stopReceivingClusterNotices,
         stopQueueWorkers: () => rallar.runtime.qboxEngine.stop(),
-        closeWebSockets: () =>
-            rallar.runtime.wsQBoxServerService.socket.stopAcceptingConnections(
-                1012,
-                'rtc-topology-delivery-lease-lost'
-            ),
+        closeWebSockets: () => closeWebSockets(rallar.runtime, 1012, 'rtc-topology-delivery-lease-lost'),
         stopBackgroundTasks: () => rallar.runtime.backgroundTasks.stop(),
         shutdownHttp: async () => await httpServer.stop(),
         closeRemainingHttp: async () => await httpServer.stop(true),

@@ -18,7 +18,8 @@ import { generateVAPIDKeys } from 'web-push';
 
 import { createResourceInboxTestStorage } from '../../../queuebox/resource-inbox-test-storage.ts';
 import { createAppInboxTestResilience } from '../../app-inbox/test-support/app-inbox-resource-fixtures.ts';
-import { MOVE_LIST_ROOM, RoomMoveListFixture } from '../room-move-list-fixture.ts';
+import { PLAYERS_ROOM } from '../../room-players/room-players-fixture.ts';
+import { RoomMoveListFixture } from '../room-move-list-fixture.ts';
 
 const deviceKey = generateVAPIDKeys().publicKey;
 
@@ -49,7 +50,6 @@ export class RoomTurnAlertFixture {
     readonly service: RoomTurnAlertService;
     /** What the provider does for the next requests; it accepts every later one. */
     readonly providerAnswers: (Response | Error)[] = [];
-    private requests = 0;
 
     constructor(room: RoomMoveListFixture) {
         this.room = room;
@@ -73,18 +73,8 @@ export class RoomTurnAlertFixture {
         });
     }
 
-    async change(principalId: string, change: RoomTurnAlertChange): Promise<RoomTurnAlertChange.Outcome> {
-        const requestId = `turn-alert-request-number-${++this.requests}`;
-        const admitted = await this.service.change.enqueue({
-            command: { roomRef: MOVE_LIST_ROOM, principalId, sessionId: principalId, requestId, change },
-            traceId: requestId
-        });
-        await this.deliverCommands();
-        const outcome = await admitted.right!.wait();
-        if (outcome.right === undefined) {
-            throw new Error(`Turn alert command failed: ${outcome.left!.code}`);
-        }
-        return outcome.right;
+    change(principalId: string, change: RoomTurnAlertChange): Promise<RoomTurnAlertChange.Outcome> {
+        return this.room.run(this.service.change, this.room.command(principalId, change));
     }
 
     enable(principalId: string, device: EventPushSubscription = toDevice(principalId)) {
@@ -92,7 +82,7 @@ export class RoomTurnAlertFixture {
     }
 
     appendFor(principalId: string, expectedNumber: number, alertSeats: readonly number[]): Promise<RoomMoveListChange.Outcome> {
-        return this.room.run(this.room.command(principalId, { action: 'append', listId: 'list-1', expectedNumber, value: 'move', alertSeats }));
+        return this.room.change(this.room.command(principalId, { action: 'append', listId: 'list-1', expectedNumber, value: 'move', alertSeats }));
     }
 
     async deliverCommands(): Promise<void> {
@@ -111,7 +101,7 @@ export class RoomTurnAlertFixture {
     }
 
     async readDevices(principalId: string): Promise<readonly string[]> {
-        const stored = await this.room.turnAlerts.readPlayers(MOVE_LIST_ROOM, [principalId]);
+        const stored = await this.room.turnAlerts.readPlayers(PLAYERS_ROOM, [principalId]);
         return stored.flatMap(({ value }) => value.devices.map(({ subscription }) => subscription.endpoint));
     }
 }

@@ -1,9 +1,9 @@
 import { isLiveRoomSession } from '@shared/api/group-presence/is-live-room-session.ts';
+import { isOpenRoomPlayer } from '@shared/api/group-presence/present-room-players.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { EventAlertConsent, EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { roomGuestCredentialExpiresAt } from '@shared/api/room-guests/access.ts';
 import { computeRoomMoveListResult } from '@shared/api/room-move-lists/compute-room-move-list-result.ts';
-import { isOpenRoomPlayer } from '@shared/api/room-move-lists/present-room-players.ts';
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { NotReadyException } from '@shared/queuebox/resource-inbox/not-ready-exception.ts';
@@ -16,8 +16,12 @@ import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canoni
 import { encodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { EventWebPush } from '../../room-events/event-web-push.ts';
 import { registerPushDeviceRetirement } from '../../room-events/register-push-device-retirement.ts';
+import {
+    readRoomWithSessions,
+    type RoomWithSessions,
+    type RoomWithSessionsReader
+} from '../../room-players/read-room-with-sessions.ts';
 import type { GuardedViewPublication } from '../../websocket/outbox/guarded-view-publication.ts';
-import { readRoomPresence, type RoomPresenceGroups, type RoomPresenceRead } from '../read-room-presence.ts';
 import type { RoomMoveListRepository } from '../room-move-list-repository.ts';
 import { computeDeviceRemoval } from './compute-room-turn-alert-mutation.ts';
 import type { RoomTurnAlertRepository } from './room-turn-alert-repository.ts';
@@ -29,18 +33,16 @@ import {
     type RoomTurnAlert
 } from './room-turn-alert.ts';
 
-export interface RoomTurnAlertDelivery {
-    readonly groups: RoomPresenceGroups;
+export interface RoomTurnAlertDelivery extends RoomWithSessionsReader {
     readonly moveLists: Pick<RoomMoveListRepository, 'findList'>;
     readonly turnAlerts: Pick<RoomTurnAlertRepository, 'readPlayers'>;
     readonly provider: Pick<EventWebPush, 'sendTurn'>;
-    readonly nowEpochMs: () => number;
 }
 
 /** What the server knows when the alert is due. */
 interface RoomTurnAlertFacts {
     readonly nowEpochMs: number;
-    readonly room: RoomPresenceRead | null;
+    readonly room: RoomWithSessions | null;
     readonly list: RoomMoveListRecord | null;
     readonly consents: readonly StoredRoomTurnAlerts[];
 }
@@ -74,11 +76,12 @@ export function installRoomTurnAlerts(
 
 async function deliverRoomTurnAlert(
     alert: RoomTurnAlert,
-    { groups, moveLists, turnAlerts, provider, nowEpochMs }: RoomTurnAlertDelivery
+    delivery: RoomTurnAlertDelivery
 ): Promise<EventWebPush.Delivery | 'not-sent'> {
+    const { moveLists, turnAlerts, provider, nowEpochMs } = delivery;
     const { roomRef, principalId, listId, moveNumber } = alert;
     const [room, list, consents] = await Promise.all([
-        readRoomPresence(groups, roomRef, nowEpochMs()),
+        readRoomWithSessions(delivery, roomRef),
         moveLists.findList(roomRef),
         turnAlerts.readPlayers(roomRef, [principalId])
     ]);
@@ -177,5 +180,5 @@ async function prepareDeviceRemoval(
 ): Promise<GuardedViewPublication | null> {
     const stored = await turnAlerts.readPlayers(alert.roomRef, [alert.principalId]);
     const removal = computeDeviceRemoval(stored.at(0), (device) => isAlertedConsent(alert, device));
-    return removal && { storage: removal.storage, outbox: [] };
+    return removal && { storage: removal, outbox: [] };
 }

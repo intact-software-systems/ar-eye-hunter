@@ -2,9 +2,10 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
-import type { RoomMoveListCommand } from '@shared-server/rallar-system/room-move-lists/room-move-list-command.ts';
-import type { RoomTurnAlertCommand } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-command.ts';
+import type { RoomPlayerCommand } from '@shared-server/rallar-system/room-players/room-player-command.ts';
 import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
+import type { RoomTurnAlertChange } from '@shared/api/room-move-lists/turn-alerts/room-turn-alert-change.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { generateVAPIDKeys } from 'web-push';
@@ -23,8 +24,8 @@ const shares = new Map([['ada', { deal: 3, values: ['a', 'c'], passed: null }], 
 
 function createRoutes(snapshot: GroupSnapshot, sendsPush = true) {
     const app = createTracedApiTestApp();
-    const commands: RoomMoveListCommand[] = [];
-    const turnAlertCommands: RoomTurnAlertCommand[] = [];
+    const commands: RoomPlayerCommand<RoomMoveListChange>[] = [];
+    const turnAlertCommands: RoomPlayerCommand<RoomTurnAlertChange>[] = [];
     const reads: number[] = [];
     const shareReads: [number, string][] = [];
     registerRoomMoveListRoutes(app, {

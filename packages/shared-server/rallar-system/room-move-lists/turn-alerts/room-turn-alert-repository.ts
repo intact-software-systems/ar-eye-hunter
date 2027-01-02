@@ -1,7 +1,7 @@
 import type { GroupRef, PrincipalId } from '@shared/api/group-types.ts';
 
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
-import { readLiveRoomRows, type RoomRowReader } from '../read-live-room-rows.ts';
+import { readLiveRoomRows, type RoomRowReader } from '../../room-players/read-live-room-rows.ts';
 import {
     canonicalStoredRoomTurnAlerts,
     toPlayerTurnAlertsSelector,

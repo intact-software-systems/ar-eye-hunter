@@ -28,6 +28,7 @@ const ERASE = { document: DOCUMENT, mode: 'destroy-document' };
 /** Routes, by method and path, that answer without the database. Each states why it needs none. */
 export const ROUTES_WITHOUT_DATABASE: ReadonlyMap<string, string> = new Map([
     [`GET ${GROUP_PATH}/session/guest/watch`, 'its socket reads the booking after the upgrade'],
+    ['GET /api/room-viewings/:viewingId/watch', 'its socket finds the viewing after the upgrade'],
     ['GET /api/config', 'configuration of the process'],
     ['GET /api/time', 'clock of the process'],
     ['GET /api/room-event-alerts/public-key', 'configuration of the process'],
@@ -108,6 +109,7 @@ export const ROUTE_REQUEST_BODIES: ReadonlyMap<string, ApiJsonValue> = new Map<s
         action: 'disable',
         endpoint: 'https://web.push.apple.com/device'
     }],
+    [`POST ${GROUP_PATH}/viewing/requests/:requestId`, { action: 'withdraw' }],
     [`POST ${GROUP_PATH}/session/requests/:requestId`, SESSION_CHANGE],
     [`POST ${GROUP_PATH}/session/guest/preview`, { guestSecret: SECRET }],
     [`POST ${GROUP_PATH}/session/guest/requests/:requestId`, {

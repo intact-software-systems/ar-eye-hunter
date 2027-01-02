@@ -1,25 +1,25 @@
 import {
+    decodeRoomMoveListChange,
     decodeRoomMoveListOutcome,
     type RoomMoveListChange
 } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import type { RoomSharesRecord } from '@shared/api/room-move-lists/room-shares.ts';
 
-import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
-import { RuntimeStateWriteConflictError } from '../../runtime-state/optimistic-runtime-state-write.ts';
-import { readRuntimeStateObservationsCurrent } from '../../runtime-state/postgres/read-runtime-state-observations-current.ts';
-import { writeRuntimeStateConditionalBatch } from '../../runtime-state/postgres/write-runtime-state-conditional-batch.ts';
 import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
 import type { AppInboxMessageContext } from '../app-inbox/app-inbox-contracts.ts';
-import { writeAppOutboxInserts } from '../app-outbox/app-outbox-insert.ts';
 import { validateComputedProjection } from '../computed-data-validation.ts';
-import { writeObservedGroupAuthority } from '../group-state/persistence/aggregate/observed-group-authority.ts';
-import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { encodeJsonWireValue } from '../protocol/json-wire-identity.ts';
-import { computeRoomMoveListMutation, type RoomMoveListMutation } from './compute-room-move-list-mutation.ts';
-import type { LiveRoomRow } from './read-live-room-rows.ts';
-import { readRoomPresence, type RoomPresenceGroups, type RoomPresenceRead } from './read-room-presence.ts';
+import type { LiveRoomRow } from '../room-players/read-live-room-rows.ts';
+import {
+    readRoomWithSessions,
+    type RoomWithSessions,
+    type RoomWithSessionsReader
+} from '../room-players/read-room-with-sessions.ts';
+import { toRoomPlayerBinding, toRoomPlayerLogicalCommand } from '../room-players/room-player-command.ts';
+import { commitRoomPlayerChange, type RoomPlayerMutationConfig } from '../room-players/room-player-mutation.ts';
+import { computeRoomMoveListMutation } from './compute-room-move-list-mutation.ts';
 import {
     decodeRoomMoveListCommand,
     toAdmittedRoomMoveListCommand,
@@ -30,20 +30,13 @@ import type { RoomTurnAlertRepository } from './turn-alerts/room-turn-alert-repo
 import type { StoredRoomTurnAlerts } from './turn-alerts/room-turn-alert-storage.ts';
 
 export namespace RoomMoveListService {
-    export interface Dependencies {
+    export interface Dependencies extends RoomWithSessionsReader {
         readonly appInbox: RallarServerAppInbox;
-        readonly groups: RoomPresenceGroups;
         readonly moveLists: RoomMoveListRepository;
         /** Null when the server has no Web Push key: an append then alerts nobody. */
         readonly turnAlerts: Pick<RoomTurnAlertRepository, 'readPlayers'> | null;
-        readonly nowEpochMs: () => number;
         /** From 0 up to but not including 1. Nobody may be able to foresee it, because it shuffles what a deal hides. */
         readonly random: () => number;
-    }
-
-    export interface Config {
-        readonly serviceId: string;
-        readonly finishedRetentionMs: number;
     }
 }
 
@@ -51,7 +44,8 @@ export interface RoomMoveListRead {
     readonly command: RoomMoveListCommand;
     readonly traceId: string;
     readonly nowEpochMs: number;
-    readonly room: RoomPresenceRead | null;
+    /** Null when the room is gone or has ended. */
+    readonly room: RoomWithSessions | null;
     readonly list: RuntimeStateEntryValue<RoomMoveListRecord> | null;
     /** The shares of the deal that a pass or a proof names. */
     readonly shares: RuntimeStateEntryValue<RoomSharesRecord> | null;
@@ -65,22 +59,17 @@ export interface RoomMoveListRead {
 export class RoomMoveListService {
     readonly change: RallarServerAppInbox.Operation<RoomMoveListCommand, RoomMoveListChange.Outcome>;
     private readonly dependencies: RoomMoveListService.Dependencies;
-    private readonly config: RoomMoveListService.Config;
+    private readonly config: RoomPlayerMutationConfig;
 
-    constructor(dependencies: RoomMoveListService.Dependencies, config: RoomMoveListService.Config) {
+    constructor(dependencies: RoomMoveListService.Dependencies, config: RoomPlayerMutationConfig) {
         this.dependencies = dependencies;
         this.config = config;
         this.change = dependencies.appInbox.register<RoomMoveListCommand, RoomMoveListChange.Outcome>({
             type: 'app:rallar-room-move-lists:change',
             decodeEnvelope: ({ data }) => decodeRoomMoveListCommand(data),
             encodeEnvelope: (command) => ({ data: encodeJsonWireValue(command) }),
-            toBinding: ({ roomRef, principalId, requestId }) => ({
-                contextId: computeSha256CanonicalJson({ roomRef, principalId }),
-                resourceId: requestId
-            }),
-            // The session is left out: a player who signs in again retries the same request.
-            toLogicalCommand: ({ roomRef, principalId, requestId, change }) =>
-                encodeJsonWireValue({ roomRef, principalId, requestId, change }),
+            toBinding: toRoomPlayerBinding,
+            toLogicalCommand: toRoomPlayerLogicalCommand,
             materialize: (command) => toAdmittedRoomMoveListCommand(command, dependencies.random),
             encodeResult: (outcome) => encodeJsonWireValue(outcome),
             decodeResult: (outcome) => decodeRoomMoveListOutcome(outcome),
@@ -102,18 +91,13 @@ export class RoomMoveListService {
         if (issue) {
             throw issue.cause;
         }
-        const { outcome, mutation } = computed;
-        return await this.dependencies.appInbox.commit(context, outcome, {
-            validBeforeEpochMs: mutation?.validBeforeEpochMs ?? null,
-            timing: null,
-            write: (transaction) => writeRoomMoveListMutation(transaction, mutation)
-        });
+        return await commitRoomPlayerChange(this.dependencies.appInbox, context, computed);
     }
 
     private async read(command: RoomMoveListCommand, traceId: string): Promise<RoomMoveListRead> {
-        const { groups, moveLists, nowEpochMs } = this.dependencies;
+        const { moveLists, nowEpochMs } = this.dependencies;
         const { roomRef, change } = command;
-        const room = await readRoomPresence(groups, roomRef, nowEpochMs());
+        const room = await readRoomWithSessions(this.dependencies, roomRef);
         const deal = resolveNamedDeal(change);
         const { list, shares } = deal === null
             ? { list: await moveLists.findList(roomRef), shares: null }
@@ -156,18 +140,4 @@ function resolveNamedDeal(change: RoomMoveListChange): number | null {
         default:
             return null;
     }
-}
-
-async function writeRoomMoveListMutation(transaction: PSqlSql, mutation: RoomMoveListMutation | null): Promise<void> {
-    if (mutation === null) {
-        return;
-    }
-    if (mutation.openingAuthority !== null) {
-        await writeObservedGroupAuthority(transaction, mutation.openingAuthority);
-    }
-    await writeRuntimeStateConditionalBatch(transaction, mutation.storage);
-    if (!await readRuntimeStateObservationsCurrent(transaction, mutation.authority)) {
-        throw new RuntimeStateWriteConflictError();
-    }
-    await writeAppOutboxInserts(transaction, mutation.outbox);
 }

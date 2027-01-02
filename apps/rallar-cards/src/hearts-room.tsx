@@ -3,11 +3,10 @@ import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 
 import { HandControls } from './card-controls.tsx';
 import { isCard, toCardName, type Card } from './card-deck.ts';
-import { seatNames, seats, type Seat } from './card-seats.ts';
-import {
-    Trick,
-    useHandSelection
-} from './hearts/hand-controls.tsx';
+import { seatNames, type Seat } from './card-seats.ts';
+import { useHandSelection } from './hearts/hand-controls.tsx';
+import { HandTable } from './hearts/hand-table.tsx';
+import { toPublicHearts } from './hearts/public-hearts.ts';
 import {
     computeNextHeartsDeal,
     computeRequiredLacks,
@@ -38,7 +37,7 @@ export function HeartsRoom(room: RoomMatch) {
         <>
             {problem && <p role="status">{problem}</p>}
             <RoomMatchNotices view={view} reconnect={reconnect} seatEnd={seatEnd} words={words} />
-            {match.handNumber > 0 && <HandTable match={match} role={toRole(room)} />}
+            {match.handNumber > 0 && <HandTable match={toPublicHearts(match)} role={toRole(room)} />}
             {seat !== null && (match.phase === 'pass' || match.phase === 'play') && (
                 <ChooseCards
                     key={[match.deal, match.phase, match.playedCards.length].join('-')}
@@ -83,54 +82,8 @@ function toRole({ view: { seat }, seatEnd }: RoomMatch): string | null {
     return seat === null ? 'Watching' : 'You are ' + seatNames[seat - 1];
 }
 
-interface HandTableProps {
-    readonly match: HeartsMatch;
-    readonly role: string | null;
-}
-
-function HandTable({ match, role }: HandTableProps) {
-    const { table, scores, handNumber, winner } = match;
-    return (
-        <>
-            <p>Hand {handNumber}{role && ' · ' + role}</p>
-            <section className="table">
-                <ul aria-label="Hand and total scores">
-                    {seats.map((player) => (
-                        <li key={player}>
-                            {seatNames[player]}
-                            <br />
-                            {table.penalties[player]} / {scores[player]}
-                        </li>
-                    ))}
-                </ul>
-                <Trick names={seatNames} trick={table.trick} label="Current trick" />
-                <small>{toTableLabel(match)}</small>
-            </section>
-            {table.lastTrick.length > 0 && (
-                <details>
-                    <summary>Last trick</summary>
-                    {table.lastTrick.map((play) => (
-                        <p key={play.seat}>{seatNames[play.seat]} · {toCardName(play.card)}</p>
-                    ))}
-                </details>
-            )}
-            {winner !== null && <p>{seatNames[winner]} wins</p>}
-        </>
-    );
-}
-
-function toTableLabel({ phase, table: { direction, turn } }: HeartsMatch): string {
-    if (phase === 'pass') {
-        return 'Pass ' + direction;
-    }
-    if (phase !== 'play') {
-        return 'Hand complete';
-    }
-    return turn === undefined ? 'Whoever has the 2 of clubs starts' : seatNames[turn] + ' to play';
-}
-
 /** Any seat may deal. */
-function DealHand(room: RoomMatch & Pick<HandTableProps, 'match'>) {
+function DealHand(room: RoomMatch & { readonly match: HeartsMatch; }) {
     const { match, deal } = room;
     return (
         <button disabled={!canAct(room)} onClick={() => deal(computeNextHeartsDeal(match))}>

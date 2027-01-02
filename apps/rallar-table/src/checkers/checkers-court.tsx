@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
+import '@shared-react/room-viewing/room-viewing-panel.css';
 import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
+import { RoomMatchViewing } from '@shared-react/temporary-game/room-match-viewing.tsx';
 import { readSavedRoom, SeatedGame, useTemporaryGameNavigation } from '@shared-react/temporary-game/temporary-game.tsx';
 import { useRoomMatch, type RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
@@ -9,13 +11,15 @@ import {
     type TemporaryGameEntry,
     type TemporaryGameSeat
 } from '@shared-web/game/temporary-game-seat.ts';
+import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
 import { checkersRulesId } from '../../public-description.ts';
 import { toResultLabel, type Match, type Seat } from '../table-match.ts';
 import { scope } from '../table-participants.ts';
 import { CheckersBoard } from './checkers-board.tsx';
-import { CheckersHelp } from './checkers-game.tsx';
+import { CheckersHelp } from './checkers-help.tsx';
 import { colours, type Position } from './checkers.ts';
+import { toPublicCheckers, type PublicCheckers } from './public-checkers.ts';
 import { computeCheckersRanks, replayCheckersCourt, type CheckersCourtMove } from './replay-checkers-court.ts';
 
 const courtOptions = { rulesId: checkersRulesId, computeRanks: computeCheckersRanks };
@@ -52,13 +56,32 @@ export function CheckersCourt() {
 
 function CourtTable({ seat }: { readonly seat: TemporaryGameSeat; }) {
     const court = useRoomMatch(seat, courtOptions);
-    return court ? <CourtBoard {...court} /> : <p role="status">Checking your seat…</p>;
+    return court
+        ? (
+            <CourtBoard {...court}>
+                <RoomMatchViewing
+                    match={court}
+                    room={seat.roomRef}
+                    toView={toView}
+                    whatViewersSee="Viewers see the board, whose turn it is and the result. They never see a name."
+                    viewerPage="/checkers-watch"
+                />
+            </CourtBoard>
+        )
+        : <p role="status">Checking your seat…</p>;
+}
+
+function toView(moves: readonly RoomMoveList.Move[]): PublicCheckers {
+    return toPublicCheckers(replayCheckersCourt(moves));
+}
+
+interface CourtBoardProps extends Pick<RoomMatch, 'view' | 'play' | 'reconnect' | 'seatEnd'> {
+    /** Stands below what the page waits for. */
+    readonly children?: ReactNode;
 }
 
 /** The board with what this player may do and what the page waits for. */
-export function CourtBoard(
-    { view, play, reconnect, seatEnd }: Pick<RoomMatch, 'view' | 'play' | 'reconnect' | 'seatEnd'>
-) {
+export function CourtBoard({ view, play, reconnect, seatEnd, children }: CourtBoardProps) {
     const [confirm, setConfirm] = useState(false);
     const match = useMemo(() => replayCheckersCourt(view.moves), [view.moves]);
     const { position, result } = match;
@@ -84,6 +107,7 @@ export function CourtBoard(
                     <p role="status">{toTurnLabel(view, match, seat)}</p>
                 )}
                 <RoomMatchNotices view={view} reconnect={reconnect} seatEnd={seatEnd} words={words} />
+                {children}
                 {seat !== null && <p>You play {colours[seat]}</p>}
                 <CheckersHelp />
                 {result

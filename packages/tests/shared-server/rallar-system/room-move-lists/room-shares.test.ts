@@ -5,7 +5,8 @@ import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from '@shared/api/room-move-
 import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createRoomMoveListFixture, MOVE_LIST_ROOM, type RoomMoveListFixture } from './room-move-list-fixture.ts';
+import { PLAYERS_ROOM } from '../room-players/room-players-fixture.ts';
+import { createRoomMoveListFixture, type RoomMoveListFixture } from './room-move-list-fixture.ts';
 
 const PLAYERS = ['ada', 'ben', 'cy', 'dot'];
 /** No other text of a command, row or message contains one of these. */
@@ -27,7 +28,7 @@ function refused(code: string) {
 }
 
 async function readShare(principalId: string, deal = 1): Promise<RoomShare> {
-    const { right, left } = await room.moveLists.readOwnShare(MOVE_LIST_ROOM, deal, principalId);
+    const { right, left } = await room.moveLists.readOwnShare(PLAYERS_ROOM, deal, principalId);
     if (right === undefined) {
         throw new Error(left);
     }
@@ -39,7 +40,7 @@ async function readShares(): Promise<readonly (readonly string[])[]> {
 }
 
 async function readMoves(): Promise<readonly RoomMoveList.Move[]> {
-    return (await room.moveLists.readPage(MOVE_LIST_ROOM, 1)).moves;
+    return (await room.moveLists.readPage(PLAYERS_ROOM, 1)).moves;
 }
 
 /** Every row the database holds, except a player's own stored command and the shares. */
@@ -74,18 +75,18 @@ describe('dealing in a room move list', () => {
             const list = await findList(roomRef);
             attempts += 1;
             if (attempts === 1) {
-                await room.groups.putGroup({ ...(await room.groups.findGroup(MOVE_LIST_ROOM))!, displayName: 'changed meanwhile' });
+                await room.groups.putGroup({ ...(await room.groups.findGroup(PLAYERS_ROOM))!, displayName: 'changed meanwhile' });
             }
             return list;
         });
         const command = room.command('ada', { action: 'deal', listId: 'list-1', expectedNumber: 1, ...DEAL });
-        const first = await room.run(command);
+        const first = await room.change(command);
         const shares = await readShares();
         expect(first).toMatchObject({ status: 'appended' });
         expect(attempts).toBe(2);
         expect(room.draws).toHaveLength(VALUES.length - 1);
 
-        expect(await room.run({ ...command, sessionId: 'ada-after-login' })).toEqual(first);
+        expect(await room.change({ ...command, sessionId: 'ada-after-login' })).toEqual(first);
         expect(room.draws).toHaveLength(VALUES.length - 1);
         expect(await readShares()).toEqual(shares);
         expect(await readMoves()).toHaveLength(1);
@@ -93,8 +94,8 @@ describe('dealing in a room move list', () => {
 
     it('treats the request id of another player as a request of its own', async () => {
         const command = room.command('ada', { action: 'deal', listId: 'list-1', expectedNumber: 1, ...DEAL });
-        await room.run(command);
-        expect(await room.run({ ...command, principalId: 'ben', sessionId: 'ben' })).toEqual(refused('number-conflict'));
+        await room.change(command);
+        expect(await room.change({ ...command, principalId: 'ben', sessionId: 'ben' })).toEqual(refused('number-conflict'));
     });
 });
 
@@ -116,7 +117,9 @@ describe('passing in a room move list', () => {
         });
         const admissions = [];
         for (const [index, player] of PLAYERS.entries()) {
-            admissions.push(await room.admit(room.command(player, { action: 'pass', listId: 'list-1', deal: 1, values: [before[index][0]] })));
+            admissions.push(
+                await room.admit(room.service.change, room.command(player, { action: 'pass', listId: 'list-1', deal: 1, values: [before[index][0]] }))
+            );
         }
         await Promise.all(PLAYERS.map(() => room.deliver()));
         const outcomes = Promise.all(admissions.map((admission) => room.readOutcome(admission)));
@@ -138,7 +141,7 @@ describe('passing in a room move list', () => {
             await room.pass(player, 1, [before[index][0]]);
         }
         const prove = (holds: readonly string[], lacks: readonly string[]) =>
-            room.run(room.command('ben', { action: 'append', listId: 'list-1', expectedNumber: 6, value: 'x', proof: { deal: 1, holds, lacks } }));
+            room.change(room.command('ben', { action: 'append', listId: 'list-1', expectedNumber: 6, value: 'x', proof: { deal: 1, holds, lacks } }));
         expect(await prove([before[1][0]], [])).toEqual(refused('values-not-held'));
         expect(await prove([], [before[0][0]])).toEqual(refused('values-held'));
         const proof = { deal: 1, holds: [before[0][0]], lacks: [before[1][0]] };
@@ -182,7 +185,7 @@ describe('what others learn of a share', () => {
             const failures = await Promise.all([
                 readShare('ada').catch(String),
                 room.pass('ada', 1, ['text-a']).catch(String),
-                room.groups.readRetirementEntries(MOVE_LIST_ROOM).catch(String)
+                room.groups.readRetirementEntries(PLAYERS_ROOM).catch(String)
             ]);
             expect(failures).toEqual(Array(3).fill(expect.any(String)));
             expect(JSON.stringify([failures, logged.map(({ mock }) => mock.calls.map((call) => call.map(String)))])).not.toContain('text-');
@@ -232,14 +235,14 @@ describe('the rows of a deal', () => {
 
         it('go when another list replaced it', async () => {
             await room.report('ada', 1, { winner: 1 });
-            changeAfterRead(method, () => room.run(room.command('ada', { action: 'open', listId: 'list-2', rulesId: 'rules@1' })));
+            changeAfterRead(method, () => room.change(room.command('ada', { action: 'open', listId: 'list-2', rulesId: 'rules@1' })));
             expect(await run(held)).toEqual(refused('list-unavailable'));
             expect(await room.runtime.findAllEntries(ROOM_SHARES_NAMESPACE)).toEqual([]);
-            expect((await room.moveLists.readPage(MOVE_LIST_ROOM, 1)).list).toMatchObject({ listId: 'list-2', lastNumber: 0 });
+            expect((await room.moveLists.readPage(PLAYERS_ROOM, 1)).list).toMatchObject({ listId: 'list-2', lastNumber: 0 });
         });
 
         it('go when the room was deleted', async () => {
-            changeAfterRead(method, () => room.retire());
+            changeAfterRead(method, () => room.deleteRoom());
             expect(await run(held)).toEqual(refused('not-present-player'));
             expect(await room.runtime.findAllEntries(ROOM_SHARES_NAMESPACE)).toEqual([]);
         });
@@ -249,7 +252,7 @@ describe('the rows of a deal', () => {
         await room.deal('ada', 1, DEAL);
         await room.deal('ada', 2, DEAL);
         await room.report('ada', 2, { winner: 1 });
-        await room.run(room.command('ada', { action: 'open', listId: 'list-2', rulesId: 'rules@1' }));
+        await room.change(room.command('ada', { action: 'open', listId: 'list-2', rulesId: 'rules@1' }));
         expect(await room.runtime.findAllEntries(ROOM_SHARES_NAMESPACE)).toEqual([]);
         expect(await room.runtime.findAllEntries(ROOM_MOVES_NAMESPACE)).toEqual([]);
         await expect(readShare('ada')).rejects.toThrow('deal-unavailable');
@@ -257,7 +260,7 @@ describe('the rows of a deal', () => {
 
     it('go with the room', async () => {
         await room.deal('ada', 1, DEAL);
-        await room.retire();
+        await room.deleteRoom();
         expect(await room.runtime.findAllEntries(ROOM_SHARES_NAMESPACE)).toEqual([]);
     });
 

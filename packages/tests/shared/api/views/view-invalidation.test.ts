@@ -84,14 +84,14 @@ it('names a server-pushed view by either half of its envelope, and only the serv
     expect(hasServerPushedViewTopic(relabel('room.chat', 'chat.v1'))).toBe(false);
 });
 
-it('routes a room move list notice to one member of its room and carries no move', () => {
+it.each(['room-move-list', 'room-viewing'])('routes a %s notice to one member of its room and carries no content', (resource) => {
     const scope = { applicationId: 'game', workspaceId: 'default' };
-    const moveListNotice = { ...notice, resource: 'room-move-list', groupId: 'room', scope };
+    const roomNotice = { ...notice, resource, groupId: 'room', scope };
     const targets: ALMessage['targets'] = { mode: 'broadcast', scope: 'principal', principalRef: { ...scope, principalId: 'alice' } };
-    const carry = (resource: object) => ({ ...message, targets, payload: { ...message.payload, resource: JSON.stringify(resource) } });
-    expect(decodeViewInvalidationMessage(carry(moveListNotice))).toEqual(moveListNotice);
-    expect(() => decodeViewInvalidationMessage(carry({ ...moveListNotice, groupId: undefined }))).toThrow();
-    expect(() => decodeViewInvalidationMessage(carry({ ...moveListNotice, move: 1 }))).toThrow();
+    const carry = (content: object) => ({ ...message, targets, payload: { ...message.payload, resource: JSON.stringify(content) } });
+    expect(decodeViewInvalidationMessage(carry(roomNotice))).toEqual(roomNotice);
+    expect(() => decodeViewInvalidationMessage(carry({ ...roomNotice, groupId: undefined }))).toThrow();
+    expect(() => decodeViewInvalidationMessage(carry({ ...roomNotice, move: 1 }))).toThrow();
 });
 
 it('privately routes a room event notice to its exact participant and lobby', () => {

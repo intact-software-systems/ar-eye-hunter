@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { play, startTable } from '../../../apps/rallar-table/browser/players.ts';
 import { expectPageHeaders, failOnPagePolicyRefusal } from '../page-headers/page-policy.ts';
+
 test('the page headers refuse nothing in a computer match, a scan or a match with a friend', async ({ browser, browserName }) => {
     test.setTimeout(120_000);
     const host = await browser.newPage();
@@ -28,4 +29,12 @@ test('the page headers refuse nothing in a computer match, a scan or a match wit
     await startTable(host, guest);
     await play(host, ['a3', 'b4']);
     await expect(guest.getByRole('listitem')).toHaveCount(1);
+});
+
+test('the page for people who watch Checkers is built, has the same headers and asks for a whole link', async ({ page }) => {
+    failOnPagePolicyRefusal(page);
+    await expectPageHeaders(await page.goto('/checkers-watch'));
+    await expect(page).toHaveTitle('Watch Checkers · Rallar Table');
+    await expect(page.getByRole('heading', { name: 'Checkers' })).toBeVisible();
+    await expect(page.getByText('This link is not complete. Ask for it again.')).toBeVisible();
 });

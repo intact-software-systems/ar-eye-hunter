@@ -98,13 +98,16 @@ it('delivers a session hint only to proof-authorized watchers in the same room a
     const scope = { applicationId: 'pickup', workspaceId: 'north' };
     let own = 0;
     let other = 0;
-    const stop = observers.subscribe({ ...scope, groupId: 'court' }, () => {
-        own++;
-    });
-    const otherGuest = observers.subscribe({ ...scope, groupId: 'other' }, () => {
+    const unconcerned = observers.subscribe({ ...scope, groupId: 'court' }, ['members', 'room-viewing'], () => {
         other++;
     });
-    const otherWorkspace = observers.subscribe({ ...scope, workspaceId: 'south', groupId: 'court' }, () => {
+    const stop = observers.subscribe({ ...scope, groupId: 'court' }, ['guest-booking'], () => {
+        own++;
+    });
+    const otherGuest = observers.subscribe({ ...scope, groupId: 'other' }, ['guest-booking'], () => {
+        other++;
+    });
+    const otherWorkspace = observers.subscribe({ ...scope, workspaceId: 'south', groupId: 'court' }, ['guest-booking'], () => {
         other++;
     });
     const publication = computeViewInvalidationPublication({
@@ -123,7 +126,7 @@ it('delivers a session hint only to proof-authorized watchers in the same room a
     expect([own, other]).toEqual([1, 0]);
     stop();
     let replacement = 0;
-    const stopReplacement = observers.subscribe({ ...scope, groupId: 'court' }, () => {
+    const stopReplacement = observers.subscribe({ ...scope, groupId: 'court' }, ['guest-booking'], () => {
         replacement++;
     });
     stop();
@@ -131,6 +134,7 @@ it('delivers a session hint only to proof-authorized watchers in the same room a
     expect(replacement).toBe(1);
     expect([own, other]).toEqual([1, 0]);
     stopReplacement();
+    unconcerned();
     observers.resync();
     expect([own, other]).toEqual([1, 2]);
     otherGuest();

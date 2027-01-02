@@ -1,6 +1,7 @@
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { computeGroupStateDeltaEnvelope } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-effects.ts';
 import { RoomTurnAlertRepository } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-repository.ts';
+import { toParticipationKey } from '@shared/api/group-presence/to-participation-key.ts';
 import { changeRoomEvent, createRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { expect, it } from 'vitest';
 import {
@@ -73,6 +74,30 @@ it('forgets every player\'s turn alerts in the rooms that close with the event',
             expect((await fixture.repository.findGroup(roomRef))?.status).toBe('archived');
             expect(await turnAlerts.readRoom(roomRef)).toEqual([]);
         }
+    }
+    finally {
+        await fixture.storage.close();
+    }
+});
+
+it('ends the organizer\'s stay on the court when the organizer leaves its seat', async () => {
+    const fixture = await createRetentionDatabaseFixture();
+    try {
+        await seedRetentionRoom(fixture);
+        const playing = await seatOrganizer(fixture);
+        const readOrganizer = async () => (await fixture.repository.findMember({ ...COURT_REF, principalId: 'owner' }))!;
+        const seated = await readOrganizer();
+
+        await writeEventCommand(fixture, playing, {
+            action: 'release',
+            groupId: COURT_REF.groupId,
+            occurrence: playing.courts[0]!.occurrence,
+            requeue: false
+        });
+
+        const released = await readOrganizer();
+        expect(released).toMatchObject({ status: 'active', role: 'owner' });
+        expect(toParticipationKey(released)).not.toBe(toParticipationKey(seated));
     }
     finally {
         await fixture.storage.close();

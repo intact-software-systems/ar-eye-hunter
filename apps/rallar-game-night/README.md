@@ -25,6 +25,10 @@ evening closes, and its games with it. When the game is over, each page confirms
 once the pages of all its players confirmed it. Trivia is judged by its game server. Game Night says for each result who
 vouches for it.
 
+The players of a Checkers or Hearts court can let people outside the evening watch. Open **Let people watch** on the court's
+page. It starts once every player of that court has agreed, and any of them can stop it at once. Anybody with the link then sees
+the Checkers board, or the cards on the Hearts table and the scores, without an account. They never see a hand or a name.
+
 Hosting and joining use temporary accounts scoped to this evening. No registration is required. Use the same browser profile to reconnect.
 Choose **Show on TV** on the shared screen, then **Pair TV** on the
 host’s device and enter the code. The read-only display shows court

@@ -6,32 +6,33 @@ import { isExactlyAdmitted } from '../group-state/mutation/aggregate/group-aggre
 import type { GroupStateAuthoritativeSnapshot } from '../group-state/persistence/group-state-persistence-contracts.ts';
 import type { GroupStateRepository } from '../group-state/persistence/group-state-repository.ts';
 
-export type RoomPresenceGroups = Pick<
-    GroupStateRepository,
-    | 'isTemporaryGroupAvailable'
-    | 'listPresenceAdmissions'
-    | 'listPresenceSessionEntries'
-    | 'readSnapshotWithAuthorityGuard'
->;
-
-export interface RoomPresenceRead {
+/** A room that has not ended, with the sessions that its players' presence comes from. */
+export interface RoomWithSessions {
+    /** `activeSessions` of the snapshot are the values of `sessions`. */
     readonly group: GroupStateAuthoritativeSnapshot;
     readonly sessions: readonly RuntimeStateEntryValue<GroupPresenceSession>[];
 }
 
-/**
- * The room with its admitted sessions, or null when it is gone or has ended. Presence comes from the session rows: the
- * room's presence summary follows them only after a while.
- */
-export async function readRoomPresence(
-    groups: RoomPresenceGroups,
-    roomRef: GroupRef,
-    nowEpochMs: number
-): Promise<RoomPresenceRead | null> {
+export interface RoomWithSessionsReader {
+    readonly groups: Pick<
+        GroupStateRepository,
+        | 'isTemporaryGroupAvailable'
+        | 'listPresenceAdmissions'
+        | 'listPresenceSessionEntries'
+        | 'readSnapshotWithAuthorityGuard'
+    >;
+    readonly nowEpochMs: () => number;
+}
+
+/** Presence comes from the session rows: the room's presence summary follows them only after a while. */
+export async function readRoomWithSessions(
+    { groups, nowEpochMs }: RoomWithSessionsReader,
+    roomRef: GroupRef
+): Promise<RoomWithSessions | null> {
     const group = await groups.readSnapshotWithAuthorityGuard(roomRef);
     const snapshot = await availableGuestSnapshot(
         group?.snapshot,
-        nowEpochMs,
+        nowEpochMs(),
         (candidate, now) => groups.isTemporaryGroupAvailable(candidate, now)
     );
     if (!group || !snapshot) {

@@ -6,9 +6,9 @@ import {
     requireString
 } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef, PrincipalId } from '@shared/api/group-types.ts';
-import { decodeRoomMoveListId } from '@shared/api/room-move-lists/decode-room-move-list-id.ts';
 import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import { decodeAppChosenId } from '@shared/encoding/decode-app-chosen-id.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
 import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import type { Key } from '@shared/queuebox/ResourceEntry.ts';
@@ -61,7 +61,7 @@ export function decodeRoomTurnAlert(value: unknown): RoomTurnAlert {
     requireEpoch(alert.expiresAtEpochMs, 'Turn alert expiry');
     return {
         roomRef: decodeExactGroupRef(alert.roomRef, 'Alerted room'),
-        listId: decodeRoomMoveListId(alert.listId, 'Alerted list id'),
+        listId: decodeAppChosenId(alert.listId, 'Alerted list id'),
         listOpenedAtEpochMs: alert.listOpenedAtEpochMs,
         moveNumber: alert.moveNumber,
         principalId: alert.principalId,

@@ -9,7 +9,7 @@ import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MOVE_LIST_ROOM, SESSION_LEASE_MS } from '../room-move-list-fixture.ts';
+import { PLAYERS_ROOM, SESSION_LEASE_MS } from '../../room-players/room-players-fixture.ts';
 import { createRoomTurnAlertFixture, toDevice, type RoomTurnAlertFixture } from './room-turn-alert-fixture.ts';
 
 let alerts: RoomTurnAlertFixture;
@@ -78,8 +78,8 @@ describe('an alert about a move', () => {
     it('is written once for a repeated request, and without the endpoint', async () => {
         await alerts.room.setPresent('ben', false);
         const command = alerts.room.command('ada', { action: 'append', listId: 'list-1', expectedNumber: 1, value: 0, alertSeats: [2] });
-        const first = await alerts.room.run(command);
-        expect(await alerts.room.run(command)).toEqual(first);
+        const first = await alerts.room.change(command);
+        expect(await alerts.room.change(command)).toEqual(first);
         const signals = await readSignals();
         expect(signals).toHaveLength(1);
         expect(signals[0].resource).not.toContain('push.apple.com');
@@ -95,7 +95,7 @@ describe('an alert about a move', () => {
         expect(await alerts.appendFor('ada', 3, [2, 3])).toEqual({ status: 'refused', code: 'alert-seat-invalid' });
         expect(await alerts.appendFor('ada', 9, [2])).toEqual({ status: 'refused', code: 'number-conflict' });
         expect(await readSignals()).toEqual([]);
-        expect((await alerts.room.moveLists.readPage(MOVE_LIST_ROOM, 1)).moves).toHaveLength(2);
+        expect((await alerts.room.moveLists.readPage(PLAYERS_ROOM, 1)).moves).toHaveLength(2);
     });
 });
 
@@ -108,7 +108,7 @@ describe('the time the push service may keep an alert', () => {
     }
 
     it('ends with the room', async () => {
-        const group = (await alerts.room.groups.findGroup(MOVE_LIST_ROOM))!;
+        const group = (await alerts.room.groups.findGroup(PLAYERS_ROOM))!;
         await alerts.room.groups.putGroup({ ...group, expiresAtEpochMs: Date.now() + 3_600_000 });
         const ttlSeconds = await readTtlSeconds();
         expect(ttlSeconds).toBeGreaterThan(3_500);
@@ -116,7 +116,7 @@ describe('the time the push service may keep an alert', () => {
     });
 
     it('ends with the guest\'s seat', async () => {
-        const ben = (await alerts.room.groups.findMember({ ...MOVE_LIST_ROOM, principalId: 'ben' }))!;
+        const ben = (await alerts.room.groups.findMember({ ...PLAYERS_ROOM, principalId: 'ben' }))!;
         const admittedAtEpochMs = Date.now() - ROOM_GUEST_LIFETIME_MS + 1_800_000;
         await alerts.room.groups.putMember({
             ...ben,
@@ -162,11 +162,11 @@ describe('a due alert is dropped', () => {
             await alerts.room.open('ada', 'list-2');
         }],
         ['when the room is archived', async () => {
-            const group = (await alerts.room.groups.findGroup(MOVE_LIST_ROOM))!;
+            const group = (await alerts.room.groups.findGroup(PLAYERS_ROOM))!;
             await alerts.room.groups.putGroup({ ...group, status: 'archived', archived: group.created, deleted: null });
         }],
         ['when the room has ended', async () => {
-            const group = (await alerts.room.groups.findGroup(MOVE_LIST_ROOM))!;
+            const group = (await alerts.room.groups.findGroup(PLAYERS_ROOM))!;
             await alerts.room.groups.putGroup({ ...group, expiresAtEpochMs: Date.now() - 1 });
         }],
         ['when a day has passed', async () => {
@@ -224,7 +224,7 @@ describe('an alert for a player whose session still counts as live', () => {
     });
 
     it('ends for good when renewals that name an old heartbeat keep the session live', async () => {
-        const session = (await alerts.room.groups.findPresenceSession({ ...MOVE_LIST_ROOM, sessionId: 'ben' }))!;
+        const session = (await alerts.room.groups.findPresenceSession({ ...PLAYERS_ROOM, sessionId: 'ben' }))!;
         const renewAndDeliver = async () => {
             passedMs += SESSION_LEASE_MS / 2;
             await alerts.room.groups.putPresenceSession({ ...session, expiresAtEpochMs: Date.now() + SESSION_LEASE_MS });

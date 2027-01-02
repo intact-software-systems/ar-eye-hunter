@@ -1,4 +1,4 @@
-import type { GroupSnapshot } from '../../room-group-state-translation.ts';
+import type { GroupSnapshot } from '../rooms/room-group-state-translation.ts';
 
 /**
  * The room as its events tell it. The server announces when a session ends, but not that one was renewed, so a lease end

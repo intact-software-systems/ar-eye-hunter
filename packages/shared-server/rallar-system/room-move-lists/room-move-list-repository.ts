@@ -8,7 +8,7 @@ import { Either } from '@shared/resilience/Either.ts';
 import type { RuntimeStateReadBatchKeySelector } from '../../runtime-state/read-batch/runtime-state-read-batch.ts';
 import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
 import { groupStateGroupStorageKey } from '../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
-import { readLiveRoomRows, type LiveRoomRow, type RoomRowReader } from './read-live-room-rows.ts';
+import { readLiveRoomRows, type LiveRoomRow, type RoomRowReader } from '../room-players/read-live-room-rows.ts';
 import {
     canonicalStoredRoomMove,
     canonicalStoredRoomMoveList,

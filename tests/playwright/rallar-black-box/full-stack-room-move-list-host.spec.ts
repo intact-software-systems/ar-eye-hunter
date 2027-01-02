@@ -2,16 +2,14 @@ import { expect, test, type JSHandle, type Page } from '@playwright/test';
 import type { RallarRoomMoveList } from '@shared-web/browser/rooms/move-list/rallar-room-move-list.ts';
 import type { RoomMoveListPlace } from '@shared-web/browser/rooms/move-list/room-move-list-place.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { fileURLToPath } from 'node:url';
 
 import { readFullStackConfig } from './full-stack-helpers.ts';
-
-type Rallar = typeof import('@shared-web/browser/rallar.ts').rallar;
+import { createRoomRef, enterRoomAsPlayer, inviteGuests, sharedWeb, type PageRallar } from './room-player-page.ts';
 
 type Carrier = 'rtc' | 'ws' | 'ws-stored';
 
 interface PlayerState {
-    readonly rallar: Rallar;
+    readonly rallar: PageRallar;
     readonly list: RallarRoomMoveList;
     readonly updates: RoomMoveListPlace.Update[];
     /** The way of each frame of the list that reached this page. The server keeps only a `ws-stored` one. */
@@ -20,6 +18,7 @@ interface PlayerState {
 
 interface Player {
     readonly page: Page;
+    readonly rallar: JSHandle<PageRallar>;
     readonly state: JSHandle<PlayerState>;
     readonly principalId: string;
     /** Requests this page made for a list on the server. */
@@ -27,9 +26,6 @@ interface Player {
 }
 
 const config = readFullStackConfig();
-const sharedWeb = `/@fs${fileURLToPath(new URL('../../../packages/shared-web/browser/', import.meta.url))}`;
-const shared = `/@fs${fileURLToPath(new URL('../../../packages/shared/', import.meta.url))}`;
-const pageUrl = `/@fs${fileURLToPath(new URL('../../../examples/room-scoreboard/index.html', import.meta.url))}`;
 
 test.describe('a move list that a player hosts', () => {
     test.skip(!config.enabled, config.skipReason);
@@ -40,7 +36,7 @@ test.describe('a move list that a player hosts', () => {
         try {
             const room = createRoomRef();
             const owner = await enterRoom(page, room, null);
-            const invitation = await inviteGuests(owner, room);
+            const invitation = await inviteGuests(owner.rallar, room);
             const guest = await enterRoom(await contexts[0]!.newPage(), room, invitation);
             const other = await enterRoom(await contexts[1]!.newPage(), room, invitation);
             const players = [owner, guest, other];
@@ -78,7 +74,7 @@ test.describe('a move list that a player hosts', () => {
             await context.addInitScript(closeDirectWays);
             const room = createRoomRef();
             const owner = await enterRoom(page, room, null);
-            const guest = await enterRoom(await context.newPage(), room, await inviteGuests(owner, room));
+            const guest = await enterRoom(await context.newPage(), room, await inviteGuests(owner.rallar, room));
             await expectHandOver(owner, guest.principalId);
             await open(owner);
             await openRecord(owner, room);
@@ -111,10 +107,6 @@ test.describe('a move list that a player hosts', () => {
     });
 });
 
-function createRoomRef(): GroupRef {
-    return { applicationId: 'club', workspaceId: crypto.randomUUID(), groupId: 'table' };
-}
-
 /** Runs in the page: its connections may use a relay only, and there is none. */
 function closeDirectWays(): void {
     const Connection = RTCPeerConnection;
@@ -132,36 +124,14 @@ async function enterRoom(page: Page, room: GroupRef, invitationSecret: string | 
             serverListRequests.push(request.url());
         }
     });
-    await page.goto(pageUrl);
-    const state = await page.evaluateHandle(async ({ room, invitationSecret, sharedWeb, apiBaseUrl }) => {
-        const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(`${sharedWeb}rallar.ts`);
+    const rallar = await enterRoomAsPlayer(page, { room, invitationSecret, apiBaseUrl: config.apiBaseUrl });
+    const state = await rallar.evaluateHandle(async (rallar, { room, sharedWeb }) => {
         const { RallarRoomMoveList }: typeof import('@shared-web/browser/rooms/move-list/rallar-room-move-list.ts') =
             await import(`${sharedWeb}rooms/move-list/rallar-room-move-list.ts`);
         const { createHostedRoomMoveList }:
             typeof import('@shared-web/browser/rooms/move-list/host/create-hosted-room-move-list.ts') = await import(
                 `${sharedWeb}rooms/move-list/host/create-hosted-room-move-list.ts`
             );
-        rallar.configure({ apiBaseUrl });
-        rallar.setDefaults({ applicationId: room.applicationId, workspaceId: room.workspaceId });
-        if (invitationSecret === null) {
-            await rallar.auth.login({ username: 'admin', password: 'admin' });
-            await rallar.connect();
-            await rallar.rooms.createAndSwitch({ ...room, displayName: 'Table', joinMode: 'invite-only' });
-        }
-        else {
-            const { createRoomGuestSecret, redeemRoomGuestInvitation }:
-                typeof import('@shared-web/browser/rooms/entry/redeem-guest-invitation.ts') = await import(
-                    `${sharedWeb}rooms/entry/redeem-guest-invitation.ts`
-                );
-            const access = await redeemRoomGuestInvitation(
-                room,
-                { guestSecret: createRoomGuestSecret(), invitationSecret },
-                { requestId: crypto.randomUUID() }
-            );
-            await rallar.auth.activateGuest({ room, access, username: 'Guest' });
-            await rallar.connect();
-            await rallar.rooms.join(room, { presenceOnly: true, preserveCurrentMembership: true });
-        }
         const carriers: Carrier[] = [];
         const channel = { topicId: 'room.move-list-host', typeId: 'room.move-list-host' };
         rallar.messages.rtc.onMessage(channel, () => void carriers.push('rtc'));
@@ -173,22 +143,9 @@ async function enterRoom(page: Page, room: GroupRef, invitationSecret: string | 
         const list = new RallarRoomMoveList(rallar, room, { place: createHostedRoomMoveList });
         list.watch((update) => void updates.push(update));
         return { rallar, list, updates, carriers };
-    }, { room, invitationSecret, sharedWeb, apiBaseUrl: config.apiBaseUrl });
-    const principalId = await state.evaluate(({ rallar }) => rallar.session()!.clientId);
-    return { page, state, principalId, serverListRequests };
-}
-
-async function inviteGuests({ state }: Player, room: GroupRef): Promise<string> {
-    return await state.evaluate(async ({ rallar }, { room, shared, sharedWeb }) => {
-        const { createRoomGuestSecret }: typeof import('@shared-web/browser/rooms/entry/redeem-guest-invitation.ts') =
-            await import(`${sharedWeb}rooms/entry/redeem-guest-invitation.ts`);
-        const { hashRoomInvitationSecret }: typeof import('@shared/api/room-guests/invitation.ts') = await import(
-            `${shared}api/room-guests/invitation.ts`
-        );
-        const secret = createRoomGuestSecret();
-        await rallar.rooms.update({ roomRef: room, guestInvitationVerifier: await hashRoomInvitationSecret(secret) });
-        return secret;
-    }, { room, shared, sharedWeb });
+    }, { room, sharedWeb });
+    const principalId = await rallar.evaluate((rallar) => rallar.session()!.clientId);
+    return { page, rallar, state, principalId, serverListRequests };
 }
 
 async function expectDirectWays(players: readonly Player[]): Promise<void> {

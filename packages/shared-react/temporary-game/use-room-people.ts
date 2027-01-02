@@ -1,8 +1,8 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { toObservedRoomPresence } from '@shared-web/browser/rooms/move-list/host/to-observed-room-presence.ts';
+import { toObservedRoomPresence } from '@shared-web/browser/state-read/to-observed-room-presence.ts';
+import { computePresentRoomPlayers } from '@shared/api/group-presence/present-room-players.ts';
 import { isGroupSpectator } from '@shared/api/group-spectating.ts';
 import type { GroupRef, PrincipalId } from '@shared/api/group-types.ts';
-import { computePresentRoomPlayers } from '@shared/api/room-move-lists/present-room-players.ts';
 
 import { useRoomSnapshot } from './use-room-snapshot.ts';
 

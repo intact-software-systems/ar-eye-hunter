@@ -183,7 +183,7 @@ const API_REQUEST_TRACE_SCHEMA = {
     pattern: '^[A-Za-z0-9_-]+$'
 };
 const OPENAPI_METHODS = ['get', 'post', 'put', 'delete', 'patch'] as const;
-const WEBSOCKET_UPGRADE_PATH = '/api/ws/{sessionId}';
+const WEBSOCKET_UPGRADE_PATHS = ['/api/ws/{sessionId}', '/api/room-viewings/{viewingId}/watch'];
 
 test('OpenAPI publishes the reusable x-request-id trace parameter and its echoed response header', async () => {
     const components = requireObject((await readOpenApiDocument()).components);
@@ -220,7 +220,7 @@ test('OpenAPI gives every API operation the x-request-id parameter and every non
                 const response = resolveResponse(requireObject(responseValue), componentResponses);
                 const echo = optionalObject(response.headers)?.['x-request-id'];
                 // Only a request without `Upgrade: websocket` reaches the 426; the middleware echoes on it alone.
-                if (path === WEBSOCKET_UPGRADE_PATH && status !== '426') {
+                if (WEBSOCKET_UPGRADE_PATHS.includes(path) && status !== '426') {
                     assert.equal(echo, undefined, `${method} ${path} ${status} must not echo on an upgrade`);
                     continue;
                 }

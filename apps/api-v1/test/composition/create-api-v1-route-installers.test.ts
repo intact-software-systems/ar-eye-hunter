@@ -352,6 +352,7 @@ function createFeatureInputs(): Pick<
     | 'series'
     | 'roomEvents'
     | 'roomMoveLists'
+    | 'roomViewing'
     | 'tournaments'
     | 'matchmaking'
     | 'friends'
@@ -363,6 +364,7 @@ function createFeatureInputs(): Pick<
             moveLists: { readPage: rejectUnusedOperation, readOwnShare: rejectUnusedOperation },
             turnAlerts: null
         },
+        roomViewing: { change: { submit: rejectUnusedOperation }, readMemberViewing: rejectUnusedOperation },
         parties: {
             offers: null,
             reader: { read: rejectUnusedOperation },
@@ -446,6 +448,7 @@ function createRuntime(): ApiV1RouteInstallerRuntime {
     const socketServer = new JsonWebSocketServer();
     return {
         sessionRoutes: createTestSessionRouteHandover(socketServer, undefined).sessionRoutes,
+        roomViewAudience: { take: () => null },
         wsQBoxServerService: { socket: socketServer, sessionViewObservers: new SessionViewObservers() },
         rtcTopologyDelivery: { publisherStreamId: TEST_WS_CONNECTION_HOLDER_ID },
         readiness: Promise.resolve(),

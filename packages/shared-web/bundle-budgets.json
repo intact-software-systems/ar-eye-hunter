@@ -22,5 +22,8 @@
   "browser/rooms/move/rallar-room-move.ts": 11,
   "browser/rooms/move-list/rallar-room-move-list.ts": 25,
   "browser/rooms/move-list/turn-alerts/room-turn-alerts.ts": 6,
+  "browser/rooms/viewing/rallar-room-viewing.ts": 10.8,
+  "browser/rooms/viewing/rallar-room-view-sender.ts": 7,
+  "browser/rooms/viewing/rallar-room-viewer.ts": 1.6,
   "browser/parties/rallar-party.ts": 12
 }

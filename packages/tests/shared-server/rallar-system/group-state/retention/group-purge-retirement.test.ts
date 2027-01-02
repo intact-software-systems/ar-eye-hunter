@@ -18,6 +18,11 @@ import {
     ROOM_MOVES_NAMESPACE,
     roomMoveStorageKey
 } from '@shared-server/rallar-system/room-move-lists/room-move-list-storage.ts';
+import {
+    ROOM_VIEWINGS_NAMESPACE,
+    toViewedRoomStorageKey,
+    VIEWED_ROOMS_NAMESPACE
+} from '@shared-server/rallar-system/room-viewing/room-viewing-storage.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
 import {
@@ -61,6 +66,17 @@ describe('a room\'s purge time', () => {
         expect(await fixture.repository.readRetirementEntries(RETENTION_REF)).toEqual([]);
         expect(JSON.parse((await readGroupRow())!.value)).toMatchObject({ kind: 'retired-group' });
         expect(await createAgain('create-after-retirement')).toMatchObject({ outcome: 'rejected', rejectionCode: 'group-retired' });
+    }, 30_000);
+
+    it('deletes the players\' agreement to show the room, and what finds the room by its viewing id', async () => {
+        await seedRoomWithPurgeTime();
+        await seedViewing('viewing-1');
+        advanceTo(PURGE_AT_EPOCH_MS);
+
+        await commitRetention(fixture, (await prepareRetention(fixture, 'purge-viewed-room')).computed);
+
+        expect(await fixture.runtime.findAllEntries(ROOM_VIEWINGS_NAMESPACE)).toEqual([]);
+        expect(await fixture.runtime.findAllEntries(VIEWED_ROOMS_NAMESPACE)).toEqual([]);
     }, 30_000);
 
     it('changes nothing before it has passed', async () => {
@@ -223,6 +239,16 @@ async function seedMoveList(): Promise<void> {
     const move = { number: 1, seat: 1, acceptedAtEpochMs: STARTED_AT_EPOCH_MS, value: { card: 7 } };
     await putRow(ROOM_MOVE_LISTS_NAMESPACE, groupStateGroupStorageKey(RETENTION_REF), { roomRef: RETENTION_REF, ...list });
     await putRow(ROOM_MOVES_NAMESPACE, roomMoveStorageKey(RETENTION_REF, 1), { roomRef: RETENTION_REF, move });
+}
+
+async function seedViewing(viewingId: string): Promise<void> {
+    const agreements = [{ principalId: 'owner', participationKey: 'first-stay' }];
+    await putRow(ROOM_VIEWINGS_NAMESPACE, groupStateGroupStorageKey(RETENTION_REF), {
+        roomRef: RETENTION_REF,
+        withdrawalCount: 0,
+        viewing: { viewingId, subjectId: 'match-1', agreements }
+    });
+    await putRow(VIEWED_ROOMS_NAMESPACE, toViewedRoomStorageKey(viewingId), RETENTION_REF);
 }
 
 async function putRow(namespace: string, key: string, value: object): Promise<void> {

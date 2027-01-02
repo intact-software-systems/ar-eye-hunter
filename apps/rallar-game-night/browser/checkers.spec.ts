@@ -3,13 +3,11 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { installPageVisibility, setPageVisibility } from '../../../tests/playwright/page-visibility.ts';
 
 import {
-    host,
-    join,
     moveChecker,
     openCheckers,
     resignCheckers,
     returnToNight,
-    takeSeat
+    seatBoth
 } from './evening.ts';
 
 const quietMoves = [['c3', 'b4'], ['h6', 'g5'], ['b2', 'c3'], ['g7', 'h6']] as const;
@@ -95,15 +93,6 @@ test('a player who locks the phone finds the opponent’s move without touching 
     await expect(red.getByText(/Connection lost|is away/)).toHaveCount(0);
     await resignCheckers(ivory, red);
 });
-
-async function seatBoth(page: Page, guest: Page): Promise<Page> {
-    await host(page);
-    await page.getByText('Invite players').click();
-    await join(guest, await page.getByLabel('Private link').inputValue(), 'Bea');
-    await takeSeat(page, 'Checkers');
-    await takeSeat(guest, 'Checkers');
-    return guest;
-}
 
 /** The browser keeps the player's seat, as it does when a phone closes the tab. */
 async function closePage(player: Page): Promise<ClosedPage> {

@@ -5,6 +5,7 @@ import { useBoardScene } from '../use-board-scene.ts';
 
 import { preview, type Board, type Piece, type Position } from './checkers.ts';
 
+/** In the order of somebody who plays Red. */
 const squares = Array.from({ length: 64 }, (_, i) => 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8)));
 
 export function CheckersBoard(
@@ -47,6 +48,15 @@ export function CheckersBoard(
                     ↻
                 </button>
             )}
+        </div>
+    );
+}
+
+/** The board of a match that the page only shows. */
+export function ShownCheckersBoard({ board }: Pick<CheckersGridProps, 'board'>) {
+    return (
+        <div className="board-frame">
+            <CheckersGrid board={board} order={squares} next={[]} path={[]} disabled select={() => {}} />
         </div>
     );
 }
