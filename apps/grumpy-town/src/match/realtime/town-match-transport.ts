@@ -5,7 +5,11 @@ import {
     type RallarRoomRealtimeJsonChannel
 } from '@shared-web/browser/rallar-realtime.ts';
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
-import { isALDeliveryAdmitted, isALDeliveryTerminal } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import {
+    isALDeliveryAdmitted,
+    isALDeliveryTerminal,
+    type ALDeliveryLifecycle
+} from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
@@ -114,8 +118,7 @@ export class TownMatchTransport {
         }
         this.liveSend = sent.wsPeerIds.length === 0 ? 'rtc' : sent.rtcPeerIds.length > 0 ? 'mixed' : 'ws';
         this.lastLiveWsAtMs = this.liveSend === 'rtc' ? undefined : now;
-        const delivery = sent.ws?.lifecycle();
-        if (delivery?.state === 'failed' || delivery?.state === 'rejected') {
+        if (sent.ws && isRefused(sent.ws.lifecycle())) {
             throw new Error('Match traffic could not reach Rallar. Waiting to reconnect.');
         }
     }
@@ -190,11 +193,11 @@ export class TownMatchTransport {
     /** Admission can arrive after the send returns. The host keeps ticking while it settles. */
     private async awaitAgreementAdmission(handle: RallarMessageHandle, release: () => void): Promise<void> {
         const delivery = handle.lifecycle();
-        if (isALDeliveryAdmitted(delivery)) {
-            return;
-        }
-        if (isALDeliveryTerminal(delivery)) {
+        if (isRefused(delivery)) {
             throw new Error('Match traffic could not reach Rallar. Waiting to reconnect.');
+        }
+        if (isALDeliveryTerminal(delivery) || isALDeliveryAdmitted(delivery)) {
+            return;
         }
         void handle.wait({
             until: ['accepted', 'queued', 'transport-accepted', 'acknowledged'],
@@ -206,6 +209,12 @@ export class TownMatchTransport {
             }
         }, release);
     }
+}
+
+/** A closed socket is no refusal: it opens again by itself, and until then the copy is lost like any other (D1531). */
+function isRefused(delivery: ALDeliveryLifecycle): boolean {
+    return isALDeliveryTerminal(delivery) && !isALDeliveryAdmitted(delivery) &&
+        delivery.evidence.failure?.kind !== 'unroutable';
 }
 
 /** ACK, commit and recovery envelopes carry new send sequences even when they name the same checkpoint. */

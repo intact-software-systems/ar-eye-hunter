@@ -85,3 +85,39 @@ it('waits for no repeat when, beside a slow server, a player hears another one b
     await playRound(town, players);
     expect(await countConfirmedStates(town, 'bob')).toBeGreaterThan(15);
 });
+
+it.each(['zoe', 'bob'])('plays on over the direct links without a warning while the socket of %s is away', async (player) => {
+    const players = ['zoe', 'bob', 'carol'];
+    const town = openTown(players);
+    await playRound(town, players);
+    await countConfirmedStates(town, 'bob');
+    const proposalsBefore = town.countLinkSent('proposal');
+    await countConfirmedStates(town, 'bob');
+    const proposals = town.countLinkSent('proposal') - proposalsBefore;
+
+    town.loseSocket(player);
+    const warnings = new Set<string>();
+    const proposalsAtLoss = town.countLinkSent('proposal');
+    for (let passedMs = 0; passedMs < 10_000; passedMs += 50) {
+        await town.pass(50);
+        warnings.add(town.view(player).error);
+        expect(town.view('bob').recovering).toBe(false);
+    }
+
+    expect([...warnings]).toEqual(['']);
+    expect(town.countLinkSent('proposal') - proposalsAtLoss).toBeLessThanOrEqual(proposals * 1.1);
+});
+
+it('shows no warning in a lobby whose player lost the socket for a moment', async () => {
+    const players = ['zoe', 'bob', 'carol'];
+    const town = openTown(players);
+    await town.host('zoe');
+    await town.until('one lobby', () => players.every((player) => town.view(player).match?.members.length === 3), 10_000);
+
+    town.loseSocket('zoe');
+    await town.pass(1_500);
+    town.restoreSocket('zoe');
+    await town.pass(5_000);
+
+    expect(town.view('zoe').error).toBe('');
+});

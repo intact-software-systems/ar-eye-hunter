@@ -1,13 +1,14 @@
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { BrowserDirectorRelayTransport } from '@shared-web/browser/director/browser-director-relay-transport.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { toDefaultALSupersedenceKey } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import { createDefaultTestSession } from '../../../shared-web/api-middleware-test-double.ts';
 import { createEdgeOrderPage } from '../../../shared-web/messages/edge-order/edge-order-page-fixture.ts';
+import { createInboundTestRuntime, createInboundTestStores } from '../../../shared/alm/inbound-runtime-test-fixture.ts';
 import { A, createCluster } from '../replica-link/replica-link-test-cluster.ts';
 import { addFastMessageProcess, FAST_ROOM } from './fast-message-fixture.ts';
 import { createRtcSignalingRoom } from './rtc-signaling-fixture.ts';
@@ -20,7 +21,15 @@ interface HeartbeatStream {
 
 const STREAM: HeartbeatStream = { roomRef: FAST_ROOM, topicId: 'room.game.director', typeId: 'game.heartbeat' };
 
-/** The message a director's page hands its socket for one heartbeat of each stream. */
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+/** The message a director's page hands its socket for one heartbeat of each stream, each made 100 ms after the last. */
 async function sendHeartbeats(streams: readonly HeartbeatStream[]): Promise<readonly ALMessage[]> {
     const page = createEdgeOrderPage({ sessionId: 'sender' });
     const transport = new BrowserDirectorRelayTransport({
@@ -55,6 +64,7 @@ async function sendHeartbeats(streams: readonly HeartbeatStream[]): Promise<read
             }
         });
         expect(sent.status).toBe('sent');
+        vi.setSystemTime(Date.now() + 100);
     }
     return page.sent.ws;
 }
@@ -71,17 +81,29 @@ it('passes a director heartbeat on to the other members at once and stores it no
     expect(process.ingress.delivered).toEqual([]);
 });
 
-it('replaces a director heartbeat only by a newer one of the same room, topic and type', async () => {
-    const heartbeats = await sendHeartbeats([
-        STREAM,
-        STREAM,
+it('hands on no director heartbeat after a newer one of the same room, topic and type', async () => {
+    const [otherRoom, otherTopic, otherType, older, newer] = await sendHeartbeats([
         { ...STREAM, roomRef: { ...FAST_ROOM, groupId: 'other-room' } },
         { ...STREAM, topicId: 'room.other.director' },
-        { ...STREAM, typeId: 'other.heartbeat' }
+        { ...STREAM, typeId: 'other.heartbeat' },
+        STREAM,
+        STREAM
     ]);
+    const heard: string[] = [];
+    const { runtime } = createInboundTestRuntime({
+        carrier: 'ws',
+        effectWorkerId: 'ws',
+        stores: createInboundTestStores({
+            namespace: 'member',
+            storage: 'memory',
+            observer: createPassThroughIndexedDbOperationObserver()
+        }),
+        readLiveValueConsumers: () => [{ onMessage: async ({ id }) => void heard.push(id.msgId) }]
+    });
 
-    const [first, second, ...others] = heartbeats.map(toDefaultALSupersedenceKey);
-    expect(second).toBe(first);
-    expect(new Set([first, ...others]).size).toBe(4);
-    expect(heartbeats.every(({ qos }) => qos?.supersedence?.opts?.supersedenceKey === undefined)).toBe(true);
+    for (const heartbeat of [newer, older, otherRoom, otherTopic, otherType]) {
+        await runtime.admitIncomingMessage(heartbeat, { kind: 'trusted-server' });
+    }
+
+    expect(heard).toEqual([newer, otherRoom, otherTopic, otherType].map(({ id }) => id.msgId));
 });
