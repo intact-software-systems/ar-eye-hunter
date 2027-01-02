@@ -1626,7 +1626,7 @@
           }
         ]
       },
-      "description": "Temporary room opt-in, bounded grace, empty discovery and Quick Join exclusion, scoped admission, server-owned metadata, deadline rejection, and explicit archival."
+      "description": "Temporary room opt-in, bounded grace, empty discovery and Quick Join exclusion, scoped admission, server-owned metadata, deadline rejection, explicit archival, a room name that stays taken from its purge time, and operator reads that pass over the retired name."
     },
     {
       "id": "api-v1-group-quick-join",

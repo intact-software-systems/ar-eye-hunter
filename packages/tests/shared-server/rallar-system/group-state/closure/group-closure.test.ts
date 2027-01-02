@@ -78,6 +78,18 @@ describe('closing a room for an administrator', () => {
         expect(await current.repository.listEvents(RETENTION_REF)).toEqual(events);
     }, 30_000);
 
+    it('closes a room whose rows contradict each other', async () => {
+        const { close, current } = await createClosureWorld();
+        await seedRetentionRoom(current);
+        await seedWrongMemberCount(current);
+
+        expect((await close({ groupRef: RETENTION_REF, requestId: 'close-contradictory' })).right).toEqual({
+            groupRef: RETENTION_REF,
+            alreadyClosed: false
+        });
+        expect((await current.repository.findGroup(RETENTION_REF))?.status).toBe('archived');
+    }, 30_000);
+
     it('refuses an unknown room, a caller who is no administrator and an ended administrator session', async () => {
         const { administrator, close, current } = await createClosureWorld();
         await seedRetentionRoom(current);
@@ -89,6 +101,12 @@ describe('closing a room for an administrator', () => {
         expect((await current.repository.findGroup(RETENTION_REF))?.status).toBe('active');
     }, 30_000);
 });
+
+/** The room's own row counts another number of members than it has. */
+async function seedWrongMemberCount(current: RetentionDatabaseFixture): Promise<void> {
+    const stored = (await current.repository.findGroupEntry(RETENTION_REF))!;
+    await current.repository.updateGroup({ ...stored.value, activeMemberCount: 7 }, stored.entry.revision);
+}
 
 async function createClosureWorld() {
     const administrator = createTestAuthSession('operator');

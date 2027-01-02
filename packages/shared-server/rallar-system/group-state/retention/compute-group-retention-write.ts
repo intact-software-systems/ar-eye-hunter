@@ -39,8 +39,8 @@ import {
 import type { GroupRetirementEntry } from '../persistence/read-group-retirement-entries.ts';
 import type { GroupRetentionService } from './group-retention-service.ts';
 
-/** Why the service ends a room: nobody came back to it, or an administrator closed it. */
-export type GroupRetirementReason = 'temporary-room-retention' | 'administrator-close';
+/** Why the service ends a room: nobody came back to it, its purge time passed, or an administrator closed it. */
+export type GroupRetirementReason = 'temporary-room-retention' | 'room-purge-time' | 'administrator-close';
 
 interface RetentionReceiptInput {
     readonly group: Group;

@@ -1,6 +1,3 @@
-import { ROOM_GUEST_LIFETIME_MS, toRoomGuestInvitation } from '@shared/api/room-guests/invitation.ts';
-import { ROOM_LOBBY_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-policy.ts';
-import { ROOM_LOBBY_REGISTRATION_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-registration.ts';
 import { GROUP_DIRECTORY_LISTING_METADATA_KEY } from '@shared/api/group-directory/group-directory-listing.ts';
 import { createDefaultGroupLifecyclePolicy } from '@shared/api/group-lifecycle/group-lifecycle-policy-presets.ts';
 import type { GroupLifecyclePolicy } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
@@ -14,13 +11,12 @@ import type {
     GroupMember,
     GroupPresenceSummary
 } from '@shared/api/group-types.ts';
+import { ROOM_GUEST_LIFETIME_MS, toRoomGuestInvitation } from '@shared/api/room-guests/invitation.ts';
+import { ROOM_LOBBY_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-policy.ts';
+import { ROOM_LOBBY_REGISTRATION_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-registration.ts';
 
 import { computeFormationTimerEntries } from '../../formation-timer-outbox-entry.ts';
-import { toExpiredAwareInsertCandidate } from '../../presence/group-expired-state-authority.ts';
-import {
-    nextInitialGroupSnapshotVersion,
-    toInitialGroupPresenceSummaryCandidate
-} from '../../presence/group-initial-presence-summary.ts';
+import { isGroupPurgeDue, PAST_PURGE_TIME_MESSAGE } from '../../policy/group-lifecycle-policy.ts';
 import type {
     GroupMutationCommand,
     GroupMutationComputed,
@@ -34,18 +30,15 @@ import {
     rejected
 } from '../group-mutation-result.ts';
 
+const INITIAL_GROUP_SNAPSHOT_VERSION = 1;
+
 interface CreateInitialGroupInput {
     readonly eventBinding?: Group['eventRoom'];
     readonly command: Extract<GroupMutationCommand, { operation: 'createGroup'; }>;
     readonly audit: AuditStamp;
-    readonly snapshotVersion: number;
 }
 
-export function createInitialGroup({
-    eventBinding, command,
-    audit,
-    snapshotVersion
-}: CreateInitialGroupInput): Group {
+export function createInitialGroup({ eventBinding, command, audit }: CreateInitialGroupInput): Group {
     const lifecyclePolicy = resolveCreateGroupLifecyclePolicy(command);
     return {
         ...command.aggregateRef,
@@ -66,7 +59,7 @@ export function createInitialGroup({
         },
         activeMemberCount: 1,
         ownerPrincipalId: command.input.createdByPrincipalId,
-        snapshotVersion,
+        snapshotVersion: INITIAL_GROUP_SNAPSHOT_VERSION,
         metadataVersion: 1,
         rosterVersion: 1,
         presenceVersion: 0,
@@ -79,7 +72,9 @@ export function createInitialGroup({
             ...(!eventBinding && { temporaryPlayerRoom: true as const }),
             guestInvitation: toRoomGuestInvitation(command.input.temporaryCreator.invitationVerifier, audit.atEpochMs)
         }),
-        expiresAtEpochMs: command.input.temporaryCreator ? audit.atEpochMs + command.input.temporaryCreator.lifetimeMs : command.input.expiresAtEpochMs,
+        expiresAtEpochMs: command.input.temporaryCreator
+            ? audit.atEpochMs + command.input.temporaryCreator.lifetimeMs
+            : command.input.expiresAtEpochMs,
         emptySinceEpochMs: null,
         purgeAfterEpochMs: command.input.purgeAfterEpochMs,
         lifecycleState: lifecyclePolicy.formation === 'phased' ? 'forming' : 'active',
@@ -107,9 +102,13 @@ export function createInitialOwner(
         principalId: command.input.createdByPrincipalId,
         ...(matchSide && { matchSide }),
         role: 'owner',
-        ...(command.input.temporaryCreator && { guestLease: {
-            temporaryManager: true, admittedAtEpochMs: audit.atEpochMs, expiresAtEpochMs: audit.atEpochMs + ROOM_GUEST_LIFETIME_MS
-        } }),
+        ...(command.input.temporaryCreator && {
+            guestLease: {
+                temporaryManager: true,
+                admittedAtEpochMs: audit.atEpochMs,
+                expiresAtEpochMs: audit.atEpochMs + ROOM_GUEST_LIFETIME_MS
+            }
+        }),
         status: 'active',
         joined: audit,
         updated: audit,
@@ -121,52 +120,33 @@ export function createInitialOwner(
     };
 }
 
-/**
- * D494: the creator's declared grant, written in the create batch. A row surviving an expired incarnation is
- * rewritten, or deleted for an empty declaration, so the creator never inherits the old incarnation's rights.
- */
+/** D494: the creator's declared grant, written in the create batch. A name is used once (D1525). */
 function createInitialPublicationGrantEffects(
     command: Extract<GroupMutationCommand, { operation: 'createGroup'; }>,
-    read: GroupMutationRead,
     audit: AuditStamp
 ): readonly GroupPublicationGrantEffect[] {
-    const surviving = read.targetPublicationGrant;
     const topics = command.input.publicationGrants;
-    const value = {
-        ...command.aggregateRef,
-        principalId: command.input.createdByPrincipalId,
-        topics: structuredClone(topics),
-        updated: audit
-    };
     if (Object.keys(topics).length === 0) {
-        return surviving === null
-            ? []
-            : [{ operation: 'delete', value: surviving.value, expectedRevision: surviving.entry.revision }];
+        return [];
     }
-    return surviving === null
-        ? [{ operation: 'insert', value }]
-        : [{ operation: 'update', value, expectedRevision: surviving.entry.revision }];
+    return [{
+        operation: 'insert',
+        value: {
+            ...command.aggregateRef,
+            principalId: command.input.createdByPrincipalId,
+            topics: structuredClone(topics),
+            updated: audit
+        }
+    }];
 }
 
-interface CreateInitialPresenceSummaryInput {
-    readonly command: Extract<GroupMutationCommand, { operation: 'createGroup'; }>;
-    readonly read: GroupMutationRead;
-    readonly facts: GroupMutationFacts;
-    readonly snapshotVersion: number;
-}
-
-export function createInitialPresenceSummary({
-    command,
-    read,
-    facts,
-    snapshotVersion
-}: CreateInitialPresenceSummaryInput): GroupPresenceSummary {
+export function createInitialPresenceSummary(
+    command: Extract<GroupMutationCommand, { operation: 'createGroup'; }>,
+    facts: GroupMutationFacts
+): GroupPresenceSummary {
     return {
         ...command.aggregateRef,
-        causalRevision: {
-            groupRevision: snapshotVersion,
-            presenceRevision: read.presenceSummary?.value.causalRevision.presenceRevision ?? 0
-        },
+        causalRevision: { groupRevision: INITIAL_GROUP_SNAPSHOT_VERSION, presenceRevision: 0 },
         activePrincipalIds: [],
         activeSessionIds: [],
         activeSessions: [],
@@ -184,7 +164,7 @@ export function resolveCreateGroupLifecyclePolicy(
 }
 
 interface ComputeCreateInput {
-    readonly command: Extract<GroupMutationCommand, { operation: 'createGroup' }>;
+    readonly command: Extract<GroupMutationCommand, { operation: 'createGroup'; }>;
     readonly read: GroupMutationRead;
     readonly facts: GroupMutationFacts;
     readonly eventBinding?: Group['eventRoom'];
@@ -196,34 +176,42 @@ export function computeCreate({ command, read, facts, eventBinding }: ComputeCre
         return rejected({ command, read, facts, ...denial });
     }
     const audit = auditStamp(command, facts, command.input.createdByPrincipalId);
-    const snapshotVersion = nextInitialGroupSnapshotVersion(
-        read.expiredGroupEntry,
-        read.presenceSummary
-    );
-    const initial = createInitialGroup({ command, audit, snapshotVersion, eventBinding });
+    const initial = createInitialGroup({ command, audit, eventBinding });
     const capacity = initial.maxMembers ?? facts.capacity.defaultMaxMembers;
     const eligible = initial.kind === 'room' && capacity !== null && capacity > 0;
     const policy = command.input.roomLobby === undefined && eligible ? facts.lobbyDefault : command.input.roomLobby;
     if (policy && !eligible) {
-        return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: 'A lobby requires a room with finite player capacity.' });
+        return rejected({
+            command,
+            read,
+            facts,
+            rejectionCode: 'group-mutation-rejected',
+            message: 'A lobby requires a room with finite player capacity.'
+        });
     }
-    const group = policy ? { ...initial, maxMembers: capacity, metadata: { ...initial.metadata, [ROOM_LOBBY_METADATA_KEY]: { ...policy }, [ROOM_LOBBY_REGISTRATION_METADATA_KEY]: { revision: 0, atEpochMs: null } } } : initial;
+    const group = policy
+        ? {
+            ...initial,
+            maxMembers: capacity,
+            metadata: {
+                ...initial.metadata,
+                [ROOM_LOBBY_METADATA_KEY]: { ...policy },
+                [ROOM_LOBBY_REGISTRATION_METADATA_KEY]: { revision: 0, atEpochMs: null }
+            }
+        }
+        : initial;
     const owner = createInitialOwner(command, audit, facts.matchSide);
-    const summary = createInitialPresenceSummary({ command, read, facts, snapshotVersion });
     return computeGroupMutationWriteResult({
         command,
         read,
         facts,
-        guard: {
-            kind: 'group',
-            ...toExpiredAwareInsertCandidate(read.expiredGroupEntry, group)
-        },
+        guard: { kind: 'group', operation: 'insert', value: group },
         members: [owner],
-        initialPresenceSummary: toInitialGroupPresenceSummaryCandidate(summary, read.presenceSummary),
+        initialPresenceSummary: createInitialPresenceSummary(command, facts),
         presenceAdmission: null,
         eventType: 'group-created',
         lifecyclePolicy: resolveCreateGroupLifecyclePolicy(command),
-        publicationGrantEffects: createInitialPublicationGrantEffects(command, read, audit),
+        publicationGrantEffects: createInitialPublicationGrantEffects(command, audit),
         subscriptionEffects: [],
         subscriptionOutcome: null,
         presenceSummaryWork: 'enqueue',
@@ -253,7 +241,7 @@ function toCreateDenial(
             message: 'Creator authority does not match createdByPrincipalId'
         };
     }
-    if (read.retiredGroup !== null) {
+    if (isGroupIdentityTaken(read)) {
         return {
             rejectionCode: 'group-retired',
             message: `Group identity is permanently retired: ${command.aggregateRef.groupId}`
@@ -279,6 +267,9 @@ function toCreateDenial(
             message: 'Scheduled creation requires a future start, initial schedule and bounded temporary room.'
         };
     }
+    if (isGroupPurgeDue({ group: command.input, nowEpochMs: facts.attemptAtEpochMs })) {
+        return { rejectionCode: 'group-mutation-rejected', message: PAST_PURGE_TIME_MESSAGE };
+    }
     const policyIssues = command.input.lifecyclePolicy === undefined
         ? []
         : (validateGroupLifecyclePolicy(command.input.lifecyclePolicy).left ?? []);
@@ -293,4 +284,13 @@ function toCreateDenial(
         };
     }
     return null;
+}
+
+/**
+ * A room that was there keeps its name: retired, past its purge time and not retired yet, or with its own row gone
+ * while the presence summary, which every room has from its creation, is still stored.
+ */
+function isGroupIdentityTaken(read: GroupMutationRead): boolean {
+    return read.retiredGroup !== null || read.expiredGroupEntry !== null ||
+        (read.group === null && read.presenceSummary !== null);
 }

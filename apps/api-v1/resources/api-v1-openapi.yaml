@@ -13296,7 +13296,10 @@ components:
         purgeAfterEpochMs:
           type: integer
           format: int64
-          description: Absolute storage expiry for persistent rooms; rejected for temporary rooms.
+          description: >-
+            Purge time for persistent rooms; rejected for temporary rooms, and with 400 when it is not in the future.
+            From then on the room is not found and its groupId cannot be used again: a create answers 410
+            group-retired. Its data is deleted after that, later when there are many rooms.
         lifecyclePolicy:
           $ref: '#/components/schemas/GroupLifecyclePolicyInput'
         publicationGrants:
@@ -13559,7 +13562,10 @@ components:
         purgeAfterEpochMs:
           type: integer
           format: int64
-          description: Rejected for temporary rooms.
+          description: >-
+            Purge time; rejected for temporary rooms, and with 400 when it changes to a time that is not in the future.
+            From then on the room is not found and its groupId cannot be used again: a create answers 410
+            group-retired. Its data is deleted after that, later when there are many rooms.
         reason:
           type: string
     AppointGroupDirectorRequest:
