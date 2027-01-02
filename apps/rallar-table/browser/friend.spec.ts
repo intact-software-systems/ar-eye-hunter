@@ -100,8 +100,9 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
     });
     await guest.setViewportSize({ width: 390, height: 844 });
     await endGame(host);
-    const status = guest.getByRole('status');
-    await expect(status).toHaveText('Your friend ended the game. The table has closed.', { timeout: 25000 });
+    // The board can first say that the friend is away.
+    const status = guest.getByRole('status').filter({ hasText: 'Your friend ended the game. The table has closed.' });
+    await expect(status).toBeVisible({ timeout: 25000 });
     const ink = await guest.getByRole('heading').evaluate((heading) => getComputedStyle(heading).color);
     expect(ink).not.toBe(await guest.evaluate(() => getComputedStyle(document.documentElement).backgroundColor));
     await expect.soft(status).toHaveCSS('color', ink);
