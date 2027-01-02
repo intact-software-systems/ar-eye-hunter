@@ -8,7 +8,7 @@ import {
 } from 'vitest';
 
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -32,14 +32,13 @@ describe('WsQueueBoxClientService.sendLive', () => {
         expect(sendSpy).not.toHaveBeenCalled();
     });
 
-    it('writes the exact outbox resource string to an open socket', async () => {
+    it('writes the message in the slim form to an open socket', async () => {
         const { service, native } = await openSendLiveService();
         const message = sendLiveMessage();
 
         expect(service.sendLive(message)).toBe('sent');
 
-        expect(native.sent).toEqual([JSON.stringify(message)]);
-        expect(decodePersistedALMessage(native.sent[0]!).id.msgId).toBe(message.id.msgId);
+        expect(native.sent).toEqual([toALWireText(message)]);
     });
 });
 

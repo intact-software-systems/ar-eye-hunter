@@ -47,6 +47,7 @@ import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-ser
 import { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../../al-contracts/wire-form/decode-sent-al-message.ts';
 import { SimulatedWebSocket } from '../../native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../../websocket/attach-test-web-socket.ts';
 import { createIncomingMessage, createRoomMessage } from '../ws-queue-box-server-ingress-fixture.ts';
@@ -217,7 +218,7 @@ export async function dispatchFrame(fixture: CapacityServiceFixture, message: AL
 /** The NACKs the server wrote to a socket, in order. */
 export function readNacks(socket: SimulatedWebSocket): readonly ALNackPayload[] {
     return socket.sent
-        .map((frame) => JSON.parse(frame) as ALMessage)
+        .map((frame) => decodeSentALMessage(frame))
         .filter((message) => message.payload.typeId === AL_CONTROL_NACK_TYPE_ID)
         .flatMap((message) => {
             const control = parseALControlMessage(message);

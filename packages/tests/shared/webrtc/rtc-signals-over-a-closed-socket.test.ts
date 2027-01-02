@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { AL_WS_SIGNAL_HIGH_WATERMARK_BYTES } from '@shared/services/ws-queue-box-client-service.ts';
@@ -11,6 +10,7 @@ import { QRtcSignalingAdmissionError, toQRtcSignalingAdmission } from '@shared/w
 import type { QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     installNativeRtcRuntime,
     NativeIceCandidateEvent,
@@ -501,5 +501,5 @@ function readSignals(socket: TestWebSocket): readonly string[] {
 }
 
 function readSignalMessages({ sent }: TestWebSocket): readonly QRtcSignalingMessage[] {
-    return sent.map((frame) => JSON.parse(decodePersistedALMessage(frame).payload.resource));
+    return sent.map((frame) => JSON.parse(decodeSentALMessage(frame).payload.resource));
 }

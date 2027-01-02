@@ -11,7 +11,6 @@ import {
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
@@ -37,6 +36,7 @@ import {
 } from '@shared/services/web-rtc-rx-streamer-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { ALWorkBatchTestObserver } from '../alm/work/al-work-batch-test-observer.ts';
 import {
     createNativeRtcConnectionFixture,
@@ -300,7 +300,7 @@ describe('exact RTC ACK boundary observations', () => {
                         const send = native.send.bind(native);
                         vi.spyOn(native, 'send').mockImplementation((frame) => {
                             send(frame);
-                            const message = decodePersistedALMessageValue(JSON.parse(String(frame)));
+                            const message = decodeSentALMessage(String(frame));
                             const control = parseALControlMessage(message);
                             const key = control?.type === 'ack' && control.payload.logicalRecipientPeerId === 'director'
                                 ? `${control.payload.ackedMsgId}/${sessionId}/${peerId}`
@@ -365,9 +365,7 @@ describe('exact RTC ACK boundary observations', () => {
                 const witnesses: object[] = [];
                 for (const [index, hop] of hops.entries()) {
                     const ack = ackFrames[index]!;
-                    const nativeFrames = natives.get(`${hop.fromPeerId}/${hop.toPeerId}`)!.sent.map((frame) =>
-                        decodePersistedALMessageValue(JSON.parse(String(frame)))
-                    );
+                    const nativeFrames = natives.get(`${hop.fromPeerId}/${hop.toPeerId}`)!.sent.map((frame) => decodeSentALMessage(String(frame)));
                     expect(nativeFrames).toContainEqual(ack);
                     expect(parseALControlMessage(ack)).toEqual({
                         type: 'ack',

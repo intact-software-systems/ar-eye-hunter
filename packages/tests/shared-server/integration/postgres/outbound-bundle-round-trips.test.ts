@@ -24,6 +24,7 @@ import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
 import { createResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
@@ -290,8 +291,8 @@ interface StoredQueueExpiryRow {
 }
 
 function countSent(lane: WsDequeueLane, messages: readonly ALMessage[]): number {
-    const frames = lane.native.sent.map((frame) => JSON.stringify(frame));
-    return messages.filter((message) => frames.some((frame) => frame.includes(message.id.msgId))).length;
+    const sentMsgIds = lane.native.sent.map((frame) => decodeSentALMessage(frame).id.msgId);
+    return messages.filter((message) => sentMsgIds.includes(message.id.msgId)).length;
 }
 
 /** The state rows of the lane's namespace, its prefix dropped; every row but a sent row with its stored value. */

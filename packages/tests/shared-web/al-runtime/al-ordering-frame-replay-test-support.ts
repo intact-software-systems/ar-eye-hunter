@@ -1,5 +1,4 @@
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import {
     toALOrderingTrackKey,
     type ALOrderingObservationStatus,
@@ -8,6 +7,7 @@ import {
 } from '@shared/al-contracts/al-runtime.ts';
 import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-observation.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 
 /** One keyed room send that states no `seq`, so its sender's outbound mints the track's next one. */
 export interface KeyedRoomSendInput {
@@ -85,6 +85,6 @@ function decodeSentFrames(frames: readonly SentFrame[]): readonly ALMessage[] {
         if (typeof frame !== 'string') {
             throw new Error('An AL carrier sends each frame as JSON text');
         }
-        return decodePersistedALMessage(frame);
+        return decodeSentALMessage(frame);
     });
 }

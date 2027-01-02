@@ -2263,7 +2263,7 @@ dequeue completes the claim without sending and without a settlement of its own,
 `send-prepared` attempt still states its own `attempt-settled` (`outcome: 'superseded'`) but
 only as late evidence on a lifecycle a terminal settlement already closed.
 
-The RTC Promise executor captures its resolver synchronously before `sendJson`
+The RTC Promise executor captures its resolver synchronously before `sendMessage`
 registers the callback. Native completion invokes it after queue mutation. This is
 a language-level event bridge, not a forward dependency between services. No
 additional queue, pending-work registry, or timer is introduced by settlement.

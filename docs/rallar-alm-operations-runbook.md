@@ -613,9 +613,10 @@ On the server:
   `PostgreSQL AppInbox completion notice listener subscribed again` (channel
   `app-inbox-completion`). None logs its first `LISTEN`, at start; the QueueBox listener's is the
   `listener-subscribe` timing record (`RALLAR_TIMING_LOGS`). Each `LISTEN` of the QueueBox and live
-  WS notice listeners sends the instance's signed-in sessions a view resync
+  WS notice listeners sends the instance's signed-in sessions, guests included, a view resync
   ([`write-view-resync.ts`](../packages/shared-server/rallar-system/websocket/write-view-resync.ts)),
-  so they read again what the notifications lost with the session would have told them. Three
+  so they read again what the notifications lost with the session would have told them. A guest also
+  gets one, and reads again, after the server could not check its room for a moment. Three
   lines, one per listener, after a database restart or failover are expected; lines that keep
   coming mean the instance keeps losing its database sessions: check the database's availability
   and its connection limits.

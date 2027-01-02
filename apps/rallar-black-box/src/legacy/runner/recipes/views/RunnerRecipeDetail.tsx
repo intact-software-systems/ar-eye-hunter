@@ -161,7 +161,7 @@ export function RunnerRecipeDetail({
                             {(launchError || lastError) && (
                                 <span>
                                     {launchError ??
-                                        runnerFriendlyErrorMessage(lastError)}
+                                        (lastError && runnerFriendlyErrorMessage(lastError))}
                                 </span>
                             )}
                         </div>

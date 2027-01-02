@@ -1,3 +1,4 @@
+import { toViewResyncMessage } from '@shared-server/rallar-system/websocket/to-view-resync-message.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -14,6 +15,8 @@ import { RoomGuestDeliveryControls } from './room-guest-delivery-controls.ts';
 import { allowsGuestRoomFrame } from './room-guest-frame-policy.ts';
 
 const RECONCILE_MS = 2_000;
+/** While the checks stay slow, a guest who misses frames is asked to read again once in this time. */
+const LONGEST_MISSED_MS = 30_000;
 const ROOM_SNAPSHOT_READ = 'room-snapshot';
 
 function readFrame(value: string): ALMessage | undefined {
@@ -37,15 +40,23 @@ export namespace RoomGuestSocket {
     }
 }
 
-/** Room updates invalidate outgoing authority immediately. Missed notifications are bounded by a durable refresh. */
+/**
+ * Room updates invalidate outgoing authority immediately. Missed notifications are bounded by a durable refresh. While
+ * the room cannot be checked in time, the guest receives nothing; once checks come in time again, it is asked to read
+ * again what it missed.
+ */
 export class RoomGuestSocket {
+    /** The room as last known, which counts as checked only until `RECONCILE_MS` after `checkedAt`. */
     private snapshot: GroupSnapshot | undefined;
-    private checkedAt = 0;
+    private checkedAt = -Infinity;
     private revision = 0;
     private closed = false;
     private stopWatching: (() => void) | undefined;
     private timer: ReturnType<typeof setInterval> | undefined;
     private socket: ConnectionContext.Socket | undefined;
+    private sendToGuest: ((message: ALMessage) => boolean) | undefined;
+    /** When the guest missed the first frame that no resync has covered yet. */
+    private missedSince: number | undefined;
 
     /** One durable read per socket; each flight answers the room revision it began at. */
     private readonly reads = new SingleFlight<typeof ROOM_SNAPSHOT_READ, number>();
@@ -53,12 +64,14 @@ export class RoomGuestSocket {
     private readonly guest: RoomGuestRequest;
     private readonly readSnapshot: RoomGuestSocket.Input['readSnapshot'];
     private readonly now: () => number;
+    private readonly serverPeerId: string;
 
     constructor({ guest, readSnapshot, now, serverPeerId }: RoomGuestSocket.Input) {
         this.controls = new RoomGuestDeliveryControls(serverPeerId, guest);
         this.guest = guest;
         this.readSnapshot = readSnapshot;
         this.now = now;
+        this.serverPeerId = serverPeerId;
     }
 
     async authorizeUpgrade(): Promise<boolean> {
@@ -66,8 +79,13 @@ export class RoomGuestSocket {
         return this.isLive();
     }
 
-    wrap(socket: ConnectionContext.Socket): ConnectionContext.Socket {
+    /** `sendToGuest` sends a message of the server over the wrapped socket, and answers whether it was sent. */
+    wrap(
+        socket: ConnectionContext.Socket,
+        sendToGuest: (message: ALMessage) => boolean
+    ): ConnectionContext.Socket {
         this.socket = socket;
+        this.sendToGuest = sendToGuest;
         this.stopWatching = onGroupStateSnapshotChange((change) => {
             if (!isSameGroupRef(change.groupRef, this.guest.roomRef)) {
                 return;
@@ -77,8 +95,11 @@ export class RoomGuestSocket {
                 this.snapshot = undefined;
                 this.socket?.close(1008, 'Guest membership ended');
             }
-            else {
+            else if (change.snapshot) {
                 this.snapshot = change.snapshot;
+            }
+            else {
+                this.checkedAt = -Infinity;
             }
             void this.refresh();
         });
@@ -129,19 +150,22 @@ export class RoomGuestSocket {
         this.socket = undefined;
     }
 
+    /** A frame held back only because the last check is too old is one that the guest missed. */
     private permits(frame: ALMessage, direction: 'inbound' | 'outbound'): boolean {
-        if (!this.isLive() || !this.snapshot) {
+        if (!this.snapshot || !this.isForGuest(this.snapshot, frame, direction)) {
             return false;
         }
-        if (!isALControlTypeId(frame.payload.typeId)) {
-            return allowsGuestRoomFrame(frame, {
-                direction,
-                guest: this.guest,
-                snapshot: this.snapshot,
-                now: this.now()
-            });
+        const isLive = this.isLive();
+        if (!isLive && direction === 'outbound') {
+            this.missedSince ??= this.now();
         }
-        return this.controls.permits(frame, direction);
+        return isLive;
+    }
+
+    private isForGuest(snapshot: GroupSnapshot, frame: ALMessage, direction: 'inbound' | 'outbound'): boolean {
+        return isALControlTypeId(frame.payload.typeId)
+            ? this.controls.permits(frame, direction)
+            : allowsGuestRoomFrame(frame, { direction, guest: this.guest, snapshot, now: this.now() });
     }
 
     private isLive(): boolean {
@@ -183,8 +207,28 @@ export class RoomGuestSocket {
             this.socket?.close(1008, 'Guest room access ended');
             return revision;
         }
+        const cameInTime = this.isLive();
         this.snapshot = snapshot;
         this.checkedAt = startedAt;
+        this.repairMissedFrames(cameInTime);
         return revision;
+    }
+
+    /**
+     * One resync covers everything missed, so it waits until the slow checks are over, which a check shows that came
+     * before the last one was too old. It stays owed while the guest cannot receive it.
+     */
+    private repairMissedFrames(cameInTime: boolean): void {
+        if (this.missedSince === undefined || !cameInTime && this.now() - this.missedSince < LONGEST_MISSED_MS) {
+            return;
+        }
+        const isSent = this.sendToGuest?.(toViewResyncMessage({
+            messageId: crypto.randomUUID(),
+            serverPeerId: this.serverPeerId,
+            createdAtEpochMs: this.now()
+        }));
+        if (isSent) {
+            this.missedSince = undefined;
+        }
     }
 }

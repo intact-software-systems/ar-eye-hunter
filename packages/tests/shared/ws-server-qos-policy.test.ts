@@ -7,7 +7,6 @@ import {
 } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { decodePersistedALRecord } from '@shared/al-contracts/al-message-persistence/persisted-al-value-validation.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
@@ -21,6 +20,7 @@ import {
     ConnectionContext,
     JsonWebSocketServer
 } from '@shared/websocket/json-web-socket-server.ts';
+import { decodeSentALMessage } from './al-contracts/wire-form/decode-sent-al-message.ts';
 import { drainEngine } from './alm/outbound-runtime-test-fixture.ts';
 import { waitForALInboundWork } from './wait-for-al-inbound-work.ts';
 import { waitForSettledOutboundWork } from './wait-for-al-outbound-work.ts';
@@ -1005,7 +1005,7 @@ class RecordingJsonWebSocketServer extends JsonWebSocketServer {
                 if (dropping.has(connectionId)) {
                     return 0;
                 }
-                this.sent.push({ connectionId, data: decodePersistedALMessage(data) });
+                this.sent.push({ connectionId, data: decodeSentALMessage(data) });
                 return data.length;
             };
             this.sockets.set(connectionId, socket);

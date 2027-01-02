@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { withGroupStatus } from '../websocket/ws-topic-room-authorizer-fixture.ts';
@@ -71,7 +72,7 @@ describe('an RTC signal and the room it names', () => {
     it('is delivered between two current members of that room, with one room read', async () => {
         const { receiver, linked, reads, message, timing } = await deliverWithRoom(createRtcSignalingRoom());
 
-        expect(receiver.sent).toEqual([JSON.stringify(message)]);
+        expect(receiver.sent).toEqual([toALWireText(message)]);
         expect(linked).toEqual([]);
         expect(reads).toEqual(['workspace/signal-room']);
         expect(timing).toMatchObject([{ operation: 'local-send', status: 'ok' }]);
@@ -125,7 +126,7 @@ describe('an RTC signal and the room it names', () => {
 
         const admitted = await deliverWithRoom(withMember(room, 'sender', asGuest(now + 60_000)));
 
-        expect(admitted.receiver.sent).toEqual([JSON.stringify(admitted.message)]);
+        expect(admitted.receiver.sent).toEqual([toALWireText(admitted.message)]);
         expectRefused(await deliverWithRoom(withMember(room, 'sender', asGuest(now - 1))));
     });
 
@@ -135,7 +136,7 @@ describe('an RTC signal and the room it names', () => {
             withMember(room, 'sender', (member) => ({ ...member, role: 'spectator' }))
         );
 
-        expect(receiver.sent).toEqual([JSON.stringify(message)]);
+        expect(receiver.sent).toEqual([toALWireText(message)]);
     });
 
     it.each(['forming', 'planned', 'connecting', 'reconnecting'] as const)(
@@ -144,7 +145,7 @@ describe('an RTC signal and the room it names', () => {
             const room = createRtcSignalingRoom();
             const { receiver, message } = await deliverWithRoom({ ...room, group: { ...room.group, lifecycleState } });
 
-            expect(receiver.sent).toEqual([JSON.stringify(message)]);
+            expect(receiver.sent).toEqual([toALWireText(message)]);
         }
     );
 
@@ -167,7 +168,7 @@ describe('an RTC signal and the room it names', () => {
         const senderProcess = await createRoomProcess([createRtcSignalingRoom(['sender', 'elsewhere'])]);
         const message = createRtcSignalingMessage('offer-1', { toId: 'elsewhere' });
         await senderProcess.hand(message);
-        expect(senderProcess.linked).toEqual([JSON.stringify(message)]);
+        expect(senderProcess.linked).toEqual([toALWireText(message)]);
         expect(senderProcess.reads).toHaveLength(1);
 
         const recipientProcess = await createRoomProcess([]);
@@ -178,7 +179,7 @@ describe('an RTC signal and the room it names', () => {
             recipientSessionIds: ['receiver'],
             message: JSON.parse(JSON.stringify(toReceiver))
         });
-        expect(recipientProcess.receiver.sent).toEqual([JSON.stringify(toReceiver)]);
+        expect(recipientProcess.receiver.sent).toEqual([toALWireText(toReceiver)]);
         expect(recipientProcess.reads).toEqual([]);
     });
 

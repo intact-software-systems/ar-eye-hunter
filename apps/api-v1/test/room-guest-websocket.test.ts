@@ -1,9 +1,9 @@
 import { AL_MESSAGE_ENVELOPE_VERSION, newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { toALSlimWireText } from '../../../packages/tests/shared/al-contracts/wire-form/to-al-slim-wire-text.ts';
 import { allowsGuestRoomFrame } from '../src/runtime/room-guest-frame-policy.ts';
 import { createGroupStateRouteSnapshotWithMember, TEST_GROUP_SCOPE } from './group-state/group-state-route-test-runtime.ts';
 
@@ -119,14 +119,14 @@ test('guest reliability controls can acknowledge only messages delivered on this
     assert.equal(await socket.authorizeUpgrade(), true);
     const { configureGroupStateSnapshotRepository } = await import('@shared/repository/group-state-snapshots-repository.ts');
     configureGroupStateSnapshotRepository({ ttlMs: 10000 });
-    const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} });
+    const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} }, () => true);
     try {
         assert.equal(await socket.allowsInbound(ack(source.id.msgId, 'server')), false);
         assert.equal(transport.send(JSON.stringify(source)), 1);
         assert.equal(await socket.allowsInbound(ack(source.id.msgId, 'server')), true);
-        assert.equal(transport.send(toALSlimWireText(slimSource)), 1);
+        assert.equal(transport.send(toALWireText(slimSource)), 1);
         assert.equal(await socket.allowsInbound(ack(slimSource.id.msgId, 'server')), true);
-        assert.equal(transport.send(toALSlimWireText({ ...slimSource, targets: { mode: 'broadcast', scope: 'world' } })), 0);
+        assert.equal(transport.send(toALWireText({ ...slimSource, targets: { mode: 'broadcast', scope: 'world' } })), 0);
         assert.equal(transport.send('al5{}'), 0);
         assert.equal(await socket.allowsInbound(ack('unknown', 'server')), false);
         assert.equal(await socket.allowsInbound(ack(source.id.msgId, 'other-room')), false);
@@ -170,7 +170,7 @@ test('a guest reads its own admitted', async () => {
     assert.equal(await socket.authorizeUpgrade(), true);
     const { configureGroupStateSnapshotRepository } = await import('@shared/repository/group-state-snapshots-repository.ts');
     configureGroupStateSnapshotRepository({ ttlMs: 10000 });
-    const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} });
+    const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} }, () => true);
     try {
         assert.equal(await socket.allowsInbound(submission), true);
         assert.equal(transport.acceptsOutbound?.(admitted(submission.id.msgId)), true);
@@ -210,7 +210,7 @@ test('a guest says and hears that a live channel of its own room gets nothing th
     const socket = new RoomGuestSocket({ guest: MARKET_GUEST, readSnapshot: async () => createLeasedGuestRoom(1), now: () => 100, serverPeerId: 'server' });
     const own = MARKET_GUEST.sessionId;
     assert.equal(await socket.authorizeUpgrade(), true);
-    const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} });
+    const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} }, () => true);
     const isHeard = async (...report: Parameters<typeof createNoneKeptReport>) =>
         transport.acceptsOutbound?.(JSON.stringify(await createNoneKeptReport(...report)));
     try {
@@ -256,7 +256,7 @@ test('a guest who leads the room confirms a command that reached it on this sock
         proof: null
     });
     assert.equal(await socket.authorizeUpgrade(), true);
-    const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} });
+    const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} }, () => true);
     try {
         assert.equal(await socket.allowsInbound(receipt), false, 'before the command arrived');
         assert.equal(transport.send(JSON.stringify(command)), 1);
@@ -338,7 +338,7 @@ test('room changes during a read run one follow-up read after it, and a waiting 
     scripted.reads[0].resolve(createLeasedGuestRoom(1));
     assert.equal(await upgrade, true);
     const closes: (number | undefined)[] = [];
-    const transport = socket.wrap({ readyState: 1, send: () => 1, close: (code) => void closes.push(code) });
+    const transport = socket.wrap({ readyState: 1, send: () => 1, close: (code) => void closes.push(code) }, () => true);
     try {
         now = 2_200;
         const inbound = socket.allowsInbound(createGuestInput());
@@ -373,7 +373,7 @@ test('a failed room read keeps the guest socket open and fails frames closed unt
     scripted.reads[0].resolve(createLeasedGuestRoom(1));
     assert.equal(await upgrade, true);
     const closes: (number | undefined)[] = [];
-    const transport = socket.wrap({ readyState: 1, send: () => 1, close: (code) => void closes.push(code) });
+    const transport = socket.wrap({ readyState: 1, send: () => 1, close: (code) => void closes.push(code) }, () => true);
     try {
         now = 2_200;
         const refused = socket.allowsInbound(createGuestInput());

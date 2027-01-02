@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage, newALNackControlMessage, type ALNackPayload } from '@shared/al-contracts/al-control.ts';
-import { decodeALMessageValue, decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createDefaultInMemoryALInboundRuntimeStores, createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -15,6 +15,7 @@ import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } fr
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 import { settleQueueEngine } from './ws-queue-box-server-receipt-fixture.ts';
@@ -477,5 +478,5 @@ function toReport(msgId = 'report-1'): ALMessage {
 }
 
 function readFrames(socket: SimulatedWebSocket): readonly ALMessage[] {
-    return socket.sent.map(decodePersistedALMessage);
+    return socket.sent.map(decodeSentALMessage);
 }

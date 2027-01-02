@@ -201,8 +201,7 @@ export function runnerDisabledReason(
     return blockers[0];
 }
 
-export function runnerFriendlyErrorMessage(error: unknown): string {
-    const message = error instanceof Error ? error.message : String(error);
+export function runnerFriendlyErrorMessage(message: string): string {
     if (
         message.includes('Failed to fetch') ||
         message.includes('NetworkError') ||
@@ -254,7 +253,7 @@ function turnChecks(
             label: 'TURN',
             status: 'warning',
             message: `TURN/STUN check failed: ${detail ?? 'unknown error'}`,
-            action: 'Check login, API URL, CORS, or Metered TURN configuration.'
+            action: 'Check login, API URL, CORS, or the TURN provider configuration.'
         }];
     }
 
@@ -262,8 +261,8 @@ function turnChecks(
         id: 'turn',
         label: 'TURN',
         status: 'warning',
-        message: 'No TURN/STUN servers returned. Cross-region WebRTC may fail; configure Metered TURN.',
-        action: 'Set Metered TURN secrets and restart API-v1 before cross-region RTC tests.'
+        message: 'No TURN/STUN servers returned. Cross-region WebRTC may fail; configure a TURN provider.',
+        action: 'Set the TURN secrets of Cloudflare or Metered and restart API-v1 before cross-region RTC tests.'
     }];
 }
 

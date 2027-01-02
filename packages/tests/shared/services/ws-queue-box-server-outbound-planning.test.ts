@@ -35,6 +35,7 @@ import {
 import { WsQueueBoxServerTargetResolution } from '@shared/services/ws-queue-box-server/ws-queue-box-server-target-resolution.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { drainEngine } from '../alm/outbound-runtime-test-fixture.ts';
 import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
@@ -365,7 +366,7 @@ describe('WS server outbound planning', () => {
         expect(passed.message.ordering?.seq).toBeUndefined();
         expect(fixture.backend.peek(toALOutboundSentMessageKey('ws-planning-frozen', relayed.id.msgId))?.value)
             .toMatchObject({ orderingTrackKey: null, orderingSeq: null });
-        expect(fixture.sockets.get('b')!.sent.map((frame) => (JSON.parse(frame) as ALMessage).ordering?.seq))
+        expect(fixture.sockets.get('b')!.sent.map((frame) => decodeSentALMessage(frame).ordering?.seq))
             .toEqual([1, 2, undefined]);
     });
 
