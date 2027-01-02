@@ -94,7 +94,11 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     },
     {
         paths: [/^tests\/playwright\/page-visibility\.ts$/u],
-        lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'dropworks']
+        lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'dropworks', 'e2e-rallar-table']
+    },
+    {
+        paths: [/^tests\/playwright\/room-socket-interruption\.ts$/u],
+        lanes: ['unit', ...AR_EYE_ROOMS, ...RELIC_ROOMS, 'e2e-rallar-table']
     },
     {
         paths: [/^tests\/playwright\/slow-server-messages\.ts$/u],
