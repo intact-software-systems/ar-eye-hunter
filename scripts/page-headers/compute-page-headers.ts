@@ -8,6 +8,8 @@ export interface PageNeeds {
     readonly compilesSchemas: boolean;
     /** A model file holds its textures, and the loader reads each one back by a `blob:` address. */
     readonly unpacksTextures: boolean;
+    /** The API that a page calls directly although its own origin relays the rest. Absent when it makes no such call. */
+    readonly directApi?: string;
 }
 
 export interface PageHeadersInput {
@@ -100,7 +102,12 @@ function toContentSecurityPolicy({ needs, html, apiBaseUrl }: PageHeadersInput):
         ],
         'style-src': ['\'self\'', ...toInlineHashes(html, 'style')],
         'img-src': ['\'self\'', 'blob:', 'data:'],
-        'connect-src': ['\'self\'', ...toApiOrigins(apiBaseUrl), ...(needs.unpacksTextures ? ['blob:'] : [])],
+        'connect-src': [
+            '\'self\'',
+            ...toApiOrigins(apiBaseUrl),
+            ...(needs.directApi ? [toHttpOrigin('The direct API', needs.directApi)] : []),
+            ...(needs.unpacksTextures ? ['blob:'] : [])
+        ],
         'manifest-src': ['\'self\''],
         'worker-src': ['\'self\''],
         'base-uri': ['\'none\''],
@@ -120,9 +127,14 @@ function toApiOrigins(apiBaseUrl: string | undefined): readonly string[] {
     if (!apiBaseUrl) {
         return [];
     }
-    const { host, origin, protocol } = new URL(apiBaseUrl);
-    if (!['http:', 'https:'].includes(protocol) || host.includes('*')) {
-        throw new Error(`VITE_RALLAR_API_BASE_URL must name one host over http or https, not ${apiBaseUrl}`);
-    }
+    const origin = toHttpOrigin('VITE_RALLAR_API_BASE_URL', apiBaseUrl);
     return [origin, origin.replace(/^http/u, 'ws')];
+}
+
+function toHttpOrigin(name: string, address: string): string {
+    const { host, origin, protocol } = new URL(address);
+    if (!['http:', 'https:'].includes(protocol) || host.includes('*')) {
+        throw new Error(`${name} must name one host over http or https, not ${address}`);
+    }
+    return origin;
 }

@@ -14,7 +14,7 @@ import { TableInvitations } from '../table-invitation.tsx';
 import type { BoardProps, TurnState } from '../table-match.ts';
 import { OnlineTable, type OnlineView } from './online-table.ts';
 
-export interface FriendMatchProps extends GroupTableProps {
+export interface FriendMatchProps extends Omit<GroupTableProps, 'onStarted'> {
     readonly connection: ReturnType<typeof useTableConnection>;
 }
 

@@ -61,6 +61,7 @@ jobs:
           HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
           HETZNER_USER: ${{ secrets.HETZNER_USER }}
           ACTION: ${{ inputs.action }}
+          TABLE_NEARBY: ${{ vars.TABLE_NEARBY }}
         run: |
           set -euo pipefail
           undo_dir="$(tar -c -C scripts/hosted-rallar/controller . |
@@ -69,7 +70,7 @@ jobs:
           server_log="${RUNNER_TEMP}/undo-api-update.log"
           set +e
           ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
-            bash -s -- "${undo_dir}" "${ACTION}" 2>&1 <<'REMOTE' | tee "${server_log}"
+            "TABLE_NEARBY=$(printf '%q' "${TABLE_NEARBY}")" bash -s -- "${undo_dir}" "${ACTION}" 2>&1 <<'REMOTE' | tee "${server_log}"
           set -euo pipefail
           undo_dir="$1"
           shift

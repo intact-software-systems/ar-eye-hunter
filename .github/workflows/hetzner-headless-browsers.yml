@@ -273,6 +273,7 @@ jobs:
           RALLAR_BLACK_BOX_REGISTER: ${{ inputs.register_before_login }}
           RALLAR_BLACK_BOX_INVITATION_CODE: ${{ secrets.RALLAR_BLACK_BOX_INVITATION_CODE }}
           RALLAR_API_ADMIN_CLIENT_IDS: ${{ secrets.RALLAR_API_ADMIN_CLIENT_IDS }}
+          TABLE_NEARBY: ${{ vars.TABLE_NEARBY }}
           RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL: ${{ inputs.browser_log_level }}
           RALLAR_BLACK_BOX_HEADLESS_ENTRY: ${{ inputs.headless_entry }}
           RALLAR_BLACK_BOX_BROWSER_ENGINE: ${{ inputs.browser_engine }}
@@ -319,6 +320,7 @@ jobs:
             printf 'RALLAR_BLACK_BOX_REGISTER=%s\n' "$(quote "${RALLAR_BLACK_BOX_REGISTER}")"
             printf 'RALLAR_BLACK_BOX_INVITATION_CODE=%s\n' "$(quote "${RALLAR_BLACK_BOX_INVITATION_CODE}")"
             printf 'RALLAR_API_ADMIN_CLIENT_IDS=%s\n' "$(quote "${RALLAR_API_ADMIN_CLIENT_IDS}")"
+            printf 'TABLE_NEARBY=%s\n' "$(quote "${TABLE_NEARBY}")"
             printf 'RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL=%s\n' "$(quote "${RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL}")"
             printf 'RALLAR_BLACK_BOX_HEADLESS_ENTRY=%s\n' "$(quote "${RALLAR_BLACK_BOX_HEADLESS_ENTRY}")"
             printf 'RALLAR_BLACK_BOX_BROWSER_ENGINE=%s\n' "$(quote "${RALLAR_BLACK_BOX_BROWSER_ENGINE}")"

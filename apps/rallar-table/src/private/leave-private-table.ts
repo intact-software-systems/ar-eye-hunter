@@ -6,7 +6,7 @@ import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts'
 import type { TableRoom } from '../table-room.ts';
 
 /** Ends the player's guest session, also when the server refuses the rest. */
-export async function leavePrivateTable({ room, creator }: TableRoom) {
+export async function leavePrivateTable({ room, creator }: Pick<TableRoom, 'room' | 'creator'>) {
     try {
         await (creator ? closeRoom(room) : freeSeat(room));
     }

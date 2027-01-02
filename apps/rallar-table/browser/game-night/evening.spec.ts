@@ -7,7 +7,15 @@ import {
 } from '@playwright/test';
 
 import { play, readBoard } from '../players.ts';
-import { hostParty, joinGameNight, members, pairParties, resumeParty, visitParty } from './gathering/households.ts';
+import {
+    hostParty,
+    joinGameNight,
+    letPeopleFind,
+    members,
+    pairParties,
+    resumeParty,
+    visitParty
+} from './gathering/households.ts';
 import {
     admit,
     copyInvitation,
@@ -112,8 +120,7 @@ test('a nearby visitor joins a private Game Night by name and resumes without a 
             [page, visitor].map((phone) => phone.setExtraHTTPHeaders({ 'x-forwarded-for': '192.0.2.71' }))
         );
         await createGameNight(page);
-        await page.getByLabel('Public label').fill('Green sofa');
-        await page.getByRole('button', { name: 'Show nearby' }).click();
+        await letPeopleFind(page, 'Game Night', 'Green sofa');
         await visitor.goto('/');
         await visitor.getByRole('button', { name: 'Find nearby' }).click();
         await visitor.getByRole('button', { name: /Green sofa/ }).click();
@@ -363,7 +370,7 @@ async function findOpponents(host: Page, other: Page) {
     const [first, retried] = await Promise.all([original, replay]);
     expect(first.url() === retried.url() && first.postData() === retried.postData()).toBe(true);
     await expect(host.getByText('Waiting for the other host.')).toBeVisible();
-    await expect(host.getByRole('button', { name: /Copy link|Invite another party|Show nearby/ })).toHaveCount(0);
+    await expect(host.getByRole('button', { name: /Copy link|Invite another party|Let people nearby/ })).toHaveCount(0);
     await other.getByRole('button', { name: 'Accept invitation' }).click();
     await expect(host.getByText('Invitation accepted.')).toBeVisible();
     await host.reload();

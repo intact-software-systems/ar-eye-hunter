@@ -7,6 +7,11 @@
     --line: #c4c4ab;
     --save-app-paper: #fcf7ed;
     --save-app-ink: #082f21;
+    --nearby-line: var(--line);
+    --nearby-code-background: #f2e6ca;
+    --nearby-code-text: var(--ink);
+    --nearby-selected-background: var(--ink);
+    --nearby-selected-text: #fffaf0;
 }
 
 * {
@@ -538,6 +543,15 @@ li::marker {
 
 .lobby {
     max-width: 580px;
+}
+
+/* What stays below a lobby while its screens change, such as the people nearby. */
+.lobby.lobby-constant {
+    padding-top: 0;
+}
+
+.lobby:has(+ .lobby-constant) {
+    padding-bottom: 0;
 }
 
 .lobby h1 {

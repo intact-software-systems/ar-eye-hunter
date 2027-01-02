@@ -8,7 +8,6 @@ import {
 } from '@shared/api/nearby/nearby-admission.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
-import { readApiBaseUrl } from '../../api-client-config.ts';
 import { AuthenticatedResource } from '../../api/authenticated-resource.ts';
 import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
@@ -16,6 +15,7 @@ import { subscribeViewInvalidations } from '../../api/subscribe-view-invalidatio
 import type { SubscribeViewRecovery } from '../../api/subscribe-view-recovery.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
 import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
+import { readNearbyApiBaseUrl } from './nearby-api-address.ts';
 
 interface HostBrowser extends SubscribeViewRecovery.RoomBrowser {
     readonly auth: Pick<RallarAuthFacade, 'onChange'>;
@@ -53,7 +53,7 @@ export class NearbyApplicants extends AuthenticatedResource<readonly NearbyAppli
 }
 
 function applicantsApi(roomRef: GroupRef): AuthenticatedResource.Api<readonly NearbyApplicant[], HostDecision> {
-    const baseUrl = readApiBaseUrl();
+    const baseUrl = readNearbyApiBaseUrl();
     const path = toStateGroupHttpPath(roomRef, roomRef.groupId) + '/nearby';
     return {
         async read({ session, signal }) {

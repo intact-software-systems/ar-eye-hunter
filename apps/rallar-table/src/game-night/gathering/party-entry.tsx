@@ -3,6 +3,7 @@ import { useState, type SubmitEvent } from 'react';
 import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { isPrivateTableName } from '../../private/private-table-rules.ts';
 import type { GameNightInvitation } from '../../read-invitation.ts';
 import {
     createParty,
@@ -15,6 +16,15 @@ interface PartyEntryProps {
     readonly invitation: GameNightInvitation | null;
     readonly signal: AbortSignal;
     show(room: PartyRoom): void;
+}
+
+function toNameProblem(name: string): string | undefined {
+    if (!isRoomGuestDisplayName(name)) {
+        return 'Choose a party name of up to 64 characters.';
+    }
+    if (isPrivateTableName(name)) {
+        return 'That is the name of a game. Choose another party name.';
+    }
 }
 
 export function PartyEntry({ invitation, signal, show }: PartyEntryProps) {
@@ -38,8 +48,9 @@ export function PartyEntry({ invitation, signal, show }: PartyEntryProps) {
             }
             const retry = recovery?.kind === 'pending' ? recovery : undefined;
             const name = retry?.displayName ?? String(new FormData(event.currentTarget).get('name') ?? '').trim();
-            if (!invitation && !isRoomGuestDisplayName(name)) {
-                setError('Choose a party name of up to 64 characters.');
+            const invalidName = invitation ? undefined : toNameProblem(name);
+            if (invalidName) {
+                setError(invalidName);
                 return;
             }
             const result = invitation

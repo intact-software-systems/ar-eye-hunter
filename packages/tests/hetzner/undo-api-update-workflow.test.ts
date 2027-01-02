@@ -34,6 +34,7 @@ const commandPorts = {
 
 const undoScript = `#!/usr/bin/env bash
 printf '%s|%s\\n' "$*" "$RALLAR_CONTROLLER_LOCK_HELD" >>"$HOST_HOME/effects"
+printf '%s' "\${TABLE_NEARBY-unset}" >"$HOST_HOME/table-nearby"
 echo "RALLAR_RUN_SUMMARY=The API went back."
 printf '==> Service status\\nprivate journal line\\nRollout complete: a -> b\\n'
 [[ -z "\${FAILS:-}" ]] || exit 1
@@ -79,7 +80,8 @@ function runUndo(context: TestContext, host: UndoHost, action: string, environme
             'secrets.HETZNER_SSH_PRIVATE_KEY': 'fixture-private-key',
             'secrets.HETZNER_KNOWN_HOSTS': 'api.example.test ssh-ed25519 fixture',
             'secrets.HETZNER_HOST': 'api.example.test',
-            'secrets.HETZNER_USER': 'root'
+            'secrets.HETZNER_USER': 'root',
+            'vars.TABLE_NEARBY': environment.VARIABLE ?? ''
         },
         cwd: host.at('source'),
         environment: { ...host.environment, ...environment }
@@ -151,6 +153,15 @@ describe('the workflow Undo API Update', () => {
         expect(summary).toMatch(/^The API went back\.\n/);
         expect(summary).toContain(`after this run: \`${commit}\``);
         expect(await readdir(host.at('host-tmp'))).toEqual([]);
+    });
+
+    it.for(['true', ''])('hands the server the variable TABLE_NEARBY, here %j', async (variable, context) => {
+        const host = await createUndoHost(context);
+
+        await runUndo(context, host, 'release the hold', { VARIABLE: variable });
+
+        expect(await readFile(host.at('host/effects'), 'utf8')).toBe('release the hold|1\n');
+        expect(await readFile(host.at('host/table-nearby'), 'utf8')).toBe(variable);
     });
 
     it('is red with the reason when the undo fails, or when the API runs something else', async (context) => {

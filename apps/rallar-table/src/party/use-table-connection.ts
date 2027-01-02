@@ -36,6 +36,10 @@ interface HostedMatch extends ShownMatch {
     readonly series: string;
 }
 
+interface HostedView extends ShownMatch {
+    readonly waiting: boolean;
+}
+
 interface GroupUpdate extends PartyUpdate<TurnState<number>> {
     readonly game: string;
     readonly series: string;
@@ -50,9 +54,9 @@ interface GroupUpdate extends PartyUpdate<TurnState<number>> {
     };
 }
 
-export function useTableConnection({ table, onEnd }: GroupTableProps) {
+export function useTableConnection({ table, onEnd, onStarted }: GroupTableProps) {
     const [state, setState] = useState<GroupUpdate>();
-    const game = catalogue.find((g) => g.id === state?.game) ?? table.game;
+    const game = toGame(state, table);
     const classic = !('counts' in game);
     const [offline, setOffline] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -79,6 +83,7 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
             setState(view);
             setPending(false);
             setOffline(false);
+            tellStart({ match: view.match, waiting: 'counts' in toGame(view, table) }, onStarted);
         }
     });
     const reconnect = () => {
@@ -102,11 +107,23 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
         game,
         reconnect,
         end,
-        showHosted(shown: ShownMatch) {
+        showHosted(shown: HostedView) {
             hosted.current = { ...shown, series: seriesKey };
+            tellStart(shown, onStarted);
         },
         ...createTableCommands({ socket, pending, state, setPending })
     };
+}
+
+/** Silent while the page knows neither of a match nor that the table waits for its players. */
+function tellStart({ match, waiting }: Pick<HostedView, 'match' | 'waiting'>, onStarted: GroupTableProps['onStarted']) {
+    if (match || waiting) {
+        onStarted(!!match);
+    }
+}
+
+function toGame(view: GroupUpdate | undefined, table: TableRoom) {
+    return catalogue.find(({ id }) => id === view?.game) ?? table.game;
 }
 
 function toResult(shown: ShownMatch | undefined) {

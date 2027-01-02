@@ -290,6 +290,10 @@ peers. Verify that each proxy overwrites `X-Forwarded-For` with a single observe
 Other peers and forwarded chains cannot participate. Leave discovery off if the source of that
 address is uncertain.
 
+A request relayed by a Cloudflare Worker carries `CF-Worker` and has no network in either mode, because its
+address is the Worker's and not the visitor's. A page that a Worker serves must send its nearby requests
+straight to the API.
+
 The network lookup rotates on the UTC hour. For one lease lifetime after that, searches and join requests
 also match the previous hour's key, so a host stays visible until its next renewal.
 A shared network address only helps find a gathering. Joining still requires admission.

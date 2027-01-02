@@ -1186,6 +1186,30 @@ The headless browser service is separate from the controller API/control
 services. Stopping `rallar-black-box-headless-worker.service` closes browser
 contexts but does not stop API-v1, the control server, or Caddy.
 
+### Find nearby on Rallar Table
+
+The GitHub repository variable `TABLE_NEARBY` decides whether `/etc/rallar/api-v1.env` has `RALLAR_NEARBY_JSON`. Make it a
+variable of the repository, not of the environment `production`, because the page's build reads it too.
+
+| How the API is rolled out                                                                                     | What happens to `RALLAR_NEARBY_JSON`                                         |
+| ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| From GitHub, and the variable is `true`                                                                       | It is written for the scope `rallar-table` / `default`. Its secret is kept   |
+| From GitHub, and the variable is missing or anything else                                                     | It is removed                                                                |
+| By hand on the server, with `08-rollout-controller.sh`, `25-undo-api-rollout.sh` or `02-deploy-controller.sh` | It stays as it is, on or off                                                 |
+| From GitHub or by hand, to a commit from before this setting                                                  | That commit's script removes it. The next rollout from GitHub brings it back |
+
+From GitHub means each workflow that rolls the API out: **Deploy Hetzner Controller**, the distributed test runs with the
+automatic update, **Manage Hetzner Headless Browsers** and **Undo API Update**. They all bring the variable, so none of them
+switches the setting by accident. By hand, put `TABLE_NEARBY=true` or `TABLE_NEARBY=false` before `08-rollout-controller.sh` or
+`25-undo-api-rollout.sh` to change it.
+
+The first rollout with `true` makes the secret on the server with `openssl rand`, and later ones keep it, because another one
+would hide the tables that are listed at that moment. After an off it is made anew. It is in no log and on no command line. The
+policy is `trusted-proxy` with the loopback address, from which Caddy reaches the replicas. Caddy states the caller's address in
+`X-Forwarded-For` from the connection alone and drops what the caller sent there; `hosted-api-caller-address.test.ts` holds the
+real Caddy to that. A rollout from GitHub stops, before any service does, when `/etc/rallar/api-v1.secrets.env` also has
+`RALLAR_NEARBY_JSON`: that file would override it.
+
 ## GitHub Action: Controller Deploy
 
 The workflow `.github/workflows/deploy-hetzner-controller.yml` exposes a manual

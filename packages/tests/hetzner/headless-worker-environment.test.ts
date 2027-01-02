@@ -411,6 +411,18 @@ describe.each(workflowPorts)('$step Actions transport', ({ file, step, output })
         expect(await readEnvironmentFile(context, fixture.destination)).not.toHaveProperty('RALLAR_BLACK_BOX_RTC_CAPTURE_MODE');
     });
 
+    it.for(['true', ''])('hands the rollout the variable TABLE_NEARBY, here %j', async (variable, context) => {
+        const fixture = await createHeadlessEnvironmentFixture(context);
+        await writeSyntheticCredentials(fixture);
+        const workflowStep = await readHeadlessEnvironmentStep(file, step);
+        const actionsContext = { ...toSyntheticActionsContext(undefined), 'vars.TABLE_NEARBY': variable };
+
+        const result = await runWorkflowStep(context, { fixture, step: workflowStep, actionsContext, portEnvironment: {} });
+
+        expect(result).toEqual({ status: 0, stdout: '', stderr: '' });
+        expect(await readEnvironmentFile(context, path.join(fixture.runnerDirectory, output))).toMatchObject({ TABLE_NEARBY: variable });
+    });
+
     it('preserves its existing scope, credentials and operator fields through the real file port and worker writer', async (context) => {
         const fixture = await createHeadlessEnvironmentFixture(context);
         await writeSyntheticCredentials(fixture);
@@ -726,6 +738,7 @@ function toSyntheticActionsContext(mode: string | undefined): Readonly<Record<st
         'secrets.RALLAR_BLACK_BOX_INVITATION_CODE': 'summer-party-2027',
         'secrets.RALLAR_API_ADMIN_CLIENT_IDS': 'user-7',
         'vars.RALLAR_BLACK_BOX_AGENT_START_INDEX': '8',
+        'vars.TABLE_NEARBY': 'true',
         'needs.plan.outputs.run_id': 'actions-run',
         'needs.plan.outputs.distributed_run_id': 'dist-actions-run',
         'matrix.shard.agent_count': '2',

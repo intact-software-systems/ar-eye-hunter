@@ -4,35 +4,44 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { watchNearbyRooms } from '@shared-web/browser/rooms/nearby/watch-nearby-rooms.ts';
 import type { NearbyRoom } from '@shared/api/nearby/nearby-room.ts';
 import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
-
-import { scope } from '../../table-participants.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 
 interface RoomsProps {
+    readonly scope: StateScope;
+    /** What the screen calls the rooms, such as “tables”. */
+    readonly subjects: string;
     onRequest(handle: string, displayName: string): void;
 }
 
-export function NearbyRooms({ onRequest }: RoomsProps) {
+export function NearbyRooms({ scope, subjects, onRequest }: RoomsProps) {
+    const { applicationId, workspaceId } = scope;
     const [rooms, setRooms] = useState<readonly NearbyRoom[]>([]);
     const [failed, setFailed] = useState(false);
     const [selected, setSelected] = useState<string>();
     useEffect(() =>
         watchNearbyRooms({
-            scope,
+            scope: { applicationId, workspaceId },
             auth: rallar.auth,
             onChange: (current, error) => {
                 setRooms(current);
                 setFailed(!!error);
                 setSelected((handle) => current.find((room) => room.handle === handle && room.available)?.handle);
             }
-        }), []);
+        }), [applicationId, workspaceId]);
 
     return (
         <>
-            <p>Rooms can appear here if they share your public network. Check the room code with your host.</p>
+            <p>
+                {subjects.charAt(0).toUpperCase() + subjects.slice(1)}{' '}
+                on your internet connection appear here when their host lets people nearby find them.
+            </p>
+            <p>Looking shows you to nobody. The host sees your name only when you ask to join.</p>
             {rooms.length === 0 && (
                 <p role="status">
-                    {failed ? 'Nearby search is unavailable.' : 'No nearby rooms yet.'}{' '}
-                    Ask your host for a private link.
+                    {failed
+                        ? `Cannot look for ${subjects} right now.`
+                        : `No ${subjects} nearby yet. Put both devices on the same Wi-Fi, without a VPN.`}{' '}
+                    You can always join with the host’s link.
                 </p>
             )}
             <ul>
@@ -57,7 +66,7 @@ export function NearbyRooms({ onRequest }: RoomsProps) {
     );
 }
 
-function RequestForm({ handle, onRequest }: RoomsProps & { readonly handle: string; }) {
+function RequestForm({ handle, onRequest }: Pick<RoomsProps, 'onRequest'> & { readonly handle: string; }) {
     const [invalidName, setInvalidName] = useState(false);
     function request(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -72,6 +81,9 @@ function RequestForm({ handle, onRequest }: RoomsProps & { readonly handle: stri
 
     return (
         <form onSubmit={request}>
+            <p>
+                Check that your host has the code <code>{handle.slice(0, 6)}</code>
+            </p>
             <label>
                 Display name<input name="name" autoComplete="nickname" required maxLength={64} />
             </label>

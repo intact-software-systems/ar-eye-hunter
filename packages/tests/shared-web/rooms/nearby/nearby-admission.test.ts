@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import { NearbyAdmission } from '@shared-web/browser/rooms/nearby/nearby-admission.ts';
@@ -62,6 +62,66 @@ it('recovers a lost request, then recovers the granted seat after a competing ca
     await guest.clear();
     expect(await NearbyAdmission.resume(scope, signal)).toBeNull();
     expect(await new GuestEventTransfer(roomRef).savedAccess()).toEqual(access);
+});
+
+describe('withdrawing a request that the server has not confirmed', () => {
+    const application = 'a'.repeat(64);
+    const access = {
+        clientId: 'visitor',
+        sessionId: 'session',
+        accessToken: 'test-access',
+        issuedAtEpochMs: 100,
+        expiresAtEpochMs: 100 + ROOM_GUEST_LIFETIME_MS
+    };
+    const { signal } = new AbortController();
+
+    /** A request without an answer. `outcome` is what the server says from then on. */
+    async function loseAnswer(outcome: 'cancelled' | 'admitted' | 'full') {
+        const scope = { applicationId: 'gather', workspaceId: crypto.randomUUID() };
+        const actions: string[] = [];
+        let online = false;
+        vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+            if (url.endsWith('/resolve')) {
+                return Response.json({ roomRef: { ...scope, groupId: 'home' }, kind: 'room' });
+            }
+            if (!online) {
+                throw new TypeError('offline');
+            }
+            if (url.endsWith('/status')) {
+                return Response.json({ status: 'admitted', access });
+            }
+            const { action } = JSON.parse(String(options.body));
+            actions.push(action);
+            if (action === 'request') {
+                return Response.json(outcome === 'full' ? { status: 'full' } : { status: 'pending', application });
+            }
+            return Response.json({ status: outcome === 'cancelled' ? 'cancelled' : 'unavailable' });
+        });
+        const input = { scope, handle: 'b'.repeat(64), displayName: 'Finn', signal };
+        await expect(NearbyAdmission.request(input)).rejects.toThrow('offline');
+        await expect(NearbyAdmission.withdraw(scope, signal)).rejects.toThrow('offline');
+        online = true;
+        return { scope, actions };
+    }
+
+    it('finishes the withdrawal instead of resuming the request', async () => {
+        const { scope, actions } = await loseAnswer('cancelled');
+        await expect(NearbyAdmission.resume(scope, signal)).resolves.toBeNull();
+        expect(actions).toEqual(['request', 'cancel']);
+        await expect(NearbyAdmission.resume(scope, signal)).resolves.toBeNull();
+        expect(actions).toEqual(['request', 'cancel']);
+    });
+
+    it('keeps the seat of a visitor whom the host approved first', async () => {
+        const { scope } = await loseAnswer('admitted');
+        await expect(NearbyAdmission.resume(scope, signal)).resolves.toMatchObject({ application, displayName: 'Finn' });
+        await expect(new GuestEventTransfer({ ...scope, groupId: 'home' }).savedAccess()).resolves.toEqual(access);
+    });
+
+    it('has nothing left to withdraw when the server refuses the request', async () => {
+        const { scope } = await loseAnswer('full');
+        await expect(NearbyAdmission.resume(scope, signal)).resolves.toBeNull();
+    });
 });
 
 it('refuses selection outside the requested scope before creating guest proof', async () => {

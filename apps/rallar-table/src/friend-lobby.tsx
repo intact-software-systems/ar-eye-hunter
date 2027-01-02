@@ -8,10 +8,11 @@ import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
+
 import { catalogue } from './catalogue.ts';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
+import { TableNearbyHost } from './game-night/gathering/table-nearby-host.tsx';
 import { tableRollout } from './game-night/table-rollout.ts';
-
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
 import { toEndingStatus } from './party/table-ending.ts';
@@ -77,14 +78,43 @@ export function FriendLobby(props: LobbyProps) {
     );
 }
 
-interface ActiveLobbyProps extends LobbyProps, LobbyLifecycle {
-    readonly onEnd: (ended: EndedTable) => void;
-}
+type ActiveLobbyProps = LobbyProps & LobbyLifecycle;
 
 function ActiveLobby(props: ActiveLobbyProps) {
     const lobby = useLobby(props);
-    const { user, busy, error, table, enter, clearError } = lobby;
+    const { table } = lobby;
     const [ready, setReady] = useState(false);
+    const [started, setStarted] = useState<boolean>();
+    // The listing stands beside the waiting screens. Inside them, each next screen would end the one before.
+    const waiting = started === undefined ? !table?.resuming : !started;
+    return (
+        <>
+            {table && (ready || table.resuming)
+                ? (
+                    <GroupTable
+                        table={table}
+                        leave={props.leave}
+                        onEnd={props.onEnd}
+                        onStarted={(next) => setStarted((previous) => previous || next)}
+                    />
+                )
+                : <TableEntry {...props} lobby={lobby} ready={() => setReady(true)} />}
+            {table?.temporary && table.creator && waiting && (
+                <div className="page lobby lobby-constant">
+                    <TableNearbyHost roomRef={table.room.roomRef} subject="table" />
+                </div>
+            )}
+        </>
+    );
+}
+
+interface TableEntryProps extends ActiveLobbyProps {
+    readonly lobby: ReturnType<typeof useLobby>;
+    readonly ready: () => void;
+}
+
+function TableEntry({ lobby, ready, ...props }: TableEntryProps) {
+    const { user, busy, error, table, enter, clearError } = lobby;
     const [editedLink, setEditedLink] = useState<string>();
     function editLink(value: string) {
         clearError();
@@ -97,9 +127,6 @@ function ActiveLobby(props: ActiveLobbyProps) {
     const [choice, choose] = useState(catalogue[0]);
     const game = props.friends ? choice : props.game;
     const selected = table?.game ?? invitation?.game ?? game;
-    if (table && (ready || table.resuming)) {
-        return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
-    }
     return (
         <main className="page lobby">
             <button className="link back" onClick={props.leave}>← Game library</button>
@@ -125,7 +152,7 @@ function ActiveLobby(props: ActiveLobbyProps) {
                     />
                 )}
                 {!privateLink && <AccountAccess lobby={lobby} optional={!!game && !invitation} />}
-                {table && <Waiting table={table} ready={() => setReady(true)} onEnd={props.onEnd} />}
+                {table && <Waiting table={table} ready={ready} onEnd={props.onEnd} />}
                 {user && !table && !props.friends && !privateLink && (
                     <ChooseTable
                         count={count}

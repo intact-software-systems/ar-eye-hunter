@@ -136,10 +136,19 @@ network exit is only a hint. Never present a result as a verified household or W
   `rooms/nearby/nearby-admission.ts`. Use `resume(scope, signal)` on reload. Construct
   `new NearbyAdmission(visit)` and call `watch` until a decision. The applicant has no socket yet.
   An admitted result saves the scoped guest access before delivery. Call `clear()` after saving
-  the room reference or acknowledging a refusal. A disappearing listing never withdraws a granted seat.
+  the room reference or acknowledging a refusal. Call `NearbyAdmission.withdraw(scope, signal)` when the visitor
+  leaves, also before a request was answered. If it fails, the next `resume` withdraws the request. A disappearing listing never withdraws a granted seat.
 - Use `new NearbyApplicants(rallar, roomRef)` from `rooms/nearby/nearby-applicants.ts` to read pending
   names as the advertising host. Match the short prefix on both screens and pass the full application
   to `act({ action, application })` for approval or decline. Stop the private view on exit.
+- In React, use the finished screens in [`shared-react/room-nearby/`](../../../shared-react/room-nearby/) instead of
+  building on the owners above. `NearbyHost` takes `roomRef` and `subject`, what the page calls the room. It starts
+  hidden and asks for the host's consent. `NearbySearch` takes `scope`, `subject`, `subjects`, `onAdmitted` and `onClose`.
+  Import `nearby.css` beside them. Its head names the colours that a game can set.
+- Call `configureNearbyApi(baseUrl)` from `rooms/nearby/nearby-api-address.ts` at startup when the page's own
+  API address is a Cloudflare Worker, and pass the API's address. Rallar Server finds no network for a relayed
+  request. Only nearby requests go there. Without it, or with an empty address, they go where all others go.
+  Saved proofs and seats stay keyed by the page's API address, so the rest of the page finds an admitted seat.
 
 To invite another party to an event, use `new EventInvitations(rallar, source)` from
 `rooms/events/event-invitations.ts`. Call `start()`, subscribe with `onChange` and call `stop()`

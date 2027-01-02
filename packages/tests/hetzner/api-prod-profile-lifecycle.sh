@@ -66,6 +66,7 @@ if [[ "${TEST_SCENARIO}" == rollout-success ]]; then
 fi
 if [[ "${TEST_SCENARIO}" == deploy-success || "${TEST_SCENARIO}" == rollout-success ]]; then
 	printf 'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n' >>/etc/rallar/api-v1.env
+	printf '%s\n' 'RALLAR_NEARBY_JSON={"scopes":[]}' >>/etc/rallar/api-v1.env
 fi
 if [[ "${TEST_SCENARIO}" == rollout-metered-preserve ]]; then
 	printf 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=86400000\n' >>/etc/rallar/api-v1.env
@@ -333,6 +334,7 @@ rollout-success)
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
 	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/api-v1.env)" == 1 ]]
 	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep '^RALLAR_NEARBY_JSON=' /etc/rallar/api-v1.env)" == 'RALLAR_NEARBY_JSON={"scopes":[]}' ]]
 	RALLAR_BLACK_BOX_INVITATION_CODE=winter-party-2028 RALLAR_API_ADMIN_CLIENT_IDS=user-8,user-9 bash "${script}" >>/fixture/output.log 2>&1
 	[[ "$(grep '^AUTH_REGISTRATION_INVITATION_CODE=' /etc/rallar/api-v1.env)" == AUTH_REGISTRATION_INVITATION_CODE=winter-party-2028 ]]
 	[[ "$(grep '^AUTH_ADMIN_CLIENT_IDS=' /etc/rallar/api-v1.env)" == AUTH_ADMIN_CLIENT_IDS=user-8,user-9 ]]
@@ -346,6 +348,7 @@ deploy-success)
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
 	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/api-v1.env)" == 1 ]]
 	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep '^RALLAR_NEARBY_JSON=' /etc/rallar/api-v1.env)" == 'RALLAR_NEARBY_JSON={"scopes":[]}' ]]
 	;;
 deploy-initial | deploy-control-success | deploy-database-backup | rollout-database-backup)
 	bash "${script}" >/fixture/output.log 2>&1

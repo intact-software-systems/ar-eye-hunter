@@ -7,6 +7,7 @@ import {
 import { register } from '../players.ts';
 import {
     hostParty,
+    letPeopleFind,
     members,
     visitParty
 } from './gathering/households.ts';
@@ -230,7 +231,7 @@ if (process.env.TABLE_NEARBY !== 'false') {
         await phone.getByRole('button', { name: 'Find nearby' }).click();
         const response = await listing;
         expect((await response.json()).rooms).toEqual([]);
-        await expect(phone.getByText(/No nearby rooms yet/)).toBeVisible();
+        await expect(phone.getByText(/No tables nearby yet/)).toBeVisible();
 
         await openInvitation(phone, link);
         await expect(phone.getByRole('heading', { name: 'Join Game Night' })).toBeVisible();
@@ -239,7 +240,32 @@ if (process.env.TABLE_NEARBY !== 'false') {
         await expect(phone.getByRole('button', { name: 'Resume Game Night' })).toHaveCount(0);
         await expect(page.getByRole('list', { name: 'Participants' }).getByRole('listitem')).toHaveCount(1);
         await admit(phone, link, 'Bea');
-        await expect(phone.getByRole('region', { name: 'Nearby sharing' })).toHaveCount(0);
+        await expect(phone.getByRole('region', { name: 'People nearby' })).toHaveCount(0);
+        await phone.close();
+    });
+
+    test('a nearby visitor of a private table lands at that table and not in a party', async ({ browser, page }) => {
+        test.setTimeout(90_000);
+        const phone = await browser.newPage();
+        const address = { 'x-forwarded-for': '192.0.2.85' };
+        await page.setExtraHTTPHeaders(address);
+        await phone.setExtraHTTPHeaders(address);
+        await page.goto('/');
+        await page.getByRole('button', { name: /Ludo/ }).click();
+        await page.getByRole('button', { name: 'Friend' }).click();
+        await page.getByRole('button', { name: '3 players' }).click();
+        await page.getByRole('button', { name: 'Host private table' }).click();
+        await letPeopleFind(page, 'table', 'Green sofa');
+        await phone.goto('/');
+        await phone.getByRole('button', { name: 'Find nearby' }).click();
+        await phone.getByRole('button', { name: /Green sofa/ }).click();
+        await phone.getByLabel('Display name').fill('Bea');
+        await phone.getByRole('button', { name: 'Request to join' }).click();
+        await page.getByRole('button', { name: /^Approve Bea/ }).click();
+        await phone.getByRole('button', { name: 'Ready' }).click({ timeout: 30_000 });
+        await page.getByRole('button', { name: 'Ready' }).click();
+        await expect(page.getByText('Waiting for players · 2 of 3 ready')).toBeVisible({ timeout: 30_000 });
+        await expect(phone.getByText('Waiting for players · 2 of 3 ready')).toBeVisible();
         await phone.close();
     });
 }
