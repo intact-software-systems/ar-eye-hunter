@@ -426,7 +426,7 @@ describe('authenticated resource read recovery', () => {
         const started = test.owner.start();
         await timers.advance(0);
         await started;
-        expect(test.owner.getState()).toMatchObject({ view: null, error: 'Command timed out after 5000 ms' });
+        expect(test.owner.getState()).toMatchObject({ view: null, error: 'The server did not answer in time.' });
         await timers.advance(1000);
         await vi.waitFor(() => expect(test.owner.getState()).toMatchObject({ view: null, error: 'Failed to fetch' }));
         await timers.advance(2000);
