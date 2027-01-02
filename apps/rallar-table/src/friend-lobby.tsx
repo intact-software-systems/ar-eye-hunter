@@ -14,11 +14,7 @@ import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
-import {
-    newTableReferee,
-    RefereeChoice,
-    RefereeNotice
-} from './party/referee-choice.tsx';
+import { RefereeChoice, RefereeNotice } from './party/referee-choice.tsx';
 import { toEndingStatus } from './party/table-ending.ts';
 import { useClosedRoom } from './party/use-closed-room.ts';
 import { PrivateEntry } from './private/private-entry.tsx';
@@ -118,7 +114,7 @@ function useLobbyDraft(props: LobbyEntryProps) {
     const invitation = link ? readInvitation(link) : undefined;
     const [choice, choose] = useState(catalogue[0]);
     const game = props.friends ? choice : props.game;
-    const [classic, setClassic] = useState<FriendAuthority>(newTableReferee);
+    const [classic, setClassic] = useState<FriendAuthority>('host');
     const authority = game ? resolveAuthority(game.id, classic) : classic;
     return { link, editLink, privateLink, invitation, game, choose, count, setCount, authority, setClassic };
 }

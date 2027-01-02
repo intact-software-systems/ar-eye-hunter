@@ -1,7 +1,5 @@
 import type { FriendAuthority } from '../private/private-table-rules.ts';
 
-export const newTableReferee: FriendAuthority = 'server';
-
 interface RefereeChoiceProps {
     readonly authority: FriendAuthority;
     readonly label: string;

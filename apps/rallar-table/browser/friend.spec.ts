@@ -237,7 +237,7 @@ test('an edited game in a table link is rejected and the original link still wor
     const guest = await browser.newPage();
     const [creation, { link, code }] = await Promise.all([
         host.waitForResponse('**/groups/requests/*'),
-        createInvitation(host, /Morris/, { referee: 'host' })
+        createInvitation(host, /Morris/)
     ]);
     const { group } = await creation.json();
     expect(group.metadata.gameId).toBe('nine-mens-morris');
@@ -270,7 +270,7 @@ test('a newer host rules version is rejected before Ready and the seat is releas
             postData: JSON.stringify({ ...body, metadata: { ...body.metadata, rulesVersion: 2 } })
         });
     });
-    const { link, code } = await createInvitation(host, /Reversi/, { referee: 'host' });
+    const { link, code } = await createInvitation(host, /Reversi/);
     await guest.goto(link);
     await register(guest);
     await guest.getByLabel('Join code').fill(code);
@@ -292,7 +292,6 @@ test('friends host and reopen a private table without registration', async ({ pa
     await page.getByRole('button', { name: checkersTitle }).click();
     await page.getByRole('button', { name: 'Friend' }).click();
     await expect(page.getByLabel('Username')).toBeHidden();
-    await page.getByRole('combobox', { name: 'Referee', exact: true }).selectOption('host');
     await page.getByRole('button', { name: 'Host private table' }).click();
     await page.getByText('Invite players').click({ timeout: 30000 });
     const invitation = await page.getByLabel('Private link').inputValue();
