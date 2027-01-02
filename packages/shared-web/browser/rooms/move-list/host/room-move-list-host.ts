@@ -212,7 +212,7 @@ export class RoomMoveListHost {
         }
         const key = JSON.stringify([player.principalId, requestId]);
         const kept = this.answers.get(key) ??
-            findAcceptedRoomMove(this.dependencies.copy.log, player.principalId, requestId);
+            findAcceptedRoomMove(this.dependencies.copy.log, player.principalId, { requestId, change });
         if (kept) {
             return toAnswer(jsonEquals(kept.change, change) ? this.toPresentOutcome(kept) : null, false);
         }

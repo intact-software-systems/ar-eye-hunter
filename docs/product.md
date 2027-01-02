@@ -229,6 +229,9 @@ A seated player calls `moveList.append({ listId, expectedNumber, value, requestI
 most 4 KiB, and a list holds up to 2,000 moves and 1 MiB. The server gives the move its number, seat and time. It judges
 neither the move nor the turn: every page replays the list with the same rules and ignores what they do not allow.
 A refusal is a returned value, `{ status: 'refused', code }`. After `number-conflict`, read the list before trying again.
+Leave `expectedNumber` out for a move that stays right after any other, such as an answer in a quiz. It then gets the next place,
+so the moves of several seats at the same moment all count with one request each. Keep the number for a move that depends on the
+moves before it. Update the API everywhere before the first page that leaves it out.
 Retry a change after a lost answer with its original request ID; the server then returns the first answer.
 
 `moveList.watch(listener)` delivers each move once and in order, to spectators and guests too. Start it after
@@ -347,6 +350,9 @@ the same answer. Everything else a turn needs comes with the match:
 - A page without a seat, such as a spectator's or one that came after the start, shows the match and sends nothing. Its `seat` is `null`.
 - `match.play(value)` sends this player's move after the moves shown now. Without an answer it goes out again by itself, with the same
   request ID, so it counts once. A move that another one overtook is not sent again: the view says so in `refusal`.
+- `match.playAnywhere(value)` sends a move that stays right after any other. No other move overtakes it, and seats that send at the
+  same moment all count at once. It can also arrive after the match is over, where it removes the reports. So the rules skip it there,
+  and the ranks stay the same. Each page then reports once more.
 - A game that deals hidden values gives `findDeal(moves)`, a pure function that returns the number of the deal in play, or `null`.
   `match.deal({ values, pass })` and `match.pass(deal, values)` go out like a move, and `match.play(value, proof)` adds a proof. When
   two players deal at once the second deal is dropped without a word. The view's `share` is what this player's seat holds after the

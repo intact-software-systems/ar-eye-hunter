@@ -298,6 +298,12 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         requestId: 'movelist-append-first-move-{runId}'
     },
     {
+        actionNames: ['playerAAppendsForAnyPlace', 'playerARetriesTheMoveForAnyPlaceAndGetsItsReceipt'],
+        file: `${apiV1RecipeDirectory}/api-v1-room-move-list.json`,
+        kind: 'sequential-replay',
+        requestId: 'movelist-append-any-place-a-{runId}'
+    },
+    {
         actionNames: ['playerADealsHiddenValues', 'playerARetriesTheDealAndGetsItsReceipt'],
         file: `${apiV1RecipeDirectory}/api-v1-room-move-list.json`,
         kind: 'sequential-replay',

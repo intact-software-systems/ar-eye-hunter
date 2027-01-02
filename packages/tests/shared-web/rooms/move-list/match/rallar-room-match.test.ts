@@ -121,6 +121,48 @@ it('says that another move came first', async () => {
     expect(court.view('ben').refusal).toBeNull();
 });
 
+describe('a move for any place', () => {
+    it('counts with one request each when both players send at the same moment', async () => {
+        const [ada, ben] = await court.openBoth();
+        ada.match.playAnywhere('from ada');
+        ben.match.playAnywhere('from ben');
+        await court.advance(1_000);
+        for (const name of ['ada', 'ben']) {
+            expect(valuesOf(name)).toEqual(['from ada', 'from ben']);
+            expect(court.view(name)).toMatchObject({ ownMove: null, refusal: null });
+            expect(court.sentBy(name, 'append')).toHaveLength(1);
+        }
+    });
+
+    it('goes out again under its request id after a lost answer, and other moves do not end its wait', async () => {
+        const [ada] = await court.openBoth();
+        ada.connection = 'unreachable';
+        ada.match.playAnywhere('from ada');
+        await court.play('ben', 'from ben');
+        expect(court.view('ada')).toMatchObject({ ownMove: 'unanswered', refusal: null });
+        ada.connection = 'answers';
+        await court.advance(31_000);
+        expect(valuesOf('ben')).toEqual(['from ben', 'from ada']);
+        expect(court.view('ada')).toMatchObject({ ownMove: null, refusal: null });
+        expect(new Set(court.sentBy('ada', 'append').map(({ requestId }) => requestId)).size).toBe(1);
+    });
+
+    it('counts again when the player sends the same value again, also after a lost answer', async () => {
+        const [ada] = await court.openBoth();
+        ada.match.playAnywhere('roll');
+        await court.advance(100);
+        ada.connection = 'loses-answers';
+        ada.match.playAnywhere('roll');
+        await court.advance(100);
+        ada.connection = 'answers';
+        expect(court.view('ada').ownMove).toBeNull();
+        ada.match.playAnywhere('roll');
+        await court.advance(5_000);
+        expect(valuesOf('ben')).toEqual(['roll', 'roll', 'roll']);
+        expect(court.view('ada')).toMatchObject({ ownMove: null, refusal: null });
+    });
+});
+
 it('sends the next move although the answer to an overtaken one comes late', async () => {
     const [ada, ben] = await court.openBoth();
     const answer = Promise.withResolvers<void>();

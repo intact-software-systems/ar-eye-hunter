@@ -459,7 +459,8 @@ test('the move list documents an opening, a deal, a pass and a proof as the serv
     const proof = { deal: 1, holds: ['a'], lacks: [] };
     const append = { action: 'append', listId: 'list-1', expectedNumber: 2, value: null, proof };
     const open = { action: 'open', listId: 'list-1', rulesId: 'rules@1', seatCount: 4 };
-    for (const change of [open, deal, { ...deal, pass: null }, pass, append]) {
+    const appendAnywhere = { action: 'append', listId: 'list-1', value: null };
+    for (const change of [open, deal, { ...deal, pass: null }, pass, append, appendAnywhere]) {
         assert.deepEqual(decodeRoomMoveListChange(change), change);
         assert.ok(accepts(change), JSON.stringify(accepts.errors));
     }
@@ -469,6 +470,7 @@ test('the move list documents an opening, a deal, a pass and a proof as the serv
         { ...deal, values: ['a', 'a'] },
         { ...deal, pass: { count: 0, offset: 1 } },
         { ...pass, expectedNumber: 2 },
+        { ...appendAnywhere, expectedNumber: 0 },
         { ...append, proof: { ...proof, seat: 1 } }
     ];
     for (const change of invalid) {

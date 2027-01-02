@@ -11375,11 +11375,16 @@ components:
                 as `too-many-players`. Without it the list seats whoever is present.
         - type: object
           additionalProperties: false
-          required: [action, listId, expectedNumber, value]
+          required: [action, listId, value]
           properties:
             action: { type: string, const: append }
             listId: { $ref: '#/components/schemas/RoomMoveListId' }
-            expectedNumber: { type: integer, minimum: 1 }
+            expectedNumber:
+              type: integer
+              minimum: 1
+              description: >-
+                The place that the move must get. When another move took it, the move is refused as `number-conflict`.
+                Without it the move gets the next place, so moves sent at the same moment are all accepted.
             value:
               description: >-
                 A JSON value. It and the proof together hold at most 4096 bytes, and all moves of a list together at

@@ -48,6 +48,8 @@ export interface RoomMatchRules {
 /** A change of this page's player that the list does not show yet. */
 export interface OwnRoomChange {
     readonly request: RoomMoveRequest;
+    /** The list's last move when the player asked for the change, which can only land after it. */
+    readonly afterNumber: number;
     readonly isUnanswered: boolean;
 }
 
@@ -185,21 +187,29 @@ export function resolveDueShare(state: RoomMatchState, rules: RoomMatchRules): R
 
 /** Once the list answers what became of this page's change, the page waits for it no longer. */
 function resolveOwnChange(state: RoomMatchState): RoomMatchState {
-    const request = state.ownChange?.request;
-    if (request === undefined) {
+    if (state.ownChange === null) {
         return state;
     }
+    const { request, afterNumber } = state.ownChange;
     const seat = resolveRoomMatchSeat(state);
     if (request.action === 'pass') {
         const isPassed = state.moves.some((move) => move.seat === seat && move.passed?.deal === request.deal);
         return isPassed ? { ...state, ownChange: null } : state;
     }
+    const isOwnMove = (move: RoomMoveList.Move): boolean =>
+        request.action === 'append' && move.seat === seat && jsonEquals(move.value, request.value) &&
+        jsonEquals(move.proof, request.proof);
+    if (request.expectedNumber === undefined) {
+        return state.moves.slice(afterNumber).some(isOwnMove) ? { ...state, ownChange: null } : state;
+    }
     const taken = state.moves[request.expectedNumber - 1];
     if (taken === undefined) {
         return state;
     }
-    const isOwn = request.action === 'append' && taken.seat === seat && jsonEquals(taken.value, request.value) &&
-        jsonEquals(taken.proof, request.proof);
     // Whoever deals first deals for everyone, so a player whose deal came second has lost nothing.
-    return { ...state, ownChange: null, refusal: isOwn || request.action === 'deal' ? null : 'number-conflict' };
+    return {
+        ...state,
+        ownChange: null,
+        refusal: isOwnMove(taken) || request.action === 'deal' ? null : 'number-conflict'
+    };
 }

@@ -47,6 +47,11 @@ export class RoomMatchRequest {
         this.attempts.setDue(change);
     }
 
+    /** The next change is another one than those before, also when it says the same, so it gets its own request ID. */
+    forgetEarlier(): void {
+        this.unanswered = null;
+    }
+
     stop(): void {
         this.setDue(null);
         this.stopped.abort();

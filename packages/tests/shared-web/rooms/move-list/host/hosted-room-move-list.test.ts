@@ -68,6 +68,21 @@ describe('a list that a browser hosts', () => {
     });
 });
 
+it('gives moves for any place that come at the same moment each a place of its own, once for each request', async () => {
+    const names = ['ada', 'ben', 'cy'];
+    const room = await openRoom(names);
+    const append = (name: string, value = name) =>
+        room.answer(room.browser(name).change({ action: 'append', listId: 'list-1', value }, `any-place-by-${name}-00000`));
+    const outcomes = await Promise.all(names.map((name) => append(name)));
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['appended', 'appended', 'appended']);
+    expect(await Promise.all(names.map((name) => append(name)))).toEqual(outcomes);
+    for (const name of names) {
+        await expect(append(name, 'other')).rejects.toThrow(/already used/);
+    }
+    await room.advance(1_000);
+    expect(valuesOf(room, 'cy').toSorted()).toEqual(names);
+});
+
 describe('the reports of a full room', () => {
     const names = Array.from({ length: ROOM_MOVE_LIST_LIMITS.seats }, (_, index) => `player-${index + 1}`);
     const value = 'x'.repeat(ROOM_MOVE_LIST_LIMITS.resultBytes - 2);
