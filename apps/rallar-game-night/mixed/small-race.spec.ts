@@ -8,6 +8,7 @@ import {
 import type { BeaconCourse } from '../../rallar-party/public-description.ts';
 import { host, join } from '../browser/evening.ts';
 import {
+    addBeaconPoints,
     collectBeaconCourt,
     raceBeaconCourt,
     returnFromBeacon,
@@ -33,16 +34,24 @@ async function gather(page: Page, browser: Browser, { course, guestNames }: Even
     return guests;
 }
 
-for (const guestNames of [['Bea'], ['Bea', 'Cam']]) {
-    const count = guestNames.length + 1;
-    test(`${count} racers on a six-seat court finish with a reload, and the evening collects once`, async ({ page, browser }) => {
+for (
+    const { ending, guestNames, leavers } of [
+        { ending: 'two racers finish', guestNames: ['Bea'], leavers: 0 },
+        { ending: 'two of three racers finish after the third left', guestNames: ['Bea', 'Cam'], leavers: 1 }
+    ]
+) {
+    test(`on a six-seat court ${ending}, and the evening collects once`, async ({ page, browser }) => {
         const guests = await gather(page, browser, { course: 'en', guestNames });
         try {
             const players = [page, ...guests];
             const totals = new Map<Page, number>();
             await startBeaconCourt(players);
-            await raceBeaconCourt(players);
-            await returnFromBeacon(players, totals);
+            const staying = players.slice(0, players.length - leavers);
+            await raceBeaconCourt(players, { leaver: players[staying.length] });
+            for (const player of staying) {
+                await returnFromBeacon(player, players.length);
+            }
+            addBeaconPoints(players, totals);
             await collectBeaconCourt(page);
             for (const [player, points] of totals) {
                 await expect(player.getByText('Evening points · ' + points, { exact: true })).toBeVisible();

@@ -223,7 +223,7 @@ describe('a room that plays one match after another', () => {
         room.close('cy');
         await room.play('ben', 'won');
         await room.advance(1_000);
-        expect(room.view('ada')).toMatchObject({ status: 'report-missing', isFull: false });
+        expect(room.view('ada')).toMatchObject({ status: 'agreed', isFull: false });
         expect(room.record!.seats).toHaveLength(3);
         room.pages.get('ada')!.match.playAgain();
         await room.advance(1_000);

@@ -41,8 +41,8 @@ Accept an assigned Hearts offer in [Game Night](../rallar-game-night/README.md) 
 [Table evening](../rallar-table/README.md#checkers-and-hearts-together). Cards exchanges the handoff for
 one destination guest seat. Reloading Cards recovers that seat. Once four
 players are connected, any assigned player can deal. Use **Return to Game
-Night** to go back to the registered host. The host collects the result once all
-four pages confirmed it. Another match requires a new offer.
+Night** to go back to the registered host. The host collects the result once three of the
+four pages confirmed it and none reported another. Another match requires a new offer.
 
 ## Solo practice
 
@@ -65,7 +65,8 @@ list, so all four pages get the same one. Each card comes with a proof: the
 cards that the seat holds and lacks, which the server checks against its share.
 A page skips a card whose proof does not show that the rules allow it. Only the
 first valid deal of a hand counts. Only its holder knows who has the 2 of clubs
-until it is played. Each page reports the ranks at the end.
+until it is played. At the end each page reports the ranks, until the result is
+agreed.
 
 [Hearts rules](src/hearts/hearts-rules.ts) owns legal plays, trick winners
 and penalties. [Scoring](src/hearts/hearts-scores.ts) takes the penalties

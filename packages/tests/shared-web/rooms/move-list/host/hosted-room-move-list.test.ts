@@ -77,7 +77,7 @@ describe('the reports of a full room', () => {
         for (const [index, name] of names.entries()) {
             expect(await room.answer(room.browser(name).report(0, value))).toMatchObject({
                 status: 'reported',
-                result: { status: index + 1 === names.length ? 'agreed' : 'unconfirmed' }
+                result: { status: index + 1 > names.length / 2 ? 'agreed' : 'unconfirmed' }
             });
         }
     });

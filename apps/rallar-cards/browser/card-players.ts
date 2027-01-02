@@ -68,7 +68,7 @@ export class CardPlayers {
     }
 
     /**
-     * Plays the match to its end, and waits until every page has confirmed the result. The pages deal and pass every
+     * Plays the match to its end, and waits until every page shows the agreed result. The pages deal and pass every
      * further hand. Answers the rank of each page's player, in the order of the pages.
      */
     async finishMatch(): Promise<readonly number[]> {
@@ -89,7 +89,8 @@ export class CardPlayers {
         }
         for (const page of this.pages) {
             await expect(page.getByText(/(South|West|North|East) wins/)).toBeVisible();
-            await expect(page.getByText('All four pages confirmed the result.')).toBeVisible();
+            await expect(page.getByText('The result counts. At least three of the four pages confirmed it.'))
+                .toBeVisible();
         }
         const order = await readSeats(this.pages);
         return order.map((seat) => ranks[seat]);

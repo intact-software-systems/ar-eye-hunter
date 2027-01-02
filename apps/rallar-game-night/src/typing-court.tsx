@@ -30,7 +30,7 @@ export function typingDestination(activity: string | undefined, capacity: number
         app: 'Party',
         language,
         minimumPlayers: beaconDescription.minimumPlayers,
-        resultReady: 'the race in Party is finished and every player confirmed its result',
+        resultReady: 'the race in Party is finished and the pages of more than half of its racers confirmed the result',
         description: text[language].seats
     };
 }

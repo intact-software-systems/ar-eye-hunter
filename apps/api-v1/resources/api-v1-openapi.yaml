@@ -11298,9 +11298,10 @@ components:
       additionalProperties: false
       required: [status, trust, lastNumber, reports]
       description: >-
-        `agreed` means that every seat reported equal JSON at the same last move, and is final. `unconfirmed` means that
-        only some seats reported. `disputed` means that two reports differ. The trust value says that players, not the
-        server, made the claim.
+        `agreed` means that more than half of the seats reported equal JSON at the same last move and no seat reported
+        anything else. With one or two seats that takes every seat. It is final: a later equal report joins it, and a
+        different one is refused as `result-final`. `unconfirmed` means that too few seats reported. `disputed` means that
+        two reports differ. The trust value says that players, not the server, made the claim.
       properties:
         status: { type: string, enum: [agreed, unconfirmed, disputed] }
         trust: { type: string, enum: [player-agreed, player-reported] }
@@ -13986,7 +13987,7 @@ components:
                   accepted:
                     description: >-
                       The current court result was collected. The value says who vouches for it: the game's server
-                      (`server-validated`), or every player of the match reporting the same (`player-agreed`).
+                      (`server-validated`), or the players whose reports agree (`player-agreed`).
                     enum: [server-validated, player-agreed]
         queuePosition:
           description: One-based position among waiting parties for the chosen activity.

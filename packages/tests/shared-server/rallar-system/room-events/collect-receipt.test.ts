@@ -237,11 +237,21 @@ describe('a result the players agree on', () => {
         expect(awards.find(({ principalId }) => principalId === 'player-0')?.points).toBe(1);
     });
 
-    it('waits until every seat reported the same', async () => {
+    it('waits until more than half of the seats reported the same and none anything else', async () => {
         const other = { seat: 4, value: { standings: [] } };
-        for (const reports of [[], record.reports.slice(1), [...record.reports.slice(0, 3), other]]) {
+        for (const reports of [[], record.reports.slice(2), [...record.reports.slice(0, 3), other]]) {
             await expect(collectReceipt(recorded({ reports }), launch, agreement)).rejects.toThrow('agreed');
         }
+    });
+
+    it('gives the same receipt again after the other seats reported', async () => {
+        const receipt = await collectReceipt(recorded({ reports: record.reports.slice(1) }), launch, agreement);
+        expect(await collectReceipt(recorded({}), launch, agreement)).toEqual(receipt);
+        const [first, ...others] = record.reports;
+        const reordered = { seat: first.seat, value: { standings: value.standings.map(({ principalId, rank }) => ({ rank, principalId })) } };
+        expect(await collectReceipt(recorded({ reports: [reordered, ...others] }), launch, agreement)).toEqual(receipt);
+        const standings = value.standings.map(({ principalId }) => ({ principalId, rank: 1 }));
+        expect((await collectReceipt(reportedByAll(standings), launch, agreement)).digest).not.toBe(receipt.digest);
     });
 
     it('takes only the list of this match, by its rules and its players', async () => {

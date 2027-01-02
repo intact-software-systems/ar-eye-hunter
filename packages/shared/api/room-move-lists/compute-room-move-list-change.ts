@@ -185,6 +185,9 @@ function computeRoomResultReport(
     if (earlier && !jsonEquals(earlier.value, change.value)) {
         return toRefusal('already-reported');
     }
+    if (computeRoomMoveListResult(list)?.status === 'agreed' && !jsonEquals(list.reports[0].value, change.value)) {
+        return toRefusal('result-final');
+    }
     const reported = earlier
         ? list
         : addRoomReport(list, { seat, value: change.value });

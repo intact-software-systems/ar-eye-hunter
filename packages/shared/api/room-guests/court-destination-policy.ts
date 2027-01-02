@@ -17,7 +17,7 @@ export interface RoomSaveResult {
     readonly storeName: string;
 }
 
-/** Every player of the match reported the same result to the room's move list. */
+/** The players' reports in the room's move list agree, by the one rule in `computeRoomMoveListResult`. */
 export interface PlayerAgreementResult {
     readonly from: 'player-agreement';
 }
