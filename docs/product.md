@@ -261,6 +261,24 @@ browser refuses these changes as `server-only`.
 The server does not know what a text means. The shares are deleted with their list and with the room.
 Deploy API processes that know shares everywhere before the first deal.
 
+### Rolling dice that every player can trust
+
+A move can ask the server for dice: `moveList.append({ listId, expectedNumber, value, roll: { dice: 2, sides: 6 }, requestId })`. A roll has
+1 to 20 dice with 2 to 100 sides. The accepted move repeats the `roll` and carries `rolled`, one value from 1 to `sides` for each of the
+dice. Every member reads it with the move.
+
+- The server draws the values once it has the move, so a player fixes its choice before anyone knows them. A choice that depends on the
+  dice is the next move.
+- A retry with the same request ID gets the same values. A refused move shows nothing of its roll, and the next request gets another one.
+- The server does not know which dice the rules want. Each page checks `roll` and ignores a move that asked for the wrong dice, or for dice
+  out of turn. A roll in such a move stays in the list, so its player must not get it again by asking a second time where
+  the rules allow one roll.
+- A roll goes together with `alertSeats` and with a `proof`. A deal and a pass have none.
+- A list in the host's browser refuses it as `server-only`, because a host who plays could choose the dice.
+
+Deploy API processes that know rolls everywhere before a page asks for one: an older process can neither take such a move nor read it. Pages
+that do not know rolls cannot read such a list either, so use a new `rulesId`.
+
 ### Telling an away player that it is their turn
 
 In a slow game a player locks the phone between moves. With the list on the server, the mover's page can name the seats that
@@ -341,9 +359,10 @@ the same answer. Everything else a turn needs comes with the match:
 - `match.play(value)` sends this player's move after the moves shown now. Without an answer it goes out again by itself, with the same
   request ID, so it counts once. A move that another one overtook is not sent again: the view says so in `refusal`.
 - A game that deals hidden values gives `findDeal(moves)`, a pure function that returns the number of the deal in play, or `null`.
-  `match.deal({ values, pass })` and `match.pass(deal, values)` go out like a move, and `match.play(value, proof)` adds a proof. When
+  `match.deal({ values, pass })` and `match.pass(deal, values)` go out like a move, and `match.play(value, { proof })` adds a proof. When
   two players deal at once the second deal is dropped without a word. The view's `share` is what this player's seat holds after the
   moves shown. It is read once after the deal and once after the passing, and `null` meanwhile.
+- `match.play(value, { roll: { dice, sides } })` asks the server for dice. Their values come with the move, as `rolled`.
 - When the match is over, each page reports `{ standings: [{ principalId, rank }, …] }` by itself. A page that was closed reports
   when it is open again.
 - With `place: 'server'` any page may close, lock or lose its connection at any time, also all at once. It shows every move when it

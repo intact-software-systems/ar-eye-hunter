@@ -1691,7 +1691,9 @@ paths:
         fixes the seats from the players present when the list opens, and assigns each move its number, seat and time.
         It never judges a move, a turn or a result. A refusal is a 200 outcome with a code. An accepted move removes
         the reports made before it. The players' word is the only basis of a result. A deal is shuffled once, so a
-        retry changes no share. The server does not interpret dealt values, and only the read of a share shows one.
+        retry changes no share. The server does not interpret dealt values, and only the read of a share shows one. A
+        move with a `roll` gets its dice from the server, drawn once for its request ID after the move was fixed. The
+        request cannot name the values, and a refusal does not show them.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -11218,7 +11220,9 @@ components:
       type: object
       additionalProperties: false
       required: [number, seat, acceptedAtEpochMs, value]
-      description: One entry of the list. It holds at most one of `dealt`, `passed` and `proof`.
+      description: >-
+        One entry of the list. It holds at most one of `dealt`, `passed` and `proof`. `roll` and `rolled` come together,
+        and never with `dealt` or `passed`.
       properties:
         number: { type: integer, minimum: 1, maximum: 2000 }
         seat: { type: integer, minimum: 1, maximum: 32 }
@@ -11229,6 +11233,23 @@ components:
         dealt: { $ref: '#/components/schemas/RoomDeal' }
         passed: { $ref: '#/components/schemas/RoomPass' }
         proof: { $ref: '#/components/schemas/RoomShareProof' }
+        roll: { $ref: '#/components/schemas/RoomRoll' }
+        rolled:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { type: integer, minimum: 1, maximum: 100 }
+          description: >-
+            What the server rolled for `roll`, one value from one to `sides` for each of the dice. Every member can read it.
+
+    RoomRoll:
+      type: object
+      additionalProperties: false
+      required: [dice, sides]
+      description: The dice that a player asks the server to roll with a move.
+      properties:
+        dice: { type: integer, minimum: 1, maximum: 20 }
+        sides: { type: integer, minimum: 2, maximum: 100 }
 
     RoomDealTexts:
       type: array
@@ -11380,9 +11401,10 @@ components:
             expectedNumber: { type: integer, minimum: 1 }
             value:
               description: >-
-                A JSON value. It and the proof together hold at most 4096 bytes, and all moves of a list together at
-                most 1048576 bytes.
+                A JSON value. It, the proof and the roll together hold at most 4096 bytes, and all moves of a list
+                together at most 1048576 bytes. A roll counts with its longest values.
             proof: { $ref: '#/components/schemas/RoomShareProof' }
+            roll: { $ref: '#/components/schemas/RoomRoll' }
             alertSeats:
               type: array
               minItems: 1

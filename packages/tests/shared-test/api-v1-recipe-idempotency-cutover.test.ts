@@ -304,6 +304,12 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         requestId: 'movelist-deal-second-list-{runId}'
     },
     {
+        actionNames: ['playerBMovesAndTheServerRollsTheDice', 'playerBRetriesTheRollAndGetsTheSameValues'],
+        file: `${apiV1RecipeDirectory}/api-v1-room-move-list.json`,
+        kind: 'sequential-replay',
+        requestId: 'movelist-roll-{runId}'
+    },
+    {
         actionNames: ['changedDuplicatePrimary', 'changedDuplicateSecondary'],
         file: `${apiV1RecipeDirectory}/api-v1-state-medium-scale-churn.json`,
         kind: 'concurrent-contenders',

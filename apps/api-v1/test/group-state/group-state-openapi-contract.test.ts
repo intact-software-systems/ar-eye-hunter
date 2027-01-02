@@ -19,6 +19,7 @@ interface OpenApiSchema {
     readonly minimum?: number;
     readonly maximum?: number;
     readonly maxLength?: number;
+    readonly maxItems?: number;
     readonly additionalProperties?: boolean;
     readonly oneOf?: readonly OpenApiSchema[];
     readonly required?: readonly string[];
@@ -447,6 +448,9 @@ test('the move list documents every refusal, its limits and no trust value that 
     assert.deepEqual(schemas.RoomMoveListRefusal.enum, [...ROOM_MOVE_LIST_REFUSALS]);
     assert.equal(schemas.RoomMove.properties?.number.maximum, ROOM_MOVE_LIST_LIMITS.moves);
     assert.equal(schemas.RoomMoveListSeat.properties?.seat.maximum, ROOM_MOVE_LIST_LIMITS.seats);
+    const { dice, sides } = schemas.RoomRoll.properties!;
+    assert.deepEqual([dice.maximum, sides.maximum], [ROOM_MOVE_LIST_LIMITS.rollDice, ROOM_MOVE_LIST_LIMITS.rollSides]);
+    assert.equal(schemas.RoomMove.properties?.rolled.maxItems, ROOM_MOVE_LIST_LIMITS.rollDice);
     assert.deepEqual(schemas.RoomMoveListResult.properties?.trust.enum, ['player-agreed', 'player-reported']);
 });
 
