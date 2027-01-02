@@ -1,4 +1,4 @@
-import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { ApiHttpError, hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
 import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import {
     DEFAULT_REALTIME_DATA_CHANNEL_LANE,
@@ -43,8 +43,11 @@ let setup: Promise<void> | undefined;
 
 export async function startAccount(signal: AbortSignal) {
     setup ??= rallar.setup({ ...scope, apiBaseUrl: location.origin, start }).then(() => {}).catch((error) => {
-        setup = undefined;
-        throw error;
+        // The stored login has ended, and the page is set up for another one.
+        if (!hasApiErrorStatus(toError(error), 401)) {
+            setup = undefined;
+            throw error;
+        }
     });
     await setup;
     signal.throwIfAborted();

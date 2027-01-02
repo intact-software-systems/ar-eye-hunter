@@ -9,7 +9,7 @@ import sharp from 'sharp';
 
 import type { Invitation } from '../src/table-room.ts';
 
-export const checkersTitle = /(?<!Chinese )Checkers\b/;
+export const checkersTitle = /(?<!Chinese |Continue )Checkers\b/;
 
 export interface Account {
     readonly name: string;

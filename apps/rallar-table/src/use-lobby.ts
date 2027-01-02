@@ -8,9 +8,9 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import type { FriendVisit } from './game-night/game-night-navigation.ts';
 import { HeldTable } from './kept-table/held-table.ts';
+import { resumeTable } from './kept-table/resume-table.ts';
 import type { OpenTable } from './opponents/direct-invitation.ts';
 import { openPrivateTable } from './private/open-private-table.ts';
-import { resumeTable } from './resume-table.ts';
 import {
     authenticate,
     createTable,

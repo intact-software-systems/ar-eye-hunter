@@ -4,7 +4,7 @@ import type { Either } from '@shared/resilience/Either.ts';
 
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import type { HeldTable } from './kept-table/held-table.ts';
-import { resumeTable } from './resume-table.ts';
+import { resumeTable } from './kept-table/resume-table.ts';
 import { startAccount, type TableRoom } from './table-room.ts';
 
 interface LobbySession {
