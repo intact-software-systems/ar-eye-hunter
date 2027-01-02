@@ -386,7 +386,7 @@ channel, the byte counters and these rules as guidance in `docs/`.
 
 ## Budgets
 
-The envelope and payload rows are confirmed (RW9). RW26 sets the 1 s idle row, RW28 the Grumpy Town row on the
+The envelope and payload rows are confirmed (RW9). RW26 sets the 1 s idle row, RW33 the Grumpy Town row on the
 wire and RW32 the same row before compression. The other traffic rows are provisional: the maintainer confirms the numbers before any of them gates a run. Each budget is stated twice: bytes before compression, and bytes on the wire.
 
 | Budget                                                   | Now (Measured)                                                                                                                          | Proposed before compression          | Proposed on the wire                 |
@@ -395,7 +395,7 @@ wire and RW32 the same row before compression. The other traffic rows are provis
 | Platform traffic to an idle member, default 20 s renewal | 0.33 KiB/s before compression, 0.03 on the wire; HTTP 0.44 more                                                                         | not proposed yet                     | not proposed yet                     |
 | Envelope around a small room message                     | 670 B                                                                                                                                   | ≤ 700 B (RW30)                       | reported, no budget                  |
 | Wire bytes for a payload of N bytes of JSON              | not measured since PR 1656; the text goes out as it is                                                                                  | ≤ N + envelope                       | reported, no budget                  |
-| Grumpy Town guest in a round, app protocol unchanged     | 5,625 to 5,689 B before compression, 365 to 379 B on the wire a match frame                                                             | ≤ 6,000 B per match frame (RW32)     | ≤ 460 B per match frame (RW28)       |
+| Grumpy Town guest in a round, app protocol unchanged     | 5,625 to 5,689 B before compression, 356 to 379 B on the wire a match frame                                                             | ≤ 6,000 B per match frame (RW32)     | ≤ 410 B per match frame (RW33)       |
 | Platform traffic per member as a room grows from 2 to 8  | At a 1 s renewal, for 2, 4 and 8 members: 7,073, 10,356 and 16,736 B before compression, 2,059, 2,654 and 3,829 B on the wire a renewal | grows linearly                       | grows linearly                       |
 
 Both idle rows are for a two-member room. The Grumpy Town row's budget before compression is what the
@@ -404,7 +404,7 @@ platform alone reaches (RW5). Since RW30 that is the slim form: 5,625 to 5,689 B
 
 ## Next two slices
 
-1. **The Town budget before compression (RW32).** 6,000 B a match frame, checked by the daily run on `main`.
+1. **The Town budget on the wire (RW33).** 410 B a match frame instead of 460, so that the daily run shows the loss of PR 1574 again.
 2. **Not chosen yet.** The meter's next measurement chooses it from "Later outcomes", with the budgets that remain open
    ("Decisions still open", 1).
 
@@ -435,12 +435,14 @@ platform alone reaches (RW5). Since RW30 that is the slim form: 5,625 to 5,689 B
    tab from before release 1 must be reloaded, an installed Fjordfall closed and opened again, and no page or server goes back behind
    59d6e29a14.
    - Measured with the budgets' own runs, before and after: a moving Town guest receives 365 to 379 B a match frame instead of 414 to 426,
-     limit 460. An idle room gains nothing: 2,069 to 2,086 B a renewal, limit 2,250.
+     limit then 460. An idle room gains nothing: 2,069 to 2,086 B a renewal, limit 2,250.
    - Measured on an earlier head, which still chose a form for each connection: a Town host sends 216 to 222 B a match frame instead of
      285 to 286, and a small note's envelope is 670 characters instead of 1,194.
    - The same figures were to be taken on the live servers too. Dropped, so the hosted bytes stay not
      measured: the meter starts its own servers, one API in memory without replicas or HTTP/3, and would need a second way of measuring. The
      daily run tells what the same build costs there. The distributed runs after the rollout passed; they count no bytes.
+4. **The Town budget before compression (RW32, PR 1684, merged 2027-01-02).** 6,000 B a match frame, checked by the daily run on `main`. A run without its
+   byte count before compression is not measured.
 
 ## Later outcomes
 
@@ -658,26 +660,25 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW32: to RW31 in `docs/decisions/wire.md`, since then a file each in `docs/decisions/wire/`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW33: to RW31 in `docs/decisions/wire.md`, since then a file each in `docs/decisions/wire/`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 
 ## Decisions still open
 
 1. The traffic budgets that remain: the default 20 s renewal, and growth from 2 to 8 members.
-   RW26, RW28 and RW32 set the others. Also whether a run
+   RW26, RW32 and RW33 set the others. Also whether a run
    over a limit blocks a pull request: the check reports first, and the question is put after ten clean runs on `main`. The first
    check, for the Town row, is on `main` (PR 1519, 5adc9c4e6c, 2026-12-29); the idle row's too (PR 1590, 71243ed9a6, 2026-12-31).
    - Its first runs on `main` were red twice for a machine a little slower than 8 frames a second, at 640 to 660 B. Since PR 1531
      (ba8373f579, 2026-12-30) a run from 7 a second counts when it is within the limit. The ten clean runs count from there.
    - On GitHub's machines eighteen trial runs gave 608 to 662 B a match frame at 8.1 to 10.5 frames a second (Measured, 2026-12-28).
      Its window opens at the start of the round, where a frame is about 20 B lighter than after 20 s of standing still.
-   - Ten clean runs means ten runs within the limit on an unchanged limit and workload, counted for each budget apart: Town's starts again at 460 B, and again with the
-     limit of RW32. A "not measured" run neither counts nor
+   - Ten clean runs means ten runs within the limit on an unchanged limit and workload, counted for each budget apart: Town's starts again with the limit of RW33. A "not measured" run neither counts nor
      resets, but is reported.
      Two so far for the idle row: 139d6f1a (2026-12-31) and f986c98a (2027-01-01: 2,073 to 2,087 B a renewal). None yet for Town.
-   - Since the slim form 460 B stands 21% above the highest run (365 to 379 B, nine runs), where RW28 chose 5%. Losing PR 1574 again, about
-     45 B, would probably not show (Derived). Whether to lower it is not yet put to the maintainer: first the loss is measured in the new form.
+   - **Decided 2027-01-02: 410 B instead of 460 B** ("Lower it to 410 bytes", RW33). Measured in turns, nine runs each: 362 to 373 B, and 423
+     to 438 B with the two random ids a message that PR 1574 saves. 460 B showed none of those nine, 410 B shows all.
    - Before the slim form a match frame cost a walking guest 375 to 392 B, and everything else 380 to 436 B a second at any pace (Derived from 33
      recorded runs since PR 1474 and 1574). So the figure falls when the game sends more often, and one limit a frame cannot tell pace
      from cost.

@@ -126,12 +126,12 @@ first: to compare before and after a change, copy that folder away before the se
 ### The wire budgets
 
 `npm run perf:wire:budgets` checks the accepted limits in `packages/shared-test/wire-meter/wire-budgets.ts` (RW26,
-RW28, RW32). It measures each budget's workload three times on servers of its own, takes about eight minutes, writes
+RW32, RW33). It measures each budget's workload three times on servers of its own, takes about eight minutes, writes
 `tmp/perf/wire-meter/budget-report.md`, and exits with 0 only when every budget is **within**:
 
 | Budget                                                                                                  | Limit for each                                     |
 | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| All that a moving Grumpy Town guest receives over the WebSocket, for each match frame                   | 460 B on the wire and 6,000 B before compression   |
+| All that a moving Grumpy Town guest receives over the WebSocket, for each match frame                   | 410 B on the wire and 6,000 B before compression   |
 | All that a member of an idle room of two receives, WebSocket and HTTP, for each renewal of its presence | 2,250 B on the wire and 7,500 B before compression |
 
 - **Exceeded**: at least one run was above a limit. A median would hide it, and the limits already stand above the highest
@@ -152,15 +152,14 @@ RW28, RW32). It measures each budget's workload three times on servers of its ow
 - Too many match frames would be a false pass: when RTC fails, the live poses go over the WebSocket too, and the many small
   frames lower the bytes a frame. On 2026-12-28 that took a fifth off.
 - Lost compression shows as exceeded, with the wire figure near the one before compression.
-- The figure depends on the pace: a frame alone is 327 to 332 B compressed, and everything else 381 to 469 B a second
-  however many frames come, together 365 to 379 B a frame (nine runs since every message is in its slim form, here and on GitHub's
+- The figure depends on the pace: a frame alone is 320 to 334 B compressed, and everything else 381 to 469 B a second
+  however many frames come, together 356 to 379 B a frame (thirty runs since every message is in its slim form, here and on GitHub's
   machines). More frames
   a second lower the bytes a frame while the guest receives more, so the report gives both parts and the total a second. Read
   them before you say what grew.
-- The limit of 460 B was set before the slim form, 5% above the highest of 33 runs (410 to 437 B). It now stands 21% above the highest, so a
-  setback of less than about 80 B a frame does not show. Then, on 2026-12-31, the same traffic read 558 to 583 B without PR 1474 and
-  459.5 to 470 B without PR 1574. Seven of those last nine runs, at least two of each check's three, were above the limit; the two
-  others had 11.1 and 12.3 frames a second. Losing PR 1574 again, about 45 B, would probably not show now (Derived).
+- The limit of 410 B (RW33) stands 8% above the highest of those thirty runs. At 7 a second the same traffic is at most about 401 B
+  (Derived). On 2027-01-02 the traffic with two more random ids in each message, which is what PR 1574 saves, read 423 to 438 B: all nine
+  runs were above the limit. Growth of less than about 30 B a frame may not show.
 - Before compression twelve runs had 5,625 to 5,689 B since every message is in its slim form (2027-01-01 and 02), and fifteen had 8,346 to
   8,451 B before that. The pace hardly moves it: everything else is at most 1,366 B a second, so about 5,760 B at 7 a second (Derived).
 - Without the 20 s of standing still first, the window lies earlier in the round, and the same traffic read about 20 B a frame
