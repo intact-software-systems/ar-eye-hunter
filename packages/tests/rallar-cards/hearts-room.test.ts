@@ -45,6 +45,7 @@ function toPage(seat: Seat | null, view: Partial<RoomMatchView> = {}, room: Part
         deal: () => {},
         pass: () => {},
         play: () => {},
+        playAnywhere: () => {},
         playAgain: () => {},
         start: () => {},
         reconnect: null,

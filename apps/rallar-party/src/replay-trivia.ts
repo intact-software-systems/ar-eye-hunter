@@ -26,7 +26,10 @@ export interface AskedQuestion {
     readonly endsFrom: number;
     /** Each seat's answer in seat order, or null while there is none. */
     readonly answers: readonly (Letter | null)[];
-    /** Whether the moves close the question before `endsFrom`. Nobody sees the right answer while it is open. */
+    /**
+     * Whether the moves close the question: every seat answered, or one of them came at `endsFrom` or later, so that a page
+     * whose clock is slow sees it too. Nobody sees the right answer while it is open.
+     */
     readonly isClosed: boolean;
 }
 
@@ -42,14 +45,17 @@ interface QuizAnswers {
     readonly opens: number;
     /** The answers to each question so far, in seat order. */
     readonly answers: readonly (readonly (Letter | null)[])[];
+    /** Whether a move came at the end of the last question or later. */
+    readonly isTimeUp: boolean;
     readonly isOver: boolean;
 }
 
 /** The list takes any value, so each page skips what the rules do not allow, and all pages get the same quiz. */
 export function replayTrivia(moves: readonly RoomMoveList.Move[], list: StartedRoomMatch): TriviaQuiz {
-    const { opens, answers, isOver } = moves.reduce<QuizAnswers>(applyMove, {
+    const { opens, answers, isTimeUp, isOver } = moves.reduce<QuizAnswers>(applyMove, {
         opens: list.openedAtEpochMs,
         answers: [list.seats.map(() => null)],
+        isTimeUp: false,
         isOver: false
     });
     const current = answers[answers.length - 1];
@@ -64,7 +70,7 @@ export function replayTrivia(moves: readonly RoomMoveList.Move[], list: StartedR
             closes: opens + answerMs,
             endsFrom: toEnd(opens),
             answers: current,
-            isClosed: isOver || !current.includes(null)
+            isClosed: isOver || isTimeUp || !current.includes(null)
         },
         standings: computeTriviaStandings(triviaPack.questions.slice(0, answers.length), players).standings,
         isOver
@@ -82,28 +88,34 @@ export function computeTriviaRanks(
         : null;
 }
 
-function applyMove(quiz: QuizAnswers, { seat, acceptedAtEpochMs, value }: RoomMoveList.Move): QuizAnswers {
+function applyMove(earlier: QuizAnswers, { seat, acceptedAtEpochMs, value }: RoomMoveList.Move): QuizAnswers {
     const move = toTriviaMove(value);
-    const { opens, answers, isOver } = quiz;
+    const { opens, answers, isOver } = earlier;
+    const isTimeUp = earlier.isTimeUp || acceptedAtEpochMs >= toEnd(opens);
+    const quiz = { ...earlier, isTimeUp };
     const current = answers[answers.length - 1];
     if (isOver || move?.question !== answers.length || current[seat - 1] === undefined) {
         return quiz;
     }
     const isLast = answers.length === questionCount;
-    const isTimeUp = acceptedAtEpochMs >= toEnd(opens);
     if (move.kind === 'answer') {
         if (isTimeUp || current[seat - 1] !== null) {
             return quiz;
         }
         const answered = current.with(seat - 1, move.letter);
-        return { opens, answers: answers.with(-1, answered), isOver: isLast && !answered.includes(null) };
+        return { ...quiz, answers: answers.with(-1, answered), isOver: isLast && !answered.includes(null) };
     }
     if (current.includes(null) && !isTimeUp) {
         return quiz;
     }
     return isLast
         ? { ...quiz, isOver: true }
-        : { opens: acceptedAtEpochMs, answers: [...answers, current.map(() => null)], isOver: false };
+        : {
+            opens: acceptedAtEpochMs,
+            answers: [...answers, current.map(() => null)],
+            isTimeUp: false,
+            isOver: false
+        };
 }
 
 function toEnd(opens: number): number {

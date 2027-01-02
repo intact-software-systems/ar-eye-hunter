@@ -103,6 +103,7 @@ export class TriviaPage {
                 view: match.getView(),
                 start: () => match.start(),
                 play: (value, proof) => match.play(value, proof),
+                playAnywhere: (value) => match.playAnywhere(value),
                 deal: (deal) => match.deal(deal),
                 pass: (deal, values) => match.pass(deal, values),
                 playAgain: () => match.playAgain(),
@@ -123,9 +124,9 @@ export function createTriviaRoom(...players: readonly string[]): SimulatedCourt 
     return new SimulatedCourt(createWatchedRoom(players, 6));
 }
 
-/** What the page reads of the `rallar` object: the connection and the clock of the room's server. */
-export function createServerClock(room: () => SimulatedCourt) {
-    const now = () => room().timers.nowMs();
+/** What the page reads of the `rallar` object: the connection and the clock of the room's server, as far as the page knows it. */
+export function createServerClock(room: () => SimulatedCourt, behindMs = 0) {
+    const now = () => room().timers.nowMs() - behindMs;
     return {
         isConnected: () => [...room().pages.values()].every(({ isSocketOpen }) => isSocketOpen),
         compareDeadline: (deadline: number) => now() < deadline ? 'before' : 'at-or-after',

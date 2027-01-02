@@ -118,8 +118,11 @@ and watch links. Players already in the game can keep playing.
   [questions](src/trivia-pack.ts) it ships. A question opens and closes by the
   server's stamps, so a wrong clock on a device changes nothing. Nobody hosts a
   quiz, and a page reads only after a notice of a new move.
-- A page [sends its player's move again](src/use-due-move.ts) when another move
-  came first. The last question ends by itself when an answer stays away.
+- An answer counts [wherever it lands](src/compute-due-trivia-move.ts) in the
+  list, so six answers at the same moment cost six requests. Only the move to
+  the next question names its place. An answer that arrives after the end
+  changes no rank, and the pages report the result once more. The last question
+  ends by itself when an answer stays away.
 - `triviaRulesId` in the [public description](public-description.ts) names the
   rules and the questions. A change of either needs a new version.
 - The [former quiz on the server](server/trivia-game.ts) stays until Game Night

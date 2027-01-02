@@ -65,6 +65,8 @@ class MatchPage {
     connection: 'answers' | 'loses-answers' | 'unreachable' | 'exhausts-retries' = 'answers';
     /** While set, the server's answers wait for it. */
     heldAnswer: Promise<void> | null = null;
+    /** How long a change of this page is on its way to the server, and an answer or a notice on its way back. */
+    delayMs = 0;
     /** How often this page asked for its share. */
     shareReads = 0;
     hearsNotices = true;
@@ -241,6 +243,9 @@ export class SimulatedCourt {
 
     async change(page: MatchPage, sent: SentChange): Promise<RoomMoveListChange.Outcome> {
         this.sent.push(sent);
+        if (page.delayMs > 0) {
+            await this.wait(page.delayMs);
+        }
         if (page.connection === 'unreachable') {
             throw new TypeError('fetch failed');
         }
@@ -252,11 +257,18 @@ export class SimulatedCourt {
         }
         const outcome = this.answers.get(sent.requestId) ?? this.decide(sent);
         this.answers.set(sent.requestId, outcome);
+        if (page.delayMs > 0) {
+            await this.wait(page.delayMs);
+        }
         await page.heldAnswer;
         if (page.connection === 'loses-answers') {
             throw new TypeError('fetch failed');
         }
         return outcome;
+    }
+
+    private wait(ms: number): Promise<void> {
+        return new Promise((resolve) => this.timers.schedule(resolve, ms));
     }
 
     /** Takes a change by the server's rule, and tells every open page. */
@@ -280,7 +292,13 @@ export class SimulatedCourt {
             if (write.shares) {
                 this.shares.set(write.shares.deal, write.shares);
             }
-            this.timers.schedule(() => [...this.pages.values()].filter((page) => page.hearsNotices).forEach((page) => page.read()), 10);
+            for (const page of this.pages.values()) {
+                this.timers.schedule(() => {
+                    if (page.hearsNotices) {
+                        page.read();
+                    }
+                }, page.delayMs + 10);
+            }
         }
         return outcome;
     }

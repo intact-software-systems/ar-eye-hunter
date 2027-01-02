@@ -108,6 +108,7 @@ async function showRoom(list: HeartsList, seat: Seat, actions: Partial<RoomMatch
             deal: () => {},
             pass: () => {},
             play: () => {},
+            playAnywhere: () => {},
             playAgain: () => {},
             start: () => {},
             reconnect: null,

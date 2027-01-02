@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
+
 import type { TriviaMove } from '../../../apps/rallar-party/src/replay-trivia.ts';
 import { PARTY_COURT, SimulatedCourt } from '../shared-web/rooms/move-list/match/simulated-match-list.ts';
 import { COURT_MATCH_ID } from '../shared/to-court-room-snapshot.ts';
@@ -20,6 +22,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => page);
 const court = { rules: { ...privateRules, matchId: COURT_MATCH_ID } };
 const octopus = 'Two octopus hearts pump blood to the gills.';
 const rightLetters = ['B', 'C', 'B', 'D', 'A'] as const;
+const rightChoices = ['Octopus', 'Mercury', 'Triangle', 'Nairobi', 'Twelve'];
 
 let room: SimulatedCourt;
 const pages: TriviaPage[] = [];
@@ -153,16 +156,45 @@ describe('a question', () => {
         expect(ada.canPress('Next question')).toBe(true);
     });
 
-    it('sends an answer again after another move came first, without a word about it', async () => {
+    it('counts an answer with one request when another move came first', async () => {
         const [ada, ben] = await startQuiz();
         ada.choose('Octopus');
         ben.answer('Octopus');
         ada.press('Confirm answer');
         await wait(room, 1_000);
-        expect(room.sentBy('ada', 'append')).toHaveLength(2);
+        expect(room.sentBy('ada', 'append')).toHaveLength(1);
         expect(room.moves).toHaveLength(2);
         expect(ada.text).toContain('Your answer · B Octopus');
         expect(ada.text).not.toContain('did not count');
+    });
+
+    it('counts the answers of six players on slow connections who answer together near the end', async () => {
+        const names = ['ada', 'ben', 'cleo', 'dot', 'eli', 'fay'];
+        room = createTriviaRoom(...names);
+        const others = names.slice(2).map((name) => open(name));
+        const opened = [...await startQuiz(), ...others];
+        names.forEach((name) => room.pages.get(name)!.delayMs = 900);
+        await wait(room, 18_000);
+        opened.forEach((shown) => shown.answer('Octopus'));
+        await wait(room, 3_000);
+        expect(room.moves.map(({ seat }) => seat).toSorted()).toEqual([1, 2, 3, 4, 5, 6]);
+        for (const shown of opened) {
+            expect(shown.text).toContain('Your answer · B Octopus');
+            expect(shown.text).not.toContain('did not count');
+        }
+    });
+
+    it('sends an answer once that came too late, also from a page whose clock is slow', async () => {
+        Object.assign(page.rallar, createServerClock(() => room, 3_000));
+        const [ada] = await startQuiz();
+        await wait(room, 21_500);
+        room.pages.get('ada')!.delayMs = 2_000;
+        ada.answer('Octopus');
+        await wait(room, 30_000);
+        expect(room.moves).toHaveLength(1);
+        expect(room.sentBy('ada', 'append')).toHaveLength(1);
+        expect(ada.text).toContain('Correct answer · B Octopus');
+        expect(ada.text).toContain('No answer');
     });
 
     it('keeps an answer given while the connection is lost, and sends it once the page is back', async () => {
@@ -260,6 +292,34 @@ describe('somebody without a seat', () => {
     });
 });
 
+describe('six players who answer at the same moment', () => {
+    it.each([0, 900])('cost one request for each answer while a request takes %i ms', async (delayMs) => {
+        const names = ['ada', 'ben', 'cleo', 'dot', 'eli', 'fay'];
+        room = createTriviaRoom(...names);
+        const opened = names.map((name) => open(name));
+        names.forEach((name) => room.pages.get(name)!.delayMs = delayMs);
+        await wait(room, 500);
+        opened[0].press('Start game');
+        await wait(room, 4_000);
+        for (const question of [1, 2, 3, 4, 5]) {
+            opened.forEach((shown) => shown.choose(rightChoices[question - 1]));
+            opened.forEach((shown) => shown.press('Confirm answer'));
+            await wait(room, 12_000);
+            opened.forEach(({ text }) => expect(text).toContain('Your answer · ' + rightLetters[question - 1]));
+            if (question < 5) {
+                opened[0].press('Next question');
+                await wait(room, 4_000);
+            }
+        }
+        const count = (action: RoomMoveListChange['action']) => room.sent.filter(({ change }) => change.action === action).length;
+        // One answer of each seat to each question, and the way from each question to the next.
+        expect(count('append')).toBe(6 * 5 + 4);
+        expect(opened[0].text).toContain('The players’ pages agree on this result.');
+        expect(count('report')).toBe(6);
+        expect(room.sent).toHaveLength(1 + 34 + 6);
+    });
+});
+
 describe('the end of a quiz', () => {
     it('comes with the last answer, and the players’ pages agree on the result by themselves', async () => {
         const [ada] = await startQuiz();
@@ -271,6 +331,25 @@ describe('the end of a quiz', () => {
         expect(ada.text).toContain('The players’ pages agree on this result.');
         expect(ada.text).toContain('Atlas5 pts');
         expect(ada.has('Next question')).toBe(false);
+    });
+
+    it('stays the same when an answer arrives after the reports, and nobody reports more often than needed', async () => {
+        const [ada, ben] = await startQuiz();
+        await answerBefore(5);
+        ada.answer('Twelve');
+        await wait(room, 19_000);
+        room.pages.get('ben')!.delayMs = 9_000;
+        ben.answer('Six');
+        await wait(room, 8_000);
+        expect(room.record!.reports).toMatchObject([{ seat: 1 }]);
+        const [report] = room.record!.reports;
+        await wait(room, 60_000);
+        expect(room.moves.at(-1)).toMatchObject({ seat: 2, value: { kind: 'answer', question: 5 } });
+        expect(room.record!.reports).toEqual([report, { ...report, seat: 2 }]);
+        expect(ada.text).toContain('The players’ pages agree on this result.');
+        expect(room.sentBy('ada', 'report')).toHaveLength(2);
+        // Ben's page waits for the answer to its own move before it reports.
+        expect(room.sentBy('ben', 'report')).toHaveLength(1);
     });
 
     it('comes from the first page that is still open, when an answer stays away', async () => {

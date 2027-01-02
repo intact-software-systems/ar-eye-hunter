@@ -168,6 +168,12 @@ export class BeaconPage {
         this.container.remove();
     }
 
+    private send(value: ApiJsonValue): void {
+        this.played.push({ value, atEpochMs: this.browser.now() });
+        this.view = { ...this.view, ownMove: 'sending', refusal: null };
+        this.render();
+    }
+
     private render(): void {
         const { seat, language = 'en', course = 'en', isCourt = false, isWatching = false, seatEnd = null } = this.options;
         this.root.render(createElement(BeaconRoom, {
@@ -193,11 +199,8 @@ export class BeaconPage {
                 share: null,
                 ...this.view
             },
-            play: (value: ApiJsonValue) => {
-                this.played.push({ value, atEpochMs: this.browser.now() });
-                this.view = { ...this.view, ownMove: 'sending', refusal: null };
-                this.render();
-            },
+            play: (value: ApiJsonValue) => this.send(value),
+            playAnywhere: (value: ApiJsonValue) => this.send(value),
             deal: () => {},
             pass: () => {},
             start: () => this.asked.push('start'),

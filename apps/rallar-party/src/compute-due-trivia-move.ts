@@ -26,9 +26,11 @@ export function computeDueTriviaMove({ quiz, seat, asked, isClosed }: DueTriviaM
     if (isClosed && position === questionCount) {
         return {
             move: { kind: 'next', question: position } satisfies TriviaMove,
-            sendsAt: endsFrom + seat * lastNextTurnMs
+            sendsAt: endsFrom + seat * lastNextTurnMs,
+            landsAnywhere: false
         };
     }
     const isWanted = isClosed ? asked?.kind === 'next' : asked?.kind === 'answer' && answers[seat - 1] === null;
-    return asked && isWanted ? { move: asked, sendsAt: opens } : null;
+    // An answer counts wherever it lands. Of two votes to go on the list needs only one.
+    return asked && isWanted ? { move: asked, sendsAt: opens, landsAnywhere: asked.kind === 'answer' } : null;
 }

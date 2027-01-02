@@ -21,13 +21,15 @@ export function computeDueBeaconMove(
     if (heat.missingSeats.includes(seat)) {
         return {
             move: { kind: 'score', heat: heat.heat, count } satisfies BeaconRaceMove,
-            sendsAt: computeSeatTurn({ from: heat.closes, awaitedSeats: heat.missingSeats, seat })
+            sendsAt: computeSeatTurn({ from: heat.closes, awaitedSeats: heat.missingSeats, seat }),
+            landsAnywhere: false
         };
     }
     return heat.heat === beaconHeatCount
         ? {
             move: { kind: 'next', heat: heat.heat } satisfies BeaconRaceMove,
-            sendsAt: heat.endsFrom + seat * lastNextTurnMs
+            sendsAt: heat.endsFrom + seat * lastNextTurnMs,
+            landsAnywhere: false
         }
         : null;
 }

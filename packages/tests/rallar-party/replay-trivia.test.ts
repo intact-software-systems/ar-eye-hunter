@@ -45,6 +45,20 @@ describe('a question', () => {
         expect(quiz.replay().question.answers).toEqual(['A', 'B', null]);
     });
 
+    it('is closed from the first move at its end on, and an answer after that move does not count', () => {
+        const quiz = new TriviaList(3);
+        quiz.answer(1, 100, 'B');
+        quiz.add(2, 23_999, null);
+        expect(quiz.replay().question.isClosed).toBe(false);
+        quiz.add(2, 24_000, { kind: 'answer', question: 1, letter: 'B' });
+        expect(quiz.replay().question).toMatchObject({ answers: ['B', null, null], isClosed: true });
+        // Another server process can stamp an earlier time.
+        quiz.add(3, 23_999, { kind: 'answer', question: 1, letter: 'B' });
+        expect(quiz.replay().question).toMatchObject({ answers: ['B', null, null], isClosed: true });
+        quiz.next(1, 24_100, 1);
+        expect(quiz.replay().question).toMatchObject({ position: 2, isClosed: false });
+    });
+
     it('is followed by the next one only once it is closed, and the next one opens at that move', () => {
         const quiz = new TriviaList(2);
         quiz.answer(1, 100, 'B');
@@ -83,7 +97,8 @@ describe('a question', () => {
             { kind: 'next', question: 1, letter: 'B' }
         ];
         unknownMoves.forEach((value) => quiz.add(1, 24_000, value));
-        expect(quiz.replay()).toEqual(before);
+        // Only their time counts: it says that the question ended.
+        expect(quiz.replay()).toEqual({ ...before, question: { ...before.question, isClosed: true } });
     });
 });
 
