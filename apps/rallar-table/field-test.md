@@ -89,16 +89,19 @@ Nobody has run this yet. Use two phones, a trusted HTTPS origin with Web Push en
 with an iPhone and once with an Android phone as the test phone.
 
 1. On an iPhone open the site in Safari, sign in and open a table. Check that the page explains the Home Screen and asks for
-   nothing. Save the app, open it there and sign in.
-2. Open a table of Checkers with the friend. Choose **Tell me when it’s my turn**, allow notifications and wait for the
+   nothing. Save the app, close the page, open the app from the Home Screen and sign in.
+2. Open a table of Checkers with the friend, and wait for the board on both phones. Choose **Tell me when it’s my turn**, allow notifications and wait for the
    confirmation. Play a turn and lock the phone.
 3. Wait half a minute, then play on the other phone. Record how long the notification takes. Check that the lock screen shows
    no name and no move. Tap it: the same game must open with the friend's turn.
 4. Repeat with the app closed, with another game of Checkers open in it, and after a resignation and an offer of a rematch.
    Two turns without a look must leave one notification.
-5. Play while the game is in view on both phones. No notification may stay. Repeat this five times, and check that a later
-   notification still arrives on the iPhone.
-6. End the game. Check that no notification comes or stays.
+5. Play five turns while the game is in view on both phones. No notification may come, because the server sends none to a
+   player who is there. Then lock the test phone and check that the next turn still brings one.
+6. Turn on airplane mode on the test phone while the game is in view, close the app and turn airplane mode off again. Play on
+   the other phone. The server counts the test phone as there for up to about two minutes after it lost its connection, so
+   the notification can take that long. Record the time.
+7. End the game. Check that no notification comes or stays.
 
 ## Inspect a missed seat in a field build
 
