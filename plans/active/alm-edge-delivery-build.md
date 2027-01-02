@@ -400,6 +400,15 @@ kB/s of the busiest page, and on the two worse networks the messages acknowledge
 No run had a missed or doubled message, or a wrong `acknowledged` or `failed`. Changes of rows at the server are within about 3 %. A poor network of
 100 pages is more than any way carries: 7 or 8 of 27 messages were acknowledged.
 
+**Measured on the frozen code by the session for rooms of 100** (`plans/active/alm-edge-reliable-rtc-large-room-comparison.md`, branch `claude/alm-large-room-today`, commit
+`3da0da8f2`), merged into a later `main`. 16 rounds of each way on a good and a mobile-like network, and the replay of one busy relay in Chromium:
+
+- In 88,647 pairs no message was missed or doubled, and there was no wrong `acknowledged`. At 100 pages on the good network this way holds, as #1612 and M2+ do, and today's does not.
+- Its busiest page sent the fewest bytes in all 16 rounds: 43.7 kB/s in the mean at 100 pages with one sender, against 62.4 for #1612.
+- **A relay checks far more signatures:** about 2,900 in 90 messages, where the other ways check 90 to 97. It takes 22 to 26 % of the main thread, against 19 to 22 for #1612 and 14 to 17 for M2+.
+- **Four messages ended `expired` though every player had them**, all on the mobile-like network. The cause is not known. Today's way had 29, #1612 6 and M2+ 1.
+- No page was slow in these rounds, so the known weakness below is not in them.
+
 **What it repairs that today's way does not.** Over `rtc` alone today's resend stops at a relay that has finished, a stated limit
 (D1215). In a chain of four pages a copy lost past the second relay ended the message undelivered after three resends. This way
 it arrived after 0.6 s.
