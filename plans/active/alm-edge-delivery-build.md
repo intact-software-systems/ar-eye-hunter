@@ -305,7 +305,7 @@ Scope `full`, in-memory API, one machine with 4 cores. One run each on 2027-01-0
 | `four-role`      | 6 of 6     | 6 of 6    | 6 of 6                      | 6 of 6                     |
 | `same-context`   | 2 of 2     | 1 of 2    | 1 of 1                      | 1 of 1                     |
 
-On, 85 of 94 and 72 of 79 passed. The cells that failed are the 11 of the table below, and no other. They are the same as
+On, 85 of 94 and 72 of 79 passed. The 9 and 7 that failed are the 11 cells of the table below, 5 of them over both carriers, and no other. They are the same as
 at `bf7e875ba`. With the setting off every cell passed.
 
 **Repaired.** The first was found here and repaired otherwise later. Each has a test that failed before.
@@ -471,13 +471,13 @@ is under 1 s and under 10 % are later than 3 s.
 
 | Product lines against `main`, net                  | Today's way | O+     | M2+    | This way |
 | -------------------------------------------------- | ----------- | ------ | ------ | -------- |
-| As built, and with the modes of today's way kept   | 0           | +447   | +1,260 | +3,363   |
-| With those modes given up, and what they need gone | −2,260      | −1,814 | −1,263 | −2,016   |
+| As built, and with the modes of today's way kept   | 0           | +447   | +1,260 | +3,361   |
+| With those modes given up, and what they need gone | −2,260      | −1,814 | −1,263 | −2,018   |
 
 - **So this way lets 5,379 lines go if those modes are given up, and is then smaller than O+ and M2+, but not than today's way.** This page said 2,827, which was too low.
 - **It needs four more small things to go** that O+ and M2+ do not: a best-effort send with a receipt, a receipted send with a fan-out limit or without a resend, a payload within
   1 KB of the largest, and a receipted send before the page knows its room. If one of them stays, this way ends near +1,100 (calculated), the largest of all.
-- The comparison's page counts 20 lines more for this way, as it measured a commit that was taken back. Whether the tests of the modes that stay are as green after the deletion was not proven.
+- The −2,018 is calculated: the deletion was made on an earlier commit of this way. Whether the tests of the modes that stay are as green after the deletion was not proven.
 
 The rest of this section was read and searched in the code before that. Its lines are a first count, and too low.
 
