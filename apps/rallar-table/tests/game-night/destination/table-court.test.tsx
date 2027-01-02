@@ -14,6 +14,12 @@ import * as seats from '@shared-web/game/temporary-game-seat.ts';
 import { TableCourt } from '../../../src/game-night/destination/table-court.tsx';
 import { scope } from '../../../src/table-participants.ts';
 
+// Friend Checkers counts its own rules version, and the court keeps the version of the rules that its pages replay.
+vi.mock('../../../src/games.ts', async (load) => {
+    const games = await load<typeof import('../../../src/games.ts')>();
+    return { ...games, checkersGame: { ...games.checkersGame, version: 7 } };
+});
+
 afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

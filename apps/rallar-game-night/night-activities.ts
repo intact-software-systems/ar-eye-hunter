@@ -1,6 +1,6 @@
 import { heartsCourt } from '../rallar-cards/public-description.ts';
 import { minimumPlayers, publicDescription as trivia } from '../rallar-party/public-description.ts';
-import { replayedGames, type ReplayedGame } from '../rallar-table/replayed-games.ts';
+import { replayedGames, type ReplayedGame } from '../rallar-table/public-description.ts';
 
 export type NightActivity = NightDestination['id'];
 

@@ -1,8 +1,14 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { activityNames, isNightCourt } from '../../../apps/rallar-game-night/night-activities.ts';
 import { nightEventPolicy } from '../../../apps/rallar-game-night/night-event-policy.ts';
 import { replayedGames } from '../../../apps/rallar-table/fixtures/event-games.ts';
+
+// Friend Checkers counts its own rules version, and the court keeps the version of the rules that its pages replay.
+vi.mock('../../../apps/rallar-table/src/games.ts', async (load) => {
+    const games = await load<typeof import('../../../apps/rallar-table/src/games.ts')>();
+    return { ...games, checkersGame: { ...games.checkersGame, version: 7 } };
+});
 
 const policy = nightEventPolicy({
     night: 'https://night.test',

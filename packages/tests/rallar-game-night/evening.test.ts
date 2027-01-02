@@ -91,3 +91,24 @@ it('asks for the pending game before replaying a lost host request and preserves
     await expect(enterEvening(original, 'Robin', signal)).rejects.toMatchObject({ status: 400 });
     expect(sent).toEqual([sent[0], sent[0]]);
 });
+
+it('replaces a saved host request for a game that is no longer offered', async () => {
+    const signal = new AbortController().signal;
+    const sent: { url: string; game: string; }[] = [];
+    vi.stubGlobal('fetch', async (url: string, request: RequestInit) => {
+        sent.push({ url, game: JSON.parse(String(request.body)).courtActivities[0] });
+        throw new Error('Response lost');
+    });
+    const readOrCreate = vi.spyOn(browserCredentialStore, 'readOrCreate');
+    await expect(enterEvening({ kind: 'host', game: 'chess' }, 'Robin', signal)).rejects.toThrow();
+    const key = readOrCreate.mock.calls[0][0];
+    const saved = await browserCredentialStore.read(key);
+    await browserCredentialStore.write(key, saved!.replace('"chess"', '"battleship"'));
+
+    const hex = { kind: 'host', game: 'hex' } as const;
+    await expect(enterEvening(hex, 'Robin', signal)).rejects.toThrow();
+    await expect(enterEvening(hex, 'Robin', signal)).rejects.toThrow();
+    expect(sent.map(({ game }) => game)).toEqual(['chess', 'hex', 'hex']);
+    expect(sent[1].url).not.toBe(sent[0].url);
+    expect(sent[2].url).toBe(sent[1].url);
+});

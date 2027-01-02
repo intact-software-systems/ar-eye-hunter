@@ -217,13 +217,17 @@ and bindings before stopping services. If the controller overrides
 Table for its 18 games. An alternate API must serve the same contracts.
 Keep Table, Cards, Party and Game Night on the same API.
 
+Update Game Night last. A choice of game works only once the API, Table and
+Game Night are all updated: the API permits the game, Table opens its board
+and Game Night offers it.
+
 Confirm that each selected route requires guest authorization. With test
 guests on an approved deployment, create an invitation, join in another
 profile, reload and confirm private access. Collect results from Checkers, Hearts and Trivia back
-in Game Night. Repeat with a different Table game, such as Battleship.
+in Game Night. Repeat with a different Table game, such as Chess.
 Reopen a seat in the same browser and resume play. Verify that both pages
 confirm the result and collecting it twice awards points only once.
-If the Table referee loses an unfinished round, abandon it without points
+A Table match takes at most 2,000 moves. After that, abandon it without points
 and claim fresh seats. Verify an unrelated room cannot read a hand or answer.
 Keep private links and credentials out of logs.
 

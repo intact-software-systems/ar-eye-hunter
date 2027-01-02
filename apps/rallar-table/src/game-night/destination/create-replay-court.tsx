@@ -5,12 +5,11 @@ import {
 } from 'react';
 
 import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/temporary-game/room-match-notices.tsx';
-import type { RoomMatch, useRoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
-import type { TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
-import { toTableRulesId } from '../../../replayed-games.ts';
 import { History, ResignControl } from '../../game-table.tsx';
 import {
     toResultLabel,
@@ -36,9 +35,10 @@ interface CourtTableProps extends Pick<RoomMatch, 'view' | 'play' | 'reconnect' 
     readonly name: string;
 }
 
-/** One game's court: how its match follows the room's move list, and the table that shows it. */
+/** One game's court: how the room's move list ends its match, and the table that shows it. */
 export interface ReplayCourt {
-    readonly options: Parameters<typeof useRoomMatch>[1];
+    /** Each seat's rank in seat order, or null while the match goes on. */
+    readonly computeRanks: (moves: readonly RoomMoveList.Move[]) => readonly number[] | null;
     readonly CourtTable: ComponentType<CourtTableProps>;
 }
 
@@ -97,10 +97,7 @@ export function createReplayCourt<P extends TurnState<number>, A extends ApiJson
         );
     }
 
-    return {
-        options: { rulesId: toTableRulesId(rules), computeRanks: (moves) => computeMatchRanks(replay(moves)) },
-        CourtTable
-    };
+    return { computeRanks: (moves) => computeMatchRanks(replay(moves)), CourtTable };
 }
 
 function toTurnLabel(

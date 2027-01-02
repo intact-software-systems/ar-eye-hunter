@@ -1,7 +1,7 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
-import type { ReplayedGame } from '../../../replayed-games.ts';
+import type { ReplayedGame } from '../../../public-description.ts';
 import { blackHole } from '../../../src/black-hole/black-hole.ts';
 import * as Checkers from '../../../src/checkers/checkers.ts';
 import * as Chess from '../../../src/chess/chess.ts';

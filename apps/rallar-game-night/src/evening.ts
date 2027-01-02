@@ -13,7 +13,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
-import { isReplayedGame, type ReplayedGame } from '../../rallar-table/replayed-games.ts';
+import { isReplayedGame, type ReplayedGame } from '../../rallar-table/public-description.ts';
 import { courtCapacities } from '../night-activities.ts';
 
 export interface Evening {
@@ -113,7 +113,9 @@ async function hostEvening(
                 ? request.courtActivities[0]
                 : undefined;
             if (!isReplayedGame(original)) {
-                throw new TypeError('Invalid saved Game Night request.');
+                // No court plays that game any more, so the request has nothing to recover.
+                await browserCredentialStore.removeIfEqual(key, saved);
+                return this.readOrCreate(key, candidate);
             }
             if (original !== game) {
                 pending = { kind: 'pending', game: original };

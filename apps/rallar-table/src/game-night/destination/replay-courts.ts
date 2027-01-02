@@ -2,8 +2,7 @@ import type { ComponentType } from 'react';
 
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
-import type { goGames } from '../../../public-description.ts';
-import type { ReplayedGame } from '../../../replayed-games.ts';
+import type { goGames, ReplayedGame } from '../../../public-description.ts';
 import type { PartyGame } from '../../party/party-game.ts';
 import type { TurnState } from '../../table-match.ts';
 import { createReplayCourt, type ReplayCourt, type ReplayCourtGame } from './create-replay-court.tsx';

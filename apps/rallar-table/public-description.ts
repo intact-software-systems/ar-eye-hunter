@@ -108,3 +108,73 @@ export type NightGame = keyof typeof nightGames;
 export function isEventGame(activity: ApiJsonValue | undefined): activity is NightGame {
     return tableGames.some(({ id }) => id === activity);
 }
+
+const dice = 'It rolls dice, and the moves of the players cannot say what the dice show.';
+const deal = 'It shuffles and deals values that the other player may not see.';
+
+/**
+ * The games that the standalone Game Night leaves out. It has no game server: both pages replay the moves from the
+ * room's move list, which every player can read and which rolls no dice. A game that needs more waits here.
+ */
+const gamesBeyondReplay = {
+    backgammon: dice,
+    ludo: dice,
+    stigespill: dice,
+    'stigespill-tactical': dice,
+    sugoroku: dice,
+    dominoes: deal,
+    'festival-faces': deal,
+    'lantern-case': deal,
+    'signal-runs': deal,
+    waypoints: deal,
+    'word-ferries': deal,
+    battleship: 'Each player places a fleet that the other may not see.',
+    'mist-patrol': 'Each player moves patrols that the other may not see.'
+} as const satisfies Partial<Record<NightGame, string>>;
+
+export type ReplayedGame = Exclude<NightGame, keyof typeof gamesBeyondReplay>;
+
+/** The games of the standalone Game Night, in the order of `tableGames`. */
+export const replayedGames = tableGames.filter((game) => isReplayedGame(game.id)) as readonly Extract<
+    typeof tableGames[number],
+    { readonly id: ReplayedGame; }
+>[];
+
+/**
+ * Raise a game's number when two pages would replay the same court moves differently. The `version` of the game itself
+ * counts for tables of friends, whose moves travel another way.
+ */
+const courtRulesVersions: Readonly<Record<ReplayedGame, number>> = {
+    checkers: 1,
+    'black-hole': 1,
+    'harbor-tiles': 1,
+    'ridge-lines': 1,
+    'night-market': 1,
+    hex: 1,
+    reversi: 1,
+    'four-in-a-row': 1,
+    'nine-mens-morris': 1,
+    mancala: 1,
+    hnefatafl: 1,
+    'chinese-checkers': 1,
+    chess: 1,
+    shogi: 1,
+    xiangqi: 1,
+    go: 1,
+    'go-13': 1,
+    'go-19': 1
+};
+
+export function isReplayedGame(activity: ApiJsonValue | undefined): activity is ReplayedGame {
+    return isEventGame(activity) && !(activity in gamesBeyondReplay);
+}
+
+/** Names the rules that both pages replay. The event policy and the move list must agree on it. */
+export function toTableRulesId(game: ReplayedGame) {
+    return game + '.v' + courtRulesVersions[game];
+}
+
+/** Where Table opens a seat of the standalone Game Night. */
+export function toTableCourtPath(game: ReplayedGame) {
+    return game === 'checkers' ? '/checkers-court' : '/table-court/' + game;
+}

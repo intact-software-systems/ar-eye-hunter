@@ -17,7 +17,7 @@ import {
     type TemporaryGameSeat
 } from '@shared-web/game/temporary-game-seat.ts';
 
-import { replayedGames, toTableCourtPath } from '../../../replayed-games.ts';
+import { replayedGames, toTableCourtPath, toTableRulesId } from '../../../public-description.ts';
 import { scope } from '../../table-participants.ts';
 import { replayCourts } from './replay-courts.ts';
 
@@ -62,10 +62,11 @@ function readEntry(): TemporaryGameEntry | undefined {
 
 function createAssignedCourt({ id, name }: typeof replayedGames[number]): ComponentType<AssignedCourtProps> {
     return lazy(async () => {
-        const { options, CourtTable } = await replayCourts[id]();
+        const { computeRanks, CourtTable } = await replayCourts[id]();
+        const rules = { rulesId: toTableRulesId(id), computeRanks };
         return {
             default: function AssignedCourt ({ seat }: AssignedCourtProps) {
-                const match = useRoomMatch(seat, options);
+                const match = useRoomMatch(seat, rules);
                 return match ? <CourtTable {...match} name={name} /> : <p role="status">Checking your seat…</p>;
             }
         };

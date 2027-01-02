@@ -30,7 +30,7 @@ vouches for it.
 The evening offers the two-seat Table games without dice, shuffles and hidden values. Each page replays the whole
 match from the room's move list, so reopen the same seat in the same browser to resume. The other 13 Table games need a
 referee for their chance or their secrets and are not offered here. `gamesBeyondReplay` in
-[Table's replayed games](../rallar-table/replayed-games.ts) names each with its reason (RT74). A match takes at
+[Table's public description](../rallar-table/public-description.ts) names each with its reason (RT74). A match takes at
 most 2,000 moves. After that, abandon it without points.
 
 Hosting and joining use temporary accounts scoped to this evening. No registration is required. Use the same browser profile to reconnect.

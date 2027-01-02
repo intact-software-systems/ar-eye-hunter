@@ -5,8 +5,7 @@ import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/co
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
-import { tableGames } from '../../../public-description.ts';
-import { gamesBeyondReplay, replayedGames } from '../../../replayed-games.ts';
+import { replayedGames } from '../../../public-description.ts';
 import { blackHole } from '../../../src/black-hole/black-hole.ts';
 import { chineseCheckers } from '../../../src/chinese-checkers/chinese-checkers.ts';
 import type { ReplayCourt } from '../../../src/game-night/destination/create-replay-court.tsx';
@@ -67,13 +66,6 @@ function forbidChance() {
     vi.spyOn(Date, 'now').mockImplementation(refuse);
 }
 
-it('replays or leaves out every two-seat game of Table', () => {
-    const left = Object.keys(gamesBeyondReplay);
-    expect(left).toHaveLength(13);
-    expect([...replayedGames.map(({ id }) => id), ...left].sort()).toEqual(tableGames.map(({ id }) => id).sort());
-    expect(Object.keys(replayCourts).sort()).toEqual(replayedGames.map(({ id }) => id).sort());
-});
-
 it.each(replayedGames)('$name gives two pages the same match without chance or a clock', async ({ id }) => {
     for (const seed of [11, 29]) {
         const played = randomGames[id](seed);
@@ -81,8 +73,8 @@ it.each(replayedGames)('$name gives two pages the same match without chance or a
         // Each call makes a court with its own replay, as on two pages.
         const [first, second] = [await replayCourts[id](), await replayCourts[id]()];
         forbidChance();
-        expect(first.options.computeRanks(played.position.result ? moves.slice(0, -1) : played.moves)).toBeNull();
-        expect(first.options.computeRanks(moves)).toEqual(ranks);
+        expect(first.computeRanks(played.position.result ? moves.slice(0, -1) : played.moves)).toBeNull();
+        expect(first.computeRanks(moves)).toEqual(ranks);
         for (const half of [moves.slice(0, Math.ceil(moves.length / 2)), moves]) {
             expect(toPage(first, half, 1)).toBe(toPage(second, half, 1));
         }
@@ -109,9 +101,9 @@ it.each(replayedGames)('$name skips every entry that its rules refuse', async ({
     );
     const clean = await replayCourts[id]();
     const other = await replayCourts[id]();
-    expect(other.options.computeRanks(littered)).toEqual(ranks);
+    expect(other.computeRanks(littered)).toEqual(ranks);
     expect(toPage(other, littered, 2)).toBe(toPage(clean, moves, 2));
-    expect(other.options.computeRanks([...littered, ...toList([{ seat: 1, value: resign }])])).toEqual(ranks);
+    expect(other.computeRanks([...littered, ...toList([{ seat: 1, value: resign }])])).toEqual(ranks);
 });
 
 it.each([

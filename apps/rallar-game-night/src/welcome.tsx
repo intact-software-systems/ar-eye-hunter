@@ -7,8 +7,7 @@ import {
 import { CatalogueCard, CatalogueHeading } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { InvitationPreview, privateHostingNotice } from '@shared-react/temporary-game/game-invitations.tsx';
 
-import { nightGames } from '../../rallar-table/public-description.ts';
-import { isReplayedGame, replayedGames } from '../../rallar-table/replayed-games.ts';
+import { isReplayedGame, nightGames, replayedGames } from '../../rallar-table/public-description.ts';
 import {
     enterEvening,
     type Entry,
