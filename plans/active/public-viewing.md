@@ -61,7 +61,8 @@ Without a place in the order: direct viewing between browsers, if and when chose
 own agreement text, because a direct connection shows network addresses.
 
 State: slices 1 and 2 had a review on 2027-01-02. Its findings on timing, order, reads, logging and documents are repaired,
-each code fault with a test that failed before. Slice 3 changes no app.
+each code fault with a test that failed before. So are those of the review of slice 3 on the same day: a device's wrong clock, taking back an
+agreement under way or without an answer, a view that cannot be drawn, the viewer's address and the keyboard's place. Slice 3 changes no app.
 
 ## Needs the maintainer's yes
 

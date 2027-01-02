@@ -365,10 +365,12 @@ player who enters without having agreed therefore closes it until they agree or 
 agreement. Leaving the room, returning to it, becoming a spectator or getting another role ends the player's agreement,
 so they have to agree again.
 
-Every member calls `withdraw()` to take their agreement back, also as a spectator. It is sent after an agreement that is
-still on its way. When it could not be sent, `error` says so; call it again. A withdrawal also refuses every agreement that
+Every member calls `withdraw()` to take their agreement back, also as a spectator. It does not wait for an agreement that is
+still on its way: the page gives that request up, and the server refuses it when it arrives later. When the withdrawal could
+not be sent, `error` says so; call it again. A withdrawal also refuses every agreement that
 was decided before it and arrives later, from any player of the room. `error` then asks that player to look and decide
-again. When the answer to either call was lost, the next call takes its place.
+again. When the answer to either call was lost, or did not come within 10 seconds, `retryPending` is true: nobody knows on the page whether
+the server got it. The next call takes its place.
 
 A member reads `{ subjectId, agreed, agreedCount, playerCount, open, viewingId, choiceToken }`. The counts name nobody.
 `viewingId` is given to present players, and only while the viewing is open. A withdrawal ends that id for good: when the
@@ -404,7 +406,8 @@ sender.stop(); // when the page leaves the room
 
 - The page of the player who entered first sends, and one page for a player with several devices. The others take over in
   a fixed order, after 7 seconds for each silent page before them: the second page after 7 seconds, the third after 14.
-  Every page calls `show`, so each must be able to compute the same public view.
+  Every page calls `show`, so each must be able to compute the same public view. Who is present goes by the server's clock, so a
+  device with a wrong clock still sends.
 - A locked phone keeps its place in that order for up to about 3 minutes after its page last renewed the session. The
   session lease ends after 2 minutes, the server looks for lapsed sessions once a minute, and the other pages wait for its
   word.
@@ -460,7 +463,8 @@ A React app uses the parts in `@shared-react/room-viewing/` for both sides. They
 
 On the players' side, `useRoomViewing` owns the agreement and the sender for one room. Call it once, in the component that lives as
 long as the player is in the room, and after entering it. A new `state` object is shown at once. `RoomViewingPanel` explains
-what agreeing means, counts who agreed without naming anybody, and offers the buttons and the link. It can be opened and
+what agreeing means, counts who agreed without naming anybody, and offers the buttons and the link. A player can take an
+agreement back while it is still on its way. When its answer was lost, the panel says that nobody knows whether it arrived. The panel can be opened and
 closed without stopping the view. `whatViewersSee` is the app's own sentence on what viewers see and what they do not.
 
 ```tsx
@@ -484,7 +488,7 @@ When the app shows another subject than the one that the players agreed to, the 
 
 The viewer's page needs one part. It reads the viewing id after `#`, follows a change of the address, and shows one sentence
 whenever there is no picture. `decodeView` gets JSON that a player's page made: it throws for what it refuses, and the page
-then says that there is nothing to show.
+then says that there is nothing to show. It says the same when `renderView` throws, and tries again with the next view.
 
 ```tsx
 configureApiClient({ apiBaseUrl: 'https://api.example.com' }); // leave it out when the API has the page's own host
@@ -494,7 +498,8 @@ createRoot(document.body).render(
 ```
 
 Keep the viewer's page apart from the players' page, so that it does not load the room client. The link is `viewerPage` with the
-id after `#`; a query in `viewerPage` is left out, because it may name the room. `room-viewing-link.ts` makes and reads it.
+id after `#`. So `viewerPage` needs a path of its own: the panel throws for one with a query, which may name the room, or with a part
+after `#`, such as `/#/watch`. `room-viewing-link.ts` makes the link and reads it.
 
 ## Temporary games and pickup events
 
