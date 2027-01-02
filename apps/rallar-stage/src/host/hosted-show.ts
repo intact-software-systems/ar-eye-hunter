@@ -19,6 +19,8 @@ export interface ReceivedQuestion {
 export interface PresentGuest {
     readonly principalId: string;
     readonly name: string;
+    /** This one has the right to send on the topic of the show. */
+    readonly canSend: boolean;
 }
 
 /** The show that everyone follows, and beside it what only the host's page knows. */

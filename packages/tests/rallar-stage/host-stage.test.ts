@@ -136,7 +136,7 @@ it('does not say that nobody is in the room before it has read the room', async 
     stage.start();
     expect(stage.getState().present).toBeUndefined();
     entry.resolve();
-    await vi.waitFor(() => expect(stage.getState().present).toEqual([{ principalId: 'guest', name: 'Guest' }]));
+    await vi.waitFor(() => expect(stage.getState().present).toEqual([{ principalId: 'guest', name: 'Guest', canSend: false }]));
 });
 
 it('sends a line within 15 seconds after the browser could not save it', async () => {
@@ -301,6 +301,11 @@ describe('the rights of a guest on stage', () => {
     const BOTH = { publish: true, subscribe: true };
     const FOLLOW_ONLY = { publish: false, subscribe: true };
 
+    const toTurnId = (stage: HostStage) => {
+        const { scene } = stage.getState().hosted.show;
+        return scene.kind === 'guest' ? scene.turnId : 0;
+    };
+
     async function openTurn() {
         const { rallar, stage } = await openStage('show-room');
         rallar.guests = ['maja', 'jonas'];
@@ -337,14 +342,84 @@ describe('the rights of a guest on stage', () => {
         await vi.waitFor(() => expect(stage.getState().isBehind).toBe(false));
     });
 
-    it('hold up no line and no end of the turn while the server does not answer', async () => {
+    it('hold up no line and no end of the turn while the server does not answer, and are right once it does', async () => {
         const { rallar, stage } = await openTurn();
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { scene } = stage.getState().hosted.show;
         rallar.changeRight = () => new Promise(() => {});
         rallar.changeRoom(['maja', 'jonas', 'newcomer']);
         await vi.advanceTimersByTimeAsync(1_000);
+        rallar.tellEveryone('maja', { turnId: toTurnId(stage), line: LINE });
+        await vi.advanceTimersByTimeAsync(1_000);
+        await vi.waitFor(() => expect(rallar.sent.at(-1)?.scene).toEqual({ ...scene, line: LINE }));
         stage.update(takeStageBack);
         await vi.advanceTimersByTimeAsync(1_000);
         await vi.waitFor(() => expect(rallar.sent.at(-1)?.scene).toEqual({ kind: 'line', line: '' }));
+        expect(rallar.readRights('maja')).toEqual(BOTH);
+
+        // The requests that are under way are lost for good; the server answers the next ones.
+        rallar.changeRight = async () => {};
+        await vi.advanceTimersByTimeAsync(6_000);
+        await vi.waitFor(() => expect(rallar.readRights('maja')).toEqual(FOLLOW_ONLY));
+        expect(rallar.readRights('newcomer')).toEqual(FOLLOW_ONLY);
+    });
+
+    it('end with the turn while the server does not answer for a new invitation', async () => {
+        const { rallar, stage } = await openTurn();
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const renewals: string[] = [];
+        rallar.updateRoom = () => {
+            renewals.push('asked');
+            return new Promise(() => {});
+        };
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        await vi.waitFor(() => expect(renewals).not.toEqual([]));
+        stage.update(takeStageBack);
+        await vi.advanceTimersByTimeAsync(6_000);
+        await vi.waitFor(() => expect(rallar.readRights('maja')).toEqual(FOLLOW_ONLY));
+        expect(stage.getState().isBehind).toBe(true);
+
+        rallar.updateRoom = async () => {};
+        await vi.advanceTimersByTimeAsync(20_000);
+        await vi.waitFor(() => expect(stage.getState().isBehind).toBe(false));
+    });
+
+    it('come back to a guest who is invited again while they are being taken back, and end with that turn', async () => {
+        const { rallar, stage } = await openTurn();
+        const answer = Promise.withResolvers<void>();
+        const asked = Promise.withResolvers<void>();
+        rallar.changeRight = () => {
+            asked.resolve();
+            return answer.promise;
+        };
+        stage.update(takeStageBack);
+        await vi.advanceTimersByTimeAsync(1_000);
+        await asked.promise;
+        stage.update((hosted) => inviteGuest(hosted, MAJA));
+        const taken: boolean[] = [];
+        rallar.changeRight = async () => void taken.push(!rallar.readRights('maja').publish);
+        answer.resolve();
+        await vi.advanceTimersByTimeAsync(1_000);
+        await vi.waitFor(() => expect(rallar.readRights('maja')).toEqual(BOTH));
+        expect(taken).toEqual([true]);
+
+        stage.update(takeStageBack);
+        await vi.advanceTimersByTimeAsync(1_000);
+        await vi.waitFor(() => expect(rallar.readRights('maja')).toEqual(FOLLOW_ONLY));
+    });
+
+    it('are told to the host, who sees when that guest can send', async () => {
+        const { rallar, stage } = await openStage('show-room');
+        rallar.guests = ['maja'];
+        stage.start();
+        await vi.waitFor(() => expect(rallar.readRights('maja')).toEqual(FOLLOW_ONLY));
+        const answer = Promise.withResolvers<void>();
+        rallar.changeRight = () => answer.promise;
+        stage.update((hosted) => inviteGuest(hosted, MAJA));
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(stage.getState().present).toMatchObject([{ principalId: 'maja', canSend: false }]);
+        answer.resolve();
+        await vi.waitFor(() => expect(stage.getState().present).toMatchObject([{ principalId: 'maja', canSend: true }]));
     });
 
     it('are corrected by a page that finds them wrong after a reload', async () => {
@@ -358,7 +433,7 @@ describe('the rights of a guest on stage', () => {
     it('let only that guest change the line, which the host saves and sends to everyone', async () => {
         const { rallar, stage } = await openTurn();
         const { scene } = stage.getState().hosted.show;
-        const turnId = scene.kind === 'guest' ? scene.turnId : 0;
+        const turnId = toTurnId(stage);
         rallar.tellEveryone('jonas', { turnId, line: LINE });
         expect(stage.getState().hosted.show.scene).toEqual(scene);
         rallar.tellEveryone('maja', { turnId, line: LINE });

@@ -31,7 +31,7 @@ export function StageControls({ stage, hosted, present, isDisabled }: StageContr
     const isVoting = scene.kind === 'poll';
     return (
         <>
-            <div className={scene.kind === 'result' ? 'on-screen one-line' : 'on-screen'}>
+            <div className="on-screen" data-scene={scene.kind}>
                 <span>On the big screen now</span>
                 <output ref={onScreen} tabIndex={-1} aria-label="On the big screen now">{toScreenText(scene)}</output>
                 {(isVoting || scene.kind === 'result') && (
@@ -54,7 +54,7 @@ export function StageControls({ stage, hosted, present, isDisabled }: StageContr
             {scene.kind === 'guest' && (
                 <GuestControls
                     guest={scene}
-                    isAway={present?.every(({ principalId }) => principalId !== scene.principalId) ?? false}
+                    present={present}
                     isDisabled={isDisabled}
                     takeBack={() => step(takeStageBack)}
                 />
@@ -81,24 +81,32 @@ export function StageControls({ stage, hosted, present, isDisabled }: StageContr
 
 interface GuestControlsProps {
     readonly guest: GuestScene;
-    readonly isAway: boolean;
+    readonly present: readonly PresentGuest[] | undefined;
     readonly isDisabled: boolean;
     takeBack(): void;
 }
 
-function GuestControls({ guest: { name }, isAway, isDisabled, takeBack }: GuestControlsProps) {
+function GuestControls({ guest, present, isDisabled, takeBack }: GuestControlsProps) {
     return (
         <>
-            <p role="status">
-                {isAway
-                    ? `${name} is away. Wait a moment, or take the stage back.`
-                    : `What ${name} sends goes straight to everyone.`}
-            </p>
+            <p role="status">{toGuestStatus(guest, present)}</p>
             <div className="actions">
                 <button type="button" disabled={isDisabled} onClick={takeBack}>Take the stage back</button>
             </div>
         </>
     );
+}
+
+/** Nothing while this page is not connected and cannot know. */
+function toGuestStatus({ principalId, name }: GuestScene, present: readonly PresentGuest[] | undefined): string {
+    if (!present) {
+        return '';
+    }
+    const guest = present.find((candidate) => candidate.principalId === principalId);
+    if (!guest) {
+        return `${name} is away. Wait a moment, or take the stage back.`;
+    }
+    return guest.canSend ? `What ${name} sends goes straight to everyone.` : `Getting ${name} on stage…`;
 }
 
 function toScreenText(scene: Scene): string {

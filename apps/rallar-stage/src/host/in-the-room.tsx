@@ -1,8 +1,7 @@
 import { useRef, useState, type SubmitEvent } from 'react';
 
-import { SCREEN_NAME } from '../audience/resolve-guest-sender.ts';
 import { isTakenUp } from '../show/scene.ts';
-import { inviteGuest } from './guest-turn.ts';
+import { inviteGuest, toInvitableGuests } from './guest-turn.ts';
 import type { HostStage } from './host-stage.ts';
 import type { HostedShow, PresentGuest } from './hosted-show.ts';
 
@@ -32,7 +31,7 @@ export function InTheRoom({ stage, hosted, present, isDisabled }: InTheRoomProps
                 </ul>
             )}
             <InviteForm
-                guests={present?.filter(({ name }) => name !== SCREEN_NAME) ?? []}
+                guests={toInvitableGuests(hosted, present)}
                 isDisabled={isDisabled || isTakenUp(hosted.show.scene)}
                 invite={invite}
             />

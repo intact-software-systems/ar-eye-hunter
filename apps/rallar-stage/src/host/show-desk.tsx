@@ -38,7 +38,7 @@ export function ShowDesk({ stage, startAnother }: ShowDeskProps) {
         <>
             <ConnectionNotice connection={connection} reconnect={() => stage.reconnect()} />
             {connection.kind === 'here' && isBehind && (
-                <p className="notice" role="status">Not everyone may see the latest yet. Trying again…</p>
+                <p className="notice" role="status">Not everything is up to date yet. Trying again…</p>
             )}
             {/* The tab that took over can change the show, so this one shows nothing that may be old. */}
             <div className="desk" hidden={connection.kind === 'replaced'}>

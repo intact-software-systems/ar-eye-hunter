@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
+
 import { resolveTopicRightChanges } from '../../../apps/rallar-stage/src/host/resolve-topic-right-changes.ts';
 import { SHOW_TOPIC_ID } from '../../../apps/rallar-stage/src/show/show-topic.ts';
 
@@ -19,7 +21,7 @@ const majaOnStage = { kind: 'guest', turnId: 2, principalId: 'maja', name: 'Maja
 function toRoom(given: Readonly<Record<string, typeof BOTH>>, topicId = SHOW_TOPIC_ID) {
     const publicationGrants = Object.entries(given)
         .map(([principalId, rights]) => ({ principalId, topics: { [topicId]: rights } }));
-    return { group, members, publicationGrants };
+    return { group, members, publicationGrants } as object as GroupSnapshot;
 }
 
 it('lets everybody in the room follow, and only the host send', () => {

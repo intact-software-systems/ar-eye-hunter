@@ -119,13 +119,15 @@ form.card { width: 100%; max-width: 480px; }
     font-weight: 700;
     overflow-wrap: anywhere;
 }
+/* A guest on stage leaves room for the longest name and line, and the host has to see what is up there. */
+.on-screen[data-scene="guest"] output { max-height: none; }
 .poll-answers { margin: 0; padding: 0 16px; list-style: none; font-size: 14px; line-height: 1.3; }
 .poll-answers li { display: flex; justify-content: space-between; gap: 12px; }
 .poll-answers span { min-width: 0; overflow-wrap: anywhere; }
 .poll-answers span + span { flex: none; }
 .poll-answers .right, .poll-answers span + span { font-weight: 700; }
 /* Each on one line, so that the longest result and the form for the next vote are in sight together. */
-.one-line output, .one-line .poll-answers span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.on-screen[data-scene="result"] :is(output, .poll-answers span:first-child) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tabs button { border-color: #77736a; border-radius: 10px; color: inherit; background: transparent; }
 .tabs button[aria-pressed="true"] { border-color: var(--night); color: #ffffff; background: var(--night); }

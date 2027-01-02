@@ -21,7 +21,9 @@ export function OnStage({ turn, isHostInReach, write, say }: OnStageProps) {
     };
     return (
         <section className="centre ask">
-            <h2 role="status">{turn.isReady ? 'You’re on stage' : 'Getting you on stage…'}</h2>
+            <div role="status">
+                <h2>{turn.isReady ? 'You’re on stage' : 'Getting you on stage…'}</h2>
+            </div>
             <form onSubmit={submit} hidden={!turn.isReady}>
                 <label htmlFor="stage-line">Your line for the big screen</label>
                 <input
@@ -48,5 +50,5 @@ function toLineStatus({ isReady, line, isLineShown }: StageTurn.State, isHostInR
     }
     return isHostInReach
         ? `Sending “${line.text}”…`
-        : `This phone sends “${line.text}” again until the host is back and has it.`;
+        : `This phone keeps “${line.text}” and sends it to the host as soon as the host is in reach.`;
 }

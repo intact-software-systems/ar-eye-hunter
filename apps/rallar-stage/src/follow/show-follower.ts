@@ -1,5 +1,4 @@
 import type { RallarFacade, RallarMessage } from '@shared-web/browser/rallar.ts';
-import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
@@ -139,12 +138,12 @@ export class ShowFollower {
         this.input.changed();
     }
 
-    private receive(payload: ApiJsonObject, { senderId, raw }: RallarMessage<ApiJsonObject>): void {
+    private receive(payload: ApiJsonObject, message: RallarMessage<ApiJsonObject>): void {
         const room = this.input.rallar.rooms.session(this.input.roomRef).snapshot();
         if (room === undefined) {
             return;
         }
-        const arrival = { shown: this.show, senderId, messageRoom: readALTargetGroupRef(raw) };
+        const arrival = { shown: this.show, message };
         const state = decodeShowState(payload);
         const guestLine = decodeGuestLine(payload);
         if (state && acceptsShow({ ...arrival, received: state }, room)) {

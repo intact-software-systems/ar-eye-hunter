@@ -3,6 +3,9 @@ import { createRoomGuestSecret } from '@shared-web/browser/rooms/entry/redeem-gu
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
 
+/** A change of the room that gets no answer holds up the next one no longer than this. */
+export const ROOM_CHANGE_TIMEOUT_MS = 5_000;
+
 /** The host's own copy. The room holds only the verifier; the secret travels in the link. */
 export interface StageInvitation {
     readonly secret: string;
@@ -15,6 +18,6 @@ export async function issueStageInvitation(rooms: BrowserRallarRooms, roomRef: G
     const secret = createRoomGuestSecret();
     const verifier = await hashRoomInvitationSecret(secret);
     const issuedAtEpochMs = Date.now();
-    await rooms.update({ roomRef, guestInvitationVerifier: verifier });
+    await rooms.update({ roomRef, guestInvitationVerifier: verifier, timeoutMs: ROOM_CHANGE_TIMEOUT_MS });
     return { secret, verifier, issuedAtEpochMs };
 }

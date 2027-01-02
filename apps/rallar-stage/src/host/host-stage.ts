@@ -1,8 +1,7 @@
 import { isApiAnswer } from '@shared-web/browser/api/read-api-view.ts';
 import type { RallarFacade, RallarMessage, RallarTypedMessageChannel } from '@shared-web/browser/rallar.ts';
-import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { resolveGroupPublicationPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { settleAll } from '@shared/resilience/settle-all.ts';
@@ -33,15 +32,12 @@ import {
     writeSavedShow,
     type SavedShow
 } from './saved-show.ts';
-import { issueStageInvitation } from './stage-invitation.ts';
+import { issueStageInvitation, ROOM_CHANGE_TIMEOUT_MS } from './stage-invitation.ts';
 
 /** How long the end waits for its receipts before the room closes. */
 const LAST_MESSAGE_WAIT_MS = 3_000;
 /** Everyone can vote in the same second, and one message then tells it of all. */
 const SHORTEST_SEND_INTERVAL_MS = 250;
-
-/** A request without an answer holds up the next change of rights no longer than this. */
-const RIGHT_CHANGE_TIMEOUT_MS = 5_000;
 
 export namespace HostStage {
     export interface State {
@@ -164,14 +160,14 @@ export class HostStage {
      * the show also goes out again for one that changes nothing. Before this page is in the room, another tab can still
      * have the newer show.
      */
-    private receive(payload: ApiJsonObject, { senderId, raw }: RallarMessage<ApiJsonObject>): void {
+    private receive(payload: ApiJsonObject, received: RallarMessage<ApiJsonObject>): void {
         if (this.current.show.phase === 'ended') {
             return;
         }
         const message = decodeGuestMessage(payload);
-        const messageRoom = readALTargetGroupRef(raw);
-        const guest = resolveGuestSender(this.readOwnRoom(), senderId);
-        if (!message || !guest || !messageRoom || !isSameGroupRef(messageRoom, this.roomRef)) {
+        const room = this.readOwnRoom();
+        const guest = room && resolveGuestSender(received, room);
+        if (!message || !guest) {
             return;
         }
         this.update((hosted) =>
@@ -182,14 +178,13 @@ export class HostStage {
     }
 
     /** From the guest on stage, over the same topic as the show. Everyone else gets it at the same time. */
-    private receiveGuestLine(payload: ApiJsonObject, { senderId, raw }: RallarMessage<ApiJsonObject>): void {
+    private receiveGuestLine(payload: ApiJsonObject, message: RallarMessage<ApiJsonObject>): void {
         const received = decodeGuestLine(payload);
         const room = this.readOwnRoom();
         if (!received || !room) {
             return;
         }
-        const arrival = { shown: this.current.show, received, senderId, messageRoom: readALTargetGroupRef(raw) };
-        if (acceptsGuestLine(arrival, room)) {
+        if (acceptsGuestLine({ shown: this.current.show, received, message }, room)) {
             this.update((hosted) => receiveLine(hosted, received));
         }
     }
@@ -322,7 +317,7 @@ export class HostStage {
         const changes = resolveTopicRightChanges(room, this.current.show.scene);
         await settleAll(
             changes.map(({ kind, principalId, rights }) => {
-                const member = { room: this.roomRef, principalId, options: { timeoutMs: RIGHT_CHANGE_TIMEOUT_MS } };
+                const member = { room: this.roomRef, principalId, options: { timeoutMs: ROOM_CHANGE_TIMEOUT_MS } };
                 return kind === 'grant'
                     ? rooms.grantTopic(member, SHOW_TOPIC_ID, rights)
                     : rooms.revokeTopic(member, SHOW_TOPIC_ID, rights);
@@ -412,6 +407,10 @@ function toPresentGuests(room: GroupSnapshot, hostPrincipalId: string): readonly
     );
     return room.members
         .filter(({ principalId }) => principalId !== hostPrincipalId && present.has(principalId))
-        .map((member) => ({ principalId: member.principalId, name: toGuestName(member) }))
+        .map((member) => ({
+            principalId: member.principalId,
+            name: toGuestName(member),
+            canSend: resolveGroupPublicationPermissions(room, member.principalId, SHOW_TOPIC_ID).publish
+        }))
         .sort((one, other) => one.name.localeCompare(other.name));
 }

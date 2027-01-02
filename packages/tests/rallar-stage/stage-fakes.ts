@@ -1,10 +1,14 @@
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
 import type { RallarMessage } from '@shared-web/browser/rallar.ts';
-import type { RallarRoomTopicMember } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
+import type {
+    RallarRoomTopicMember,
+    RallarUpdateRoomInput
+} from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarAuthChangeListener } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { Command } from '@shared/cache/Command.ts';
 
 import type { GuestMessage } from '../../../apps/rallar-stage/src/audience/guest-message.ts';
 import { startHostedShow } from '../../../apps/rallar-stage/src/host/hosted-show.ts';
@@ -24,6 +28,12 @@ export function toSavedShow(roomId: string) {
     };
 }
 
+/** What the platform hands over with a message: who sent it, and the room it names, if any. */
+export function toMessageFrom(senderId: string, groupId: string | null = 'show-room'): RallarMessage<ApiJsonObject> {
+    const targets = groupId === null ? undefined : { mode: 'multicast', groupRef: { ...STAGE_SCOPE, groupId } };
+    return { senderId, raw: { targets } } as object as RallarMessage<ApiJsonObject>;
+}
+
 /** The platform around one open room of the host, as a page of the stage reads and uses it. */
 export class FakeStageRallar {
     readonly sent: ShowState[] = [];
@@ -40,6 +50,7 @@ export class FakeStageRallar {
     updateRoom = async (): Promise<void> => {};
     /** On the way to the server, before it changes a right. */
     changeRight = async (): Promise<void> => {};
+    private invitationVerifier = VERIFIER;
     private readonly lineListeners = new Set<(payload: ApiJsonObject, message: RallarMessage<ApiJsonObject>) => void>();
     private readonly guestListeners = new Set<(payload: ApiJsonObject, message: RallarMessage<ApiJsonObject>) => void>();
     private readonly roomListeners = new Set<() => void>();
@@ -71,11 +82,14 @@ export class FakeStageRallar {
         },
         rooms: {
             create: async () => ({ group: { groupId: 'new-room' } }),
-            update: () => this.updateRoom(),
+            update: async ({ guestInvitationVerifier, timeoutMs }: RallarUpdateRoomInput) => {
+                await answerWithin(timeoutMs, this.updateRoom());
+                this.invitationVerifier = guestInvitationVerifier ?? this.invitationVerifier;
+            },
             join: async () => {},
             archive: async ({ groupId }: { readonly groupId: string; }) => void this.archived.push(groupId),
-            grantTopic: async ({ principalId }: RallarRoomTopicMember, _: string, added: GroupPublicationTopicPermissions) => {
-                await this.changeRight();
+            grantTopic: async ({ principalId, options }: RallarRoomTopicMember, _: string, added: GroupPublicationTopicPermissions) => {
+                await answerWithin(options?.timeoutMs, this.changeRight());
                 this.grantedTo.push(principalId);
                 const { publish, subscribe } = this.readRights(principalId);
                 this.setRights(principalId, {
@@ -83,8 +97,8 @@ export class FakeStageRallar {
                     subscribe: subscribe || added.subscribe
                 });
             },
-            revokeTopic: async ({ principalId }: RallarRoomTopicMember, _: string, taken: GroupPublicationTopicPermissions) => {
-                await this.changeRight();
+            revokeTopic: async ({ principalId, options }: RallarRoomTopicMember, _: string, taken: GroupPublicationTopicPermissions) => {
+                await answerWithin(options?.timeoutMs, this.changeRight());
                 const { publish, subscribe } = this.readRights(principalId);
                 this.setRights(principalId, {
                     publish: publish && !taken.publish,
@@ -119,15 +133,13 @@ export class FakeStageRallar {
 
     /** A message that the server hands to the host's page, with the sender that the server has proven. */
     tellHost(guest: string, message: GuestMessage, groupId = 'show-room'): void {
-        const raw = { targets: { mode: 'multicast', groupRef: { ...STAGE_SCOPE, groupId } } };
-        const received = { senderId: `${guest}-page`, raw } as object as RallarMessage<ApiJsonObject>;
+        const received = toMessageFrom(`${guest}-page`, groupId);
         this.guestListeners.forEach((listener) => listener({ ...message }, received));
     }
 
     /** A line that a guest's page sends to everyone on the topic of the show. */
     tellEveryone(guest: string, line: GuestLine): void {
-        const raw = { targets: { mode: 'multicast', groupRef: { ...STAGE_SCOPE, groupId: 'show-room' } } };
-        const received = { senderId: `${guest}-page`, raw } as object as RallarMessage<ApiJsonObject>;
+        const received = toMessageFrom(`${guest}-page`);
         this.lineListeners.forEach((listener) => listener({ ...line, line: { ...line.line } }, received));
     }
 
@@ -167,7 +179,7 @@ export class FakeStageRallar {
                 groupId: 'show-room',
                 status: 'active',
                 ownerPrincipalId: HOST,
-                guestInvitation: { verifier: VERIFIER }
+                guestInvitation: { verifier: this.invitationVerifier }
             },
             members: [HOST, ...this.guests].map((principalId) => ({ principalId, status: 'active' })),
             activeSessions: this.guests.map((guest) => ({
@@ -182,4 +194,9 @@ export class FakeStageRallar {
             }))
         } as object as GroupSnapshot;
     }
+}
+
+/** Gives up as the platform does, and waits for ever without a limit. */
+function answerWithin(timeoutMs: number | undefined, answer: Promise<void>): Promise<void> {
+    return new Command(() => answer, { timeoutMs, errorOnNull: false }).run();
 }
