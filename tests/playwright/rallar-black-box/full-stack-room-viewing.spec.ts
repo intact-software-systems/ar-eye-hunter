@@ -88,9 +88,11 @@ test.describe('viewing a room from outside', () => {
             const { room, ownerRallar, guestRallar } = await enterPlayers(page, guestPage);
             const games = [await mountPlayer(ownerRallar, room), await mountPlayer(guestRallar, room)];
             await play(games, { subjectId: MATCH, score: '0-0' });
+            await page.getByText('Let people watch').press('Enter');
             await page.getByRole('button', { name: 'I agree' }).press('Enter');
             await expect(page.getByRole('status')).toContainText('1 of 2. You agreed. Nobody outside can watch');
             await expect(page.getByRole('status'), 'keeps the place of somebody who uses the keyboard').toBeFocused();
+            await guestPage.getByText('Let people watch · 1 of 2 agreed').click();
             await guestPage.getByRole('button', { name: 'I agree' }).click();
             await expect(page.getByRole('status')).toContainText('2 of 2. You agreed. Anyone with the link can watch');
 

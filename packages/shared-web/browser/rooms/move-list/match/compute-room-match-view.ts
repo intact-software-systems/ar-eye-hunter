@@ -26,6 +26,8 @@ export interface RoomMatchView {
     readonly isFull: boolean;
     /** This player's seat, counted from one; null before the match starts and for everyone without a seat. */
     readonly seat: number | null;
+    /** Names the match that `moves` belong to; null before its list is open. */
+    readonly listId: string | null;
     readonly moves: readonly RoomMoveList.Move[];
     /** This player's move, deal or pass until the list shows it. `unanswered` is sent again by itself. */
     readonly ownMove: 'sending' | 'unanswered' | null;
@@ -58,7 +60,7 @@ export namespace RoomMatchView {
 }
 
 export function computeRoomMatchView(state: RoomMatchState, rules: RoomMatchRules): RoomMatchView {
-    const { isFull, hasRead, error, moves, ownChange, refusal, held } = state;
+    const { isFull, hasRead, error, list, moves, ownChange, refusal, held } = state;
     const shareVersion = resolveRoomShareVersion(state, rules);
     return {
         status: computeStatus(state, rules),
@@ -67,6 +69,7 @@ export function computeRoomMatchView(state: RoomMatchState, rules: RoomMatchRule
         error,
         isFull,
         seat: resolveRoomMatchSeat(state),
+        listId: list?.listId ?? null,
         moves,
         ownMove: ownChange && (ownChange.isUnanswered ? 'unanswered' : 'sending'),
         refusal,

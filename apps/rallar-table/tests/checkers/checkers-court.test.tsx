@@ -12,6 +12,7 @@ const playing: RoomMatchView = {
     error: null,
     isFull: true,
     seat: 1,
+    listId: 'match-1',
     moves: [],
     ownMove: null,
     refusal: null,

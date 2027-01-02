@@ -144,6 +144,7 @@ describe('a match with hidden values', () => {
 describe('a room that plays one match after another', () => {
     it('opens one next match for the same players, whoever asks', async () => {
         const pages = await openAll();
+        expect(pages[0].match.getView().listId).toBe('match-first');
         pages[0].match.playAgain();
         await room.advance(1_000);
         expect(room.sent.filter(({ change }) => change.action === 'open').every(({ change }) => change.listId === 'match-first')).toBe(true);
@@ -155,11 +156,18 @@ describe('a room that plays one match after another', () => {
         const finished = room.record!.openedAtEpochMs;
         pages[1].match.playAgain();
         pages[2].match.playAgain();
+        expect(room.view('ben')).toMatchObject({ status: 'opening', listId: 'match-first' });
         await room.advance(1_000);
         expect(room.record).toMatchObject({ lastNumber: 0, seats: { length: 4 } });
         expect(room.record!.openedAtEpochMs).toBeGreaterThan(finished);
         for (const name of PLAYERS) {
-            expect(room.view(name)).toMatchObject({ status: 'playing', moves: [], share: null, ownMove: null });
+            expect(room.view(name)).toMatchObject({
+                status: 'playing',
+                listId: `match-after-${finished}`,
+                moves: [],
+                share: null,
+                ownMove: null
+            });
         }
         const opened = room.record!.listId;
         await room.advance(600_000);

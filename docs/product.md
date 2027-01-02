@@ -459,14 +459,15 @@ saw or recorded before cannot be taken back, so say that on the page that asks f
 
 ## Page parts for viewing
 
-A React app uses the parts in `@shared-react/room-viewing/` for both sides. They carry no styles of their own.
+A React app uses the parts in `@shared-react/room-viewing/` for both sides. Import
+`@shared-react/room-viewing/room-viewing-panel.css` for the panel's layout. The colours and the fonts are the app's.
 
 On the players' side, `useRoomViewing` owns the agreement and the sender for one room. Call it once, in the component that lives as
 long as the player is in the room, and after entering it. A new `state` object is shown at once. `RoomViewingPanel` explains
 what agreeing means, counts who agreed without naming anybody, and offers the buttons and the link. A player can take an
 agreement back while it is still on its way. When its answer was lost, the panel says so until a read
-shows what became of it. While nothing can be read, a player who may have agreed can still take it back. The panel can be opened and
-closed without stopping the view. `whatViewersSee` is the app's own sentence on what viewers see and what they do not.
+shows what became of it. While nothing can be read, a player who may have agreed can still take it back. The panel starts closed, as one line
+that also says when others can watch. Opening and closing it does not stop the view. `whatViewersSee` is the app's own sentence on what viewers see and what they do not.
 
 ```tsx
 const viewing = useRoomViewing({
@@ -483,6 +484,19 @@ return (
         viewerPage="/watch"
     />
 );
+```
+
+For a match in a room's move list, `RoomMatchViewing` from `@shared-react/temporary-game/room-match-viewing.tsx` does both. It
+takes what `useRoomMatch` gives, and the id of the list is the subject:
+
+```tsx
+<RoomMatchViewing
+    match={match}
+    room={seat.roomRef}
+    toView={(moves) => toPublicMatch(replayMatch(moves))}
+    whatViewersSee="Viewers see the board. They see no name."
+    viewerPage="/watch"
+/>;
 ```
 
 When the app shows another subject than the one that the players agreed to, the panel asks for a new agreement and shows no link.

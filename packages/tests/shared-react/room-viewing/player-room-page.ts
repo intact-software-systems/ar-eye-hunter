@@ -1,4 +1,4 @@
-import { act, createElement, StrictMode } from 'react';
+import { act, createElement, StrictMode, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { vi } from 'vitest';
 
@@ -48,7 +48,7 @@ export class PlayerRoomPage {
     private role: GroupMember['role'] = 'owner';
     private readonly root = createRoot(this.container);
     private readonly push = new ViewPushBrowser(() => ada);
-    private readonly browser = {
+    readonly browser = {
         session: () => ada,
         deadlineAfter: () => this.serverEpochMs,
         auth: { onChange: () => () => undefined },
@@ -67,9 +67,11 @@ export class PlayerRoomPage {
 
     async show({ room = ROOM_ONE, subjectId = 'match-1', score = '0-0', hand = 'secret' }: Partial<ShownMatch> = {}): Promise<void> {
         this.room = room;
-        await act(async () =>
-            this.root.render(createElement(StrictMode, null, createElement(Page, { browser: this.browser, room, subjectId, match: { score, hand } })))
-        );
+        await this.render(createElement(Page, { browser: this.browser, room, subjectId, match: { score, hand } }));
+    }
+
+    async render(page: ReactElement): Promise<void> {
+        await act(async () => this.root.render(createElement(StrictMode, null, page)));
     }
 
     /** Another player decides, comes or goes: the server changes and the room's page hears of it. */
@@ -107,6 +109,11 @@ export class PlayerRoomPage {
 
     link(): string | undefined {
         return this.container.querySelector('input')?.value;
+    }
+
+    /** What a closed panel shows. */
+    line(): string | null {
+        return this.container.querySelector('summary')!.textContent;
     }
 
     private readonly fetch = async (path: string, init: RequestInit = {}): Promise<Response> => {

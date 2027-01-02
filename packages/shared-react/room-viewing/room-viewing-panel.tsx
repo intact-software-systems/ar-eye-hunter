@@ -7,7 +7,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 import { toRoomViewingLink, toViewerPage } from './room-viewing-link.ts';
 import type { RoomViewingControls } from './use-room-viewing.ts';
 
-interface RoomViewingPanelProps {
+export interface RoomViewingPanelProps {
     readonly viewing: RoomViewingControls;
     /** One sentence of the app's own: what viewers will see, and what they will not. */
     readonly whatViewersSee: string;
@@ -20,17 +20,32 @@ const UNSURE_STATE: Readonly<Record<RoomViewingChange['action'], string>> = {
     withdraw: 'We do not know whether you took your agreement back. Press the button again.'
 };
 
-/** Where a player agrees that people outside the room may watch, sees how far that is, and stops it. */
+/**
+ * Where a player agrees that people outside the room may watch, sees how far that is, and stops it. It starts as one line,
+ * which leaves the screen to the game and still says that others can watch.
+ */
 export function RoomViewingPanel({ viewing, whatViewersSee, viewerPage }: RoomViewingPanelProps) {
     const page = toViewerPage(viewerPage, location.href);
+    const sign = toSign(viewing);
     return (
-        <section className="panel stack" aria-label="Let people watch">
-            <h3>Let people watch</h3>
+        <details className="panel stack room-viewing" aria-label="Let people watch">
+            <summary>Let people watch{sign && ` · ${sign}`}</summary>
             <p>{whatViewersSee}</p>
             <RoomViewingChoice viewing={viewing} page={page} />
             {viewing.error && <p role="alert">{viewing.error}</p>}
-        </section>
+        </details>
     );
+}
+
+/** What every player should know without opening the panel; null when there is nothing. */
+function toSign({ view, subjectId, canWithdraw }: RoomViewingControls): string | null {
+    if (view === null) {
+        return canWithdraw ? 'Others may be watching' : null;
+    }
+    if (view.subjectId !== subjectId || view.agreedCount === 0) {
+        return null;
+    }
+    return view.open ? 'Others can watch now' : `${view.agreedCount} of ${view.playerCount} agreed`;
 }
 
 interface RoomViewingChoiceProps extends Pick<RoomViewingPanelProps, 'viewing'> {

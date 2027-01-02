@@ -29,6 +29,7 @@ function toPage(seat: Seat | null, view: Partial<RoomMatchView> = {}, room: Part
             error: null,
             isFull: true,
             seat: seat === null ? null : seat + 1,
+            listId: 'match-1',
             moves: list.moves,
             ownMove: null,
             refusal: null,

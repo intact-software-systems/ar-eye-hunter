@@ -270,6 +270,30 @@ describe('agreeing', () => {
     });
 });
 
+describe('the line that stays while the panel is closed', () => {
+    it('starts closed, counts who agreed, and says as long as others can watch that they can', async () => {
+        await page.show();
+        expect(page.container.querySelector('details')!.open).toBe(false);
+        expect(page.line()).toBe('Let people watch');
+        await page.change({ subjectId: 'match-1', agreed: ['ben'] });
+        expect(page.line()).toBe('Let people watch · 1 of 2 agreed');
+        await page.change({ agreed: ['ada', 'ben'] });
+        expect(page.line()).toBe('Let people watch · Others can watch now');
+        await page.show({ subjectId: 'match-2' });
+        expect(page.line()).toBe('Let people watch');
+    });
+
+    it('does not fall silent while an open viewing cannot be read', async () => {
+        page.subjectId = 'match-1';
+        page.agreed = ['ada', 'ben'];
+        await page.show();
+        page.beforeRead = () => Promise.reject(new TypeError('connection lost'));
+        await page.change({});
+        await pass(2_500);
+        expect(page.line()).toBe('Let people watch · Others may be watching');
+    });
+});
+
 describe('when the players agreed to something else than the page shows', () => {
     beforeEach(async () => {
         page.subjectId = 'match-1';
