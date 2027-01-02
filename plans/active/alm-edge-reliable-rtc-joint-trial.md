@@ -1033,7 +1033,7 @@ On the same code:
 - **Recovery is told for the slowed page, for all four ways:** the median and the 95th percentile of the messages sent from 15 s after that page is fast again, and the share the server delivered. Pairs with the slowed page itself are left out. It was **added after the pilots and before any counted round,** since they showed a room that stays down though nothing is lost, which no mark of this room would tell. It is told and takes no way out. Beside it stands the yardstick of #1626's session: a room has recovered when the median is under 1 s and less than a tenth came later than 3 s.
 - **The slowed page's own lost pairs are told for all four ways,** as a figure of their own beside the pairs among the others, with their messages told wrongly. It was **added after the pilots and before any counted round:** #1626's session had a form of edge that lost 864 of 7,569 of those pairs, against 58 of 8,048 under today's way, and it looked good while they were left out (measured there). The harness counted them from the start. In the pilots here no way lost one. **#1626's session measured otherwise on its own machine:** the code it freezes lost 151 of 8,667 pairs of the slowed page and 168 among the others over its rounds. The counted rounds decide. By the rule on truth they take no way out.
 - **The slowed page has truth as its only mark,** so it can take a way out and ranks none. It runs on a server that reads the oldest message first. In the first trial the server took messages in by the sender's id, and that touched the losses there. The change is a scratch patch of another session, the same for all four ways, and no proposal for `main` from here. The other two rooms run on the server as it is.
-- **The stop on rows may come in this room at once.** In the pilots the code that #1626 freezes wrote 16.3 rows a message here and T 12.5. The session that owns the plan put it to the maintainer on 2027-01-02, before any counted round, whether the room may run on with the excess told as a missed mark 5. If the limit is passed after the first round and no answer is there, the room is held, the round counts, the test without the server goes on, and the room is taken up again at the end of a round.
+- **The stop on rows might have come in this room at once** ([it did not](#the-counted-rounds-the-slowed-page-third-test)). In the pilots the code that #1626 freezes wrote 16.3 rows a message here and T 12.5. The session that owns the plan put it to the maintainer on 2027-01-02, before any counted round, whether the room may run on with the excess told as a missed mark 5. If the limit is passed after the first round and no answer is there, the room is held, the round counts, the test without the server goes on, and the room is taken up again at the end of a round.
 
 **The patch for the slowed page** is [order.patch](alm-edge-reliable-rtc-joint-trial/order.patch), from `claude/alm-large-room-today` at 2fcb48084. It applies to this branch, to e83ba0ea3 and to #1626 (tried). It changes the server's in-memory store alone; pages keep their own order. Its session measured and warns:
 
@@ -1042,6 +1042,44 @@ On the same code:
 - **Two tests in `packages/tests/shared/queuebox-work-page.test.ts`** pin the old order and fail with it.
 
 **No way here adds a write place or a kind of row, and none hands over sooner than today** (read in the code and in #1626's page). How often each hands over is not known. So the rows inserted for a message are counted by table for every way, and looked at after the second pilot and after the first counted round. **If a way writes more than a quarter above T,** or by more than 2.5 rows where T has under 5 (mark 5), the test stops and the maintainer is asked. Their answer "Test both" covered F and EB. Nothing is claimed from it here.
+
+### The counted rounds: the slowed page, third test
+
+20 rounds on 2027-01-02, all four ways in turn, edge at its frozen commit. 80 runs, none failed, none void ([figures, and the cases among the other pages](alm-edge-reliable-rtc-joint-trial/counted-slowed.jsonl)). All measured. No way goes out here, so all four run in the other rooms.
+
+| Of 20 rounds                                               |          T |            O+ |          M2+ |       Edge |
+| ---------------------------------------------------------- | ---------: | ------------: | -----------: | ---------: |
+| **Truth among the other pages:** rounds with a case, cases |       0; 0 |         1; 16 |         0; 0 |       0; 0 |
+| … pairs missed, of about 100,200                           |          0 |             4 |            0 |          0 |
+| **Verdict by the rule**                                    |          – | **Undecided** |       Passes |     Passes |
+| The slowed page's own pairs: missed, of 21,000 to 22,800   |        131 |            78 |           34 |          0 |
+| … its messages told undelivered though all had them        |        135 |            78 |          103 |         23 |
+| … its messages wrongly `acknowledged`                      |          4 |             6 |           13 |          0 |
+| Rounds collapsed                                           |         11 |             6 |            2 |     **20** |
+| **Rounds recovered,** by the yardstick above               |         15 |            18 |       **20** |      **0** |
+| Recovery: median, 95th percentile, means of the rounds     | 0.5; 2.2 s |    0.2; 1.4 s | 0.03; 0.07 s | 7.7; 8.5 s |
+| … share by the server; later than 3 s                      |   2 %; 7 % |      3 %; 4 % |     0 %; 0 % | 58 %; 72 % |
+| Later than 3 s, whole run                                  |       23 % |          17 % |         15 % |       60 % |
+| **Rows inserted for a message**                            |       11.8 |           8.0 |          7.5 |   **16.3** |
+| Messages handed over in a run, of about 630                |        359 |           213 |          193 |        521 |
+| The machine busy                                           |       71 % |          59 % |         56 % |       80 % |
+
+- **Nothing was given twice** by any way, and no wrong `acknowledged` came among the other pages.
+- **M2+ passes here. That takes nothing back of [its two lost fixed cases](#the-fixed-cases-what-each-way-never-delivers),** a fault of truth that stands beside every figure of its verdict.
+- **Edge loses nothing, not even of the slowed page, and never gets well.** In all 20 rounds it was still down at the end, as in the pilots. T recovered in 15 (Fisher p below 0.00001). This room has truth as its only mark, so that takes edge out of nothing. It is told.
+- **Edge wrote 39 % more rows than T** (95 % of redraws: 23 to 59 %). The mean is past the limit of a quarter and the range reaches just under it, so mark 5 would be undecided here, and close to missed. In this room it is told and decides nothing. Where T did not collapse it is 16.4 against 8.9 rows, where T did 16.3 against 14.2. The rows are of ordinary hand-overs: `runtime_state_store` 10.8 against 7.4, `resource_inbox` 5.1 against 4.0, the other tables alike.
+- **The room ran on past the limit with the maintainer's consent.** They were asked on 2027-01-02: "May the slow-page test continue even if edge writes more than 25% extra to the database?" Options: "Let the test continue" and "Stop at the limit". Answer: "Let the test continue". It approves no more writes in the product. The question reached them through the session that owns the plan. After the first round the limit was not passed (16.8 rows against 15.7), so no round waited for it.
+
+**O+'s case, traced.** All 16 cases are in round 66400. One message, sent 61.6 s into the run, was never given to four pages; 15 more were told undelivered though all had them.
+
+- **The lost message went the way of [the losses of the first trial](#the-losses-with-the-slowed-page-traced).** All four pages sat behind the slowed page, which got four copies of it and passed none on. The sender handed it over after 8.2 s. The server took it in at 70.3 s, right after it had stood still for 4.7 s, with 21 s left. No page ever confirmed it there, and the server ended it as `timed-out`.
+- **Its neighbours came through the server,** the two messages before and after it after 12 to 16 s. So those four connections worked. Why the server held that one is not found, as before.
+- **Nothing points to O+'s own design:** it hands over at the same time and by the same rule as T, and T lost pairs in the same way in the first trial. In this round T and M2+ lost pairs too, but only the slowed page's own.
+- **By the rule it stays undecided,** and O+ goes on.
+
+**Round 66400 was the hardest for T, O+ and M2+ alike.** The machine was 74 to 83 % busy under them, against 56 to 71 % in the mean, and every pair lost in this room was lost in that round. Nothing heavy ran beside it, but for one commit in the first seconds of T. The cause is not found.
+
+**The runs of 11 rounds started unlike:** the slowed page served shares that differ by more than 0.15 between two ways, 66400 among them. In the nine others no way has a case among the other pages, so all four pass there.
 
 ### The raw records
 
