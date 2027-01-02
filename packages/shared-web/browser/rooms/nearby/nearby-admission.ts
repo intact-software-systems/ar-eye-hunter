@@ -44,6 +44,11 @@ function pendingKey(scope: StateScope) {
     return 'rallar.nearby.' + JSON.stringify([readApiBaseUrl(), scope.applicationId, scope.workspaceId]);
 }
 
+/** Holds the saved request that the visitor has taken back, until the server confirms it. */
+function withdrawnKey(scope: StateScope) {
+    return pendingKey(scope) + '.withdrawn';
+}
+
 function path(roomRef: GroupRef) {
     return toStateGroupHttpPath(roomRef, roomRef.groupId) + '/nearby';
 }
@@ -101,9 +106,24 @@ export class NearbyAdmission {
         return submitSelection(scope, saved, signal);
     }
 
+    /** Finds the saved request. One that the visitor took back is withdrawn here instead, unless the host approved it. */
     static async resume(scope: StateScope, signal: AbortSignal): Promise<NearbyAdmission.Visit | null> {
         const saved = await browserCredentialStore.read(pendingKey(scope));
-        return saved ? submitSelection(scope, saved, signal) : null;
+        if (!saved) {
+            return null;
+        }
+        return await browserCredentialStore.read(withdrawnKey(scope)) === saved
+            ? withdrawSelection(scope, saved, signal)
+            : submitSelection(scope, saved, signal);
+    }
+
+    /** Takes the saved request back, also when its answer never came. After a failure, `resume` tries again. */
+    static async withdraw(scope: StateScope, signal: AbortSignal): Promise<void> {
+        const saved = await browserCredentialStore.read(pendingKey(scope));
+        if (saved) {
+            await browserCredentialStore.write(withdrawnKey(scope), saved);
+            await withdrawSelection(scope, saved, signal);
+        }
     }
 
     async status(signal: AbortSignal): Promise<NearbyAdmissionStatus> {
@@ -200,8 +220,35 @@ export class NearbyAdmission {
         if (saved && requireRecord(JSON.parse(saved), 'Saved request').requestId === this.visit.requestId) {
             await browserCredentialStore.removeIfEqual(key, saved);
             await browserCredentialStore.removeIfEqual(key + '.' + this.visit.requestId, this.visit.application);
+            await browserCredentialStore.removeIfEqual(withdrawnKey(this.visit.roomRef), saved);
         }
     }
+}
+
+/** Only the answer names the application to cancel, so a request without one is sent again under the same request ID. */
+async function withdrawSelection(
+    scope: StateScope,
+    saved: string,
+    signal: AbortSignal
+): Promise<NearbyAdmission.Visit | null> {
+    let visit: NearbyAdmission.Visit;
+    try {
+        visit = await submitSelection(scope, saved, signal);
+    }
+    catch (error) {
+        if (await browserCredentialStore.read(pendingKey(scope)) === saved) {
+            throw error;
+        }
+        // The server refused the request, so there is nothing to withdraw.
+        return null;
+    }
+    const admission = new NearbyAdmission(visit);
+    const { status } = await admission.cancel(signal);
+    if (status === 'admitted' || status === 'pending') {
+        return visit;
+    }
+    await admission.clear();
+    return null;
 }
 
 async function submitSelection(scope: StateScope, saved: string, signal: AbortSignal): Promise<NearbyAdmission.Visit> {

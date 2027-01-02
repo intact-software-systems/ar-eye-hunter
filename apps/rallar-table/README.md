@@ -277,7 +277,7 @@ nothing is remembered from the last one.
 2. The host types a name to show nearby and chooses **Turn on**. The field starts empty and never takes the
    player's own name.
 3. A friend chooses **Find nearby** in the library, selects the table, enters a name and chooses **Request to join**.
-   Looking shows them to nobody. **Back** withdraws an open request.
+   Looking shows them to nobody. **Back** withdraws an open request. If the server cannot be reached, the next search withdraws it.
 4. The host compares the code on both screens and chooses **Approve** or **Decline**. An approved friend has the
    same seat as one who joined by the link, and returns to it after a reload.
 

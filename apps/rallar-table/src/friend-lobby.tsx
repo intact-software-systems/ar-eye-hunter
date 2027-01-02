@@ -78,9 +78,7 @@ export function FriendLobby(props: LobbyProps) {
     );
 }
 
-interface ActiveLobbyProps extends LobbyProps, LobbyLifecycle {
-    readonly onEnd: (ended: EndedTable) => void;
-}
+type ActiveLobbyProps = LobbyProps & LobbyLifecycle;
 
 function ActiveLobby(props: ActiveLobbyProps) {
     const lobby = useLobby(props);

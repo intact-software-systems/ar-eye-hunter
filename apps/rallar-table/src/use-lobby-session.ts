@@ -6,13 +6,15 @@ import { leaveTable, resumeTable, startAccount, type TableRoom } from './table-r
 interface LobbySession {
     /** The lobby is gone, and its table and guest session have been left. */
     closed(): void;
+    /** The page already runs as a guest who cannot play at the private table. */
+    refuseGuest(notice: string): void;
     setUser(user: string | undefined): void;
     setBusy(busy: boolean): void;
     setError(error: string): void;
     setTable(table: TableRoom): void;
 }
 
-export function useLobbySession({ closed, setUser, setBusy, setError, setTable }: LobbySession) {
+export function useLobbySession({ closed, refuseGuest, setUser, setBusy, setError, setTable }: LobbySession) {
     const [lifetime] = useState(() => new AbortController());
     const pending = useRef<Promise<void> | undefined>(undefined);
     const current = useRef<TableRoom | undefined>(undefined);
@@ -29,7 +31,7 @@ export function useLobbySession({ closed, setUser, setBusy, setError, setTable }
                 return;
             }
             setUser(username);
-            await restoreVisit(signal, setError, (table) => {
+            await restoreVisit(signal, { refuseGuest, setError }, (table) => {
                 current.current = table;
                 setTable(table);
             });
@@ -85,7 +87,7 @@ async function requestSession(
 
 async function restoreVisit(
     signal: AbortSignal,
-    setError: LobbySession['setError'],
+    { refuseGuest, setError }: Pick<LobbySession, 'refuseGuest' | 'setError'>,
     setTable: LobbySession['setTable']
 ) {
     const visit = gameNightNavigation.friendTable;
@@ -97,7 +99,8 @@ async function restoreVisit(
         }
         else {
             gameNightNavigation.rememberFriendTable(undefined);
-            setError(left ?? '');
+            const refuse = visit.privateSeat ? refuseGuest : setError;
+            refuse(left ?? '');
         }
     }
 }

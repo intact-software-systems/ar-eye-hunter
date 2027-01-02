@@ -136,7 +136,8 @@ network exit is only a hint. Never present a result as a verified household or W
   `rooms/nearby/nearby-admission.ts`. Use `resume(scope, signal)` on reload. Construct
   `new NearbyAdmission(visit)` and call `watch` until a decision. The applicant has no socket yet.
   An admitted result saves the scoped guest access before delivery. Call `clear()` after saving
-  the room reference or acknowledging a refusal. A disappearing listing never withdraws a granted seat.
+  the room reference or acknowledging a refusal. Call `NearbyAdmission.withdraw(scope, signal)` when the visitor
+  leaves, also before a request was answered. If it fails, the next `resume` withdraws the request. A disappearing listing never withdraws a granted seat.
 - Use `new NearbyApplicants(rallar, roomRef)` from `rooms/nearby/nearby-applicants.ts` to read pending
   names as the advertising host. Match the short prefix on both screens and pass the full application
   to `act({ action, application })` for approval or decline. Stop the private view on exit.

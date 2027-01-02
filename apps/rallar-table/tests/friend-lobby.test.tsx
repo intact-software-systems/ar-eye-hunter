@@ -10,6 +10,7 @@ import {
     vi
 } from 'vitest';
 
+import { toTemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { NearbyAdvertisement } from '@shared-web/browser/rooms/nearby/nearby-advertisement.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -19,6 +20,8 @@ import { catalogue } from '../src/catalogue.ts';
 import { FriendLobby } from '../src/friend-lobby.tsx';
 import { gameNightNavigation } from '../src/game-night/game-night-navigation.ts';
 import { openPrivateTable } from '../src/private/open-private-table.ts';
+import { rulesChangedNotice } from '../src/private/private-table-rules.ts';
+import { invitationBase } from '../src/read-invitation.ts';
 import type { TableRoom } from '../src/table-room.ts';
 
 vi.mock('../src/game-night/table-rollout.ts', () => ({ tableRollout: { nearby: true, parties: false, matchmaking: false } }));
@@ -86,6 +89,21 @@ afterEach(async () => {
     vi.unstubAllGlobals();
 });
 
+async function renderLobby(link: string) {
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    function render() {
+        root.render(<Suspense>{left ? <p>Library</p> : <FriendLobby link={link} leave={leave} />}</Suspense>);
+    }
+    function leave() {
+        left = true;
+        render();
+    }
+    await act(async () => render());
+    await act(() => vi.dynamicImportSettled());
+}
+
 /** A player back at their private table. */
 async function openTable({ creator, privateSeat }: { creator: boolean; privateSeat: 'waiting' | 'playing'; }) {
     const game = catalogue.find(({ id }) => id === 'black-hole')!;
@@ -99,18 +117,7 @@ async function openTable({ creator, privateSeat }: { creator: boolean; privateSe
         Either.ofRight({ game, room: room as TableRoom['room'], count: 2, creator, temporary: {} })
     );
     gameNightNavigation.rememberFriendTable({ groupId: 'room', principalId: 'guest', series: 'series', privateSeat });
-    container = document.createElement('div');
-    document.body.append(container);
-    root = createRoot(container);
-    function render() {
-        root.render(<Suspense>{left ? <p>Library</p> : <FriendLobby link="" leave={leave} />}</Suspense>);
-    }
-    function leave() {
-        left = true;
-        render();
-    }
-    await act(async () => render());
-    await act(() => vi.dynamicImportSettled());
+    await renderLobby('');
 }
 
 function findButton(name: string) {
@@ -200,6 +207,47 @@ describe('a guest at a private table', () => {
         await receive();
         expect(container.textContent).toContain('Waiting for players');
         expect(container.querySelector('.nearby-panel')).toBeNull();
+    });
+});
+
+describe('a signed-in player whose private table has other rules', () => {
+    beforeEach(() => {
+        vi.spyOn(rallar, 'session').mockReturnValue(
+            { clientId: 'guest', username: 'ada' } as ReturnType<typeof rallar.session>
+        );
+        vi.mocked(openPrivateTable).mockImplementation(async () => {
+            await rallar.disconnect();
+            return Either.ofLeft(rulesChangedNotice);
+        });
+    });
+
+    async function expectOnlyTheNotice() {
+        expect(container.textContent).toContain(rulesChangedNotice);
+        expect(container.textContent).not.toContain('ada');
+        expect(container.querySelectorAll('input')).toHaveLength(0);
+        expect(Array.from(container.querySelectorAll('button'), ({ textContent }) => textContent))
+            .toEqual(['← Game library']);
+        await press('Game library');
+        expect(page).toBe('fresh');
+    }
+
+    it('sees only the notice and the way back after following a link', async () => {
+        vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }));
+        const link = toTemporaryGameLink(invitationBase().href, roomRef, { kind: 'join', secret: 'a'.repeat(64) });
+        await renderLobby(link);
+        await press('Join private table');
+        await expectOnlyTheNotice();
+    });
+
+    it('sees only the notice and the way back after returning to the table', async () => {
+        gameNightNavigation.rememberFriendTable({
+            groupId: 'room',
+            principalId: 'guest',
+            series: '',
+            privateSeat: 'waiting'
+        });
+        await renderLobby('');
+        await expectOnlyTheNotice();
     });
 });
 

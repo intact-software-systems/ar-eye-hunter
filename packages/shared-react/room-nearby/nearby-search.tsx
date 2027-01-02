@@ -3,8 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { NearbyAdmission } from '@shared-web/browser/rooms/nearby/nearby-admission.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
-import { cancelling, NearbyRequest, withdrawRequest } from './nearby-request.tsx';
+import { cancelling, NearbyRequest } from './nearby-request.tsx';
 import { NearbyRooms } from './nearby-rooms.tsx';
+
+/** The visitor leaves after this time even when the server has not confirmed the withdrawal. */
+const longestWithdrawalMs = 1_000;
 
 export interface NearbySearchProps {
     readonly scope: StateScope;
@@ -33,14 +36,14 @@ export function NearbySearch({ scope, subject, subjects, onAdmitted, onClose }: 
         setState({ step: 'request', handle, displayName });
     }
     function goBack() {
-        if (state.step !== 'waiting') {
+        if (state.step === 'search') {
             onClose();
             return;
         }
         setState({ step: 'leaving' });
-        void withdrawRequest(state.visit).then(onClose);
+        void withdrawRequest(scope, sending.current).then(onClose);
     }
-    useRequestStep(scope, state, setState);
+    const sending = useRequestStep(scope, state, setState);
 
     return (
         <section className="nearby-search">
@@ -70,9 +73,21 @@ export function NearbySearch({ scope, subject, subjects, onAdmitted, onClose }: 
     );
 }
 
-/** Sends the chosen request, or finds the saved one, while the search is at that step. */
+/** A withdrawal that takes longer does not keep the visitor. The next search finishes one that the server did not confirm. */
+async function withdrawRequest(scope: StateScope, sending: Promise<void>): Promise<void> {
+    const signal = AbortSignal.timeout(longestWithdrawalMs);
+    const limit = new Promise<void>((resolve) => setTimeout(resolve, longestWithdrawalMs));
+    // The request that just stopped may still have to be saved.
+    const withdrawal = sending.then(() => NearbyAdmission.withdraw(scope, signal)).catch(() => {
+        // The request ends at the host by itself after two minutes.
+    });
+    await Promise.race([withdrawal, limit]);
+}
+
+/** Sends the chosen request, or finds the saved one, while the search is at that step. The result settles when that has ended or stopped. */
 function useRequestStep(scope: StateScope, state: SearchState, setState: (state: SearchState) => void) {
     const { applicationId, workspaceId } = scope;
+    const sending = useRef(Promise.resolve());
     useEffect(() => {
         if (state.step !== 'request' && state.step !== 'resume') {
             return;
@@ -88,7 +103,7 @@ function useRequestStep(scope: StateScope, state: SearchState, setState: (state:
                 signal
             })
             : NearbyAdmission.resume(searchScope, signal);
-        void request.then((visit) => {
+        sending.current = request.then((visit) => {
             if (!controller.signal.aborted) {
                 setState(visit ? { step: 'waiting', visit } : { step: 'search', notice: '' });
             }
@@ -99,4 +114,5 @@ function useRequestStep(scope: StateScope, state: SearchState, setState: (state:
         });
         return () => controller.abort();
     }, [state, setState, applicationId, workspaceId]);
+    return sending;
 }

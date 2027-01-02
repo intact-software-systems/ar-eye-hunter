@@ -113,6 +113,34 @@ test('a visitor who goes back leaves no request, and a waiting host can list the
     await host.close();
 });
 
+test('a visitor who goes back after a lost answer leaves no request with the host', async ({ browser }) => {
+    test.setTimeout(90_000);
+    const connection = { extraHTTPHeaders: { 'x-forwarded-for': '192.0.2.36' } };
+    const host = await browser.newPage(connection);
+    const visitor = await browser.newPage(connection);
+    await host.goto('/');
+    await hostPrivateTable(host);
+    await letPeopleFind(host, 'table', 'Tin lantern');
+    await lookNearby(visitor);
+    await visitor.route(/\/nearby\/admissions/, async (route) => {
+        await route.fetch();
+        await route.abort();
+    }, { times: 1 });
+    await visitor.getByRole('button', { name: /Tin lantern/ }).click();
+    await visitor.getByLabel('Display name').fill('Fay');
+    await visitor.getByRole('button', { name: 'Request to join' }).click();
+    await expect(visitor.getByText(/Couldn’t confirm your request/)).toBeVisible();
+    await expect(host.getByRole('button', { name: /^Approve Fay/ })).toBeVisible({ timeout: 15_000 });
+
+    await visitor.getByRole('button', { name: 'Back' }).click();
+    await expect(host.getByText('Nobody is asking to join.')).toBeVisible({ timeout: 15_000 });
+    await visitor.getByRole('button', { name: 'Find nearby' }).click();
+    await expect(visitor.getByRole('button', { name: /Tin lantern/ })).toBeVisible({ timeout: 15_000 });
+    await expect(host.getByText('Nobody is asking to join.')).toBeVisible();
+    await visitor.close();
+    await host.close();
+});
+
 test('a visitor whose host leaves the waiting screen is told, and the table leaves the list', async ({ browser }) => {
     test.setTimeout(90_000);
     const connection = { extraHTTPHeaders: { 'x-forwarded-for': '192.0.2.33' } };

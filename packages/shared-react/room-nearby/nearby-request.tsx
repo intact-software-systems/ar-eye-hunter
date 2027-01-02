@@ -5,9 +5,6 @@ import type { NearbyAdmissionStatus } from '@shared/api/nearby/nearby-admission.
 
 import type { NearbySearchProps, SearchState } from './nearby-search.tsx';
 
-/** The visitor leaves after this time even when the server has not confirmed the withdrawal. */
-const longestWithdrawalMs = 1_000;
-
 interface NearbyRequestProps {
     readonly visit: NearbyAdmission.Visit;
     readonly subject: string;
@@ -26,25 +23,6 @@ function toOutcome(status: 'declined' | 'cancelled' | 'unavailable', subject: st
         case 'unavailable':
             return `Your request has ended. If the ${subject} is in the list, you can ask again. ` +
                 'You can also use the host’s link.';
-    }
-}
-
-/** A withdrawal that takes longer does not keep the visitor. A request that the server did not confirm as withdrawn stays saved, so the next search checks it first. */
-export async function withdrawRequest(visit: NearbyAdmission.Visit): Promise<void> {
-    const limit = new Promise<void>((resolve) => setTimeout(resolve, longestWithdrawalMs));
-    await Promise.race([confirmWithdrawal(visit), limit]);
-}
-
-async function confirmWithdrawal(visit: NearbyAdmission.Visit): Promise<void> {
-    const admission = new NearbyAdmission(visit);
-    try {
-        const { status } = await admission.cancel(AbortSignal.timeout(longestWithdrawalMs));
-        if (status === 'cancelled') {
-            await admission.clear();
-        }
-    }
-    catch {
-        // The request ends at the host by itself after two minutes.
     }
 }
 

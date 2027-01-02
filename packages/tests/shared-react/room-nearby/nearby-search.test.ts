@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import 'fake-indexeddb/auto';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
@@ -106,85 +107,163 @@ it('looks in the scope of its game and calls the rooms what the game calls them'
     }
 });
 
-describe('with a request that the host has not answered', () => {
-    const visit = {
-        roomRef,
-        displayName: 'Ava',
-        application: 'a'.repeat(64),
-        requestId: 'request',
-        kind: 'room'
-    } as const;
-    const cancel = vi.fn<NearbyAdmission['cancel']>();
-    let forgotten: boolean;
+describe('a visitor who has asked to join', () => {
+    const handle = 'b'.repeat(64);
+    const application = 'a'.repeat(64);
+    /** What the host is asked. A server keeps the outcome of each request ID. */
+    let asked: Map<string, 'pending' | 'cancelled' | 'unavailable'>;
+    let network: 'up' | 'down' | 'answers lost' | 'silent';
+    let scope: { applicationId: string; workspaceId: string; };
     let closed: boolean;
-    let decide: Parameters<NearbyAdmission['watch']>[0];
     let container: HTMLElement;
-    let root: Root;
+    let root: Root | undefined;
 
-    beforeEach(async () => {
-        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-        vi.stubGlobal('fetch', async () => Response.json({ observedAtEpochMs: 0, rooms: [] }));
-        vi.spyOn(NearbyAdmission, 'resume').mockResolvedValue(visit);
-        vi.spyOn(NearbyAdmission.prototype, 'watch').mockImplementation((notify) => {
-            decide = notify;
-            return () => {};
-        });
-        vi.spyOn(NearbyAdmission.prototype, 'cancel').mockImplementation(cancel);
-        vi.spyOn(NearbyAdmission.prototype, 'clear').mockImplementation(async () => {
-            forgotten = true;
-        });
-        cancel.mockReset().mockResolvedValue({ status: 'cancelled' });
-        forgotten = closed = false;
-        container = document.createElement('div');
-        root = createRoot(container);
-        await act(async () =>
-            root.render(createElement(NearbySearch, {
-                scope: roomRef,
-                subject: 'table',
-                subjects: 'tables',
-                async onAdmitted() {},
-                onClose: () => {
-                    closed = true;
-                }
-            }))
-        );
-    });
-
-    afterEach(async () => {
-        vi.useRealTimers();
-        await act(async () => root.unmount());
-    });
-
-    async function goBack() {
-        await act(async () => container.querySelector<HTMLElement>('.nearby-back')!.click());
+    async function answer(url: string, options: RequestInit) {
+        const { pathname } = new URL(url, 'http://localhost');
+        if (pathname.endsWith('/nearby')) {
+            const room = { handle, label: 'Green sofa', available: true, expiresAtEpochMs: 60_000 };
+            return Response.json({ observedAtEpochMs: 0, rooms: [room] });
+        }
+        if (pathname.endsWith('/resolve')) {
+            return Response.json({ roomRef: { ...scope, groupId: 'room' }, kind: 'room' });
+        }
+        if (network === 'down') {
+            throw new TypeError('offline');
+        }
+        const { action } = JSON.parse(String(options.body));
+        const requestId = pathname.split('/').at(-1)!;
+        if (action === 'request' && !asked.has(requestId)) {
+            asked.set(requestId, 'pending');
+        }
+        if (network === 'answers lost') {
+            network = 'up';
+            throw new TypeError('offline');
+        }
+        if (network === 'silent') {
+            network = 'up';
+            return await new Promise<Response>((_resolve, reject) => options.signal!.addEventListener('abort', () => reject(options.signal!.reason)));
+        }
+        if (action === 'request') {
+            return Response.json({ status: 'pending', application });
+        }
+        const [latest, status] = [...asked].at(-1)!;
+        if (action === 'cancel') {
+            asked.set(latest, 'cancelled');
+            return Response.json({ status: 'cancelled' });
+        }
+        return Response.json({ status });
     }
 
-    it('withdraws the request when the visitor goes back', async () => {
-        await goBack();
-        expect(cancel).toHaveBeenCalledOnce();
-        expect(forgotten).toBe(true);
-        expect(closed).toBe(true);
+    beforeEach(async () => {
+        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+        vi.stubGlobal('fetch', answer);
+        scope = { applicationId: 'cards', workspaceId: crypto.randomUUID() };
+        asked = new Map();
+        network = 'up';
+        await openSearch();
     });
 
-    it('leaves within a second when the server does not answer, and keeps the request to check later', async () => {
-        vi.useFakeTimers();
-        cancel.mockReturnValue(new Promise(() => {}));
+    afterEach(closeSearch);
+
+    async function openSearch() {
+        closed = false;
+        container = document.createElement('div');
+        document.body.append(container);
+        root = createRoot(container);
+        root.render(createElement(NearbySearch, {
+            scope,
+            subject: 'table',
+            subjects: 'tables',
+            async onAdmitted() {},
+            onClose: () => {
+                closed = true;
+            }
+        }));
+        await see('Find nearby');
+    }
+
+    function closeSearch() {
+        root?.unmount();
+        root = undefined;
+        container.remove();
+    }
+
+    async function see(text: string) {
+        await vi.waitFor(() => expect(container.textContent).toContain(text));
+    }
+
+    async function ask() {
+        await see('Green sofa');
+        container.querySelector<HTMLElement>('.nearby-row')!.click();
+        await see('Request to join');
+        container.querySelector<HTMLInputElement>('input[name=name]')!.value = 'Ava';
+        container.querySelector<HTMLElement>('form .primary')!.click();
+    }
+
+    async function goBack() {
+        container.querySelector<HTMLElement>('.nearby-back')!.click();
+        await vi.waitFor(() => expect(closed).toBe(true), { timeout: 1500 });
+        closeSearch();
+    }
+
+    /** The next search shows the rooms, and the host is asked nothing that the visitor did not choose. */
+    async function expectFreshSearch() {
+        await openSearch();
+        await see('Green sofa');
+        expect([...asked.values()]).not.toContain('pending');
+    }
+
+    it('withdraws the request by going back while waiting for the host', async () => {
+        await ask();
+        await see('Waiting for the host…');
         await goBack();
-        await act(() => vi.advanceTimersByTimeAsync(1000));
-        expect(closed).toBe(true);
-        expect(forgotten).toBe(false);
+        expect([...asked.values()]).toEqual(['cancelled']);
+        await expectFreshSearch();
     });
 
-    it('leaves when the withdrawal fails, and keeps the request to check later', async () => {
-        cancel.mockRejectedValue(new Error('offline'));
+    it('withdraws the request by going back before the server has answered it', async () => {
+        network = 'silent';
+        await ask();
+        await vi.waitFor(() => expect([...asked.values()]).toEqual(['pending']));
+        await see('Sending your request…');
         await goBack();
-        expect(closed).toBe(true);
-        expect(forgotten).toBe(false);
+        expect([...asked.values()]).toEqual(['cancelled']);
+        await expectFreshSearch();
+    });
+
+    it('withdraws the request by going back after its answer was lost', async () => {
+        network = 'answers lost';
+        await ask();
+        await see('Couldn’t confirm your request.');
+        await goBack();
+        expect([...asked.values()]).toEqual(['cancelled']);
+        await expectFreshSearch();
+    });
+
+    it('does not ask again in the next search when the visitor went back without a connection', async () => {
+        network = 'down';
+        await ask();
+        await see('Couldn’t confirm your request.');
+        await goBack();
+        network = 'up';
+        await expectFreshSearch();
+    });
+
+    it('leaves within a second when the server does not answer, and withdraws in the next search', async () => {
+        await ask();
+        await see('Waiting for the host…');
+        network = 'silent';
+        await goBack();
+        expect([...asked.values()]).toEqual(['pending']);
+        await expectFreshSearch();
+        expect([...asked.values()]).toEqual(['cancelled']);
     });
 
     it('says that an ended request can be asked again while the room is listed', async () => {
-        await act(async () => decide({ status: 'unavailable' }, undefined));
-        await vi.waitFor(() => expect(container.textContent).toContain('Your request has ended.'));
+        await ask();
+        await see('Waiting for the host…');
+        asked.set([...asked.keys()][0], 'unavailable');
+        await vi.waitFor(() => expect(container.textContent).toContain('Your request has ended.'), { timeout: 4000 });
         expect(container.textContent).toContain('If the table is in the list, you can ask again.');
         expect(container.textContent).toContain('host’s link');
     });
