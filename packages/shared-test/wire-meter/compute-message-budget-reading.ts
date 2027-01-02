@@ -1,5 +1,5 @@
 import { computeReceivedPerMessage } from './compute-received-per-message.ts';
-import type { WireFigures } from './compute-wire-figures.ts';
+import type { WireDirectionFigures, WireFigures } from './compute-wire-figures.ts';
 import { isCountWhole, type WireBudgetReading } from './wire-budget-reading.ts';
 import type { MessageBudgetUnit } from './wire-budgets.ts';
 
@@ -33,9 +33,16 @@ export function computeMessageBudgetReading(
             otherDeflatedBytesPerSecond: (captured.deflated - messageCount * (bytesPerMessage?.alone ?? 0)) / seconds
         },
         unitsPerSecondByMember: [unitsPerSecond],
-        refusal: isCountWhole(connectionByteLength, captured.deflated, MINIMUM_COUNTED_SHARE)
-            ? undefined
-            : `the connection counted ${connectionByteLength} B and its frames compress to ${captured.deflated} B`,
+        refusal: computeRefusal(captured, connectionByteLength),
         refusalToPass: undefined
     };
+}
+
+function computeRefusal(captured: WireDirectionFigures['captured'], connectionByteLength: number): string | undefined {
+    if (!(captured.plain > 0)) {
+        return `the browser recorded ${captured.plain} B of frames before compression`;
+    }
+    return isCountWhole(connectionByteLength, captured.deflated, MINIMUM_COUNTED_SHARE)
+        ? undefined
+        : `the connection counted ${connectionByteLength} B and its frames compress to ${captured.deflated} B`;
 }
