@@ -146,8 +146,8 @@ RW28, RW32). It measures each budget's workload three times on servers of its ow
 
 **Grumpy Town.** The moving Town window without the window of standing still.
 
-- A run is not measured when fewer than 7 or more than 15 match frames came a second, or when the proxy counted more than
-  3% less than the recorded frames compress to. The same traffic reads higher at a slower pace, and below 7 a second the
+- A run is not measured when fewer than 7 or more than 15 match frames came a second, when the proxy counted more than
+  3% less than the recorded frames compress to, or when no bytes before compression were recorded. The same traffic reads higher at a slower pace, and below 7 a second the
   traffic the limit was set for could pass it by itself.
 - Too many match frames would be a false pass: when RTC fails, the live poses go over the WebSocket too, and the many small
   frames lower the bytes a frame. On 2026-12-28 that took a fifth off.
@@ -160,8 +160,7 @@ RW28, RW32). It measures each budget's workload three times on servers of its ow
 - The limit of 460 B was set before the slim form, 5% above the highest of 33 runs (410 to 437 B). It now stands 21% above the highest, so a
   setback of less than about 80 B a frame does not show. Then, on 2026-12-31, the same traffic read 558 to 583 B without PR 1474 and
   459.5 to 470 B without PR 1574. Seven of those last nine runs, at least two of each check's three, were above the limit; the two
-  others had 11.1 and 12.3 frames a second. So one run can miss a setback that small from about 11 a second on. At the slower
-  paces of GitHub's machines it should show better, which was not measured.
+  others had 11.1 and 12.3 frames a second. Losing PR 1574 again, about 45 B, would probably not show now (Derived).
 - Before compression twelve runs had 5,625 to 5,689 B since every message is in its slim form (2027-01-01 and 02), and fifteen had 8,346 to
   8,451 B before that. The pace hardly moves it: everything else is at most 1,366 B a second, so about 5,760 B at 7 a second (Derived).
 - Without the 20 s of standing still first, the window lies earlier in the round, and the same traffic read about 20 B a frame
@@ -183,7 +182,7 @@ second for 60 s, 15 s after the last one joined. They reach the API over TLS and
   or three times in a window; one more adds 1 to 3% to its figures, so both members with three read about 2,080 B and
   7,180 B.
 - A run is not measured unless both members were there, every room renewal's answer listed two sessions, every answer came whole
-  over HTTP/2, a preflight came for each renewal, each member renewed 0.75 to 1.05 times a second, and the proxy counted at least
+  over HTTP/2, a preflight came for each renewal, each member renewed 0.75 to 1.05 times a second, the answers' bytes before compression were recorded, and the proxy counted at least
   97% of the HTTP bytes and 75% of the WebSocket bytes expected from what the browser received.
 - A change that saves preflights must also change "a preflight came for each renewal", or its saving reads "not measured".
 - When a renewal's answer came uncompressed, or the WebSocket did not compress, a run is never within: it is exceeded if it is

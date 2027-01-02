@@ -84,9 +84,8 @@ function computeRefusal(member: WireMemberFigures, memberCount: number): string 
 function computeCountRefusal(
     { directions, exchanges, http, httpConnectionBytes }: WireMemberFigures
 ): string | undefined {
-    const framePlainBytes = directions.received.captured.plain;
-    if (!(framePlainBytes > 0 && exchanges.plainReceivedBytes > 0)) {
-        return `the browser recorded ${framePlainBytes} B of frames and ${exchanges.plainReceivedBytes} B of answers before compression`;
+    if (!(exchanges.plainReceivedBytes > 0)) {
+        return `the browser recorded ${exchanges.plainReceivedBytes} B of answers before compression`;
     }
     const httpBytes = httpConnectionBytes?.received ?? NaN;
     const expectedHttpBytes = http.receivedBytes + UNTOLD_HTTP_BYTES_PER_EXCHANGE * exchanges.count;

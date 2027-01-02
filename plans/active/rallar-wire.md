@@ -9,7 +9,7 @@ did nothing still received about 10 KiB/s of presence and state bookkeeping in t
 presence policy renews every second.
 
 On `main` on 2027-01-02 (03e2817e6e) a moving guest receives 3.8 to 4.2 KiB/s on the wire, 366 to 374 B
-a match frame, and a member of an idle room of two 1.9 KiB/s with HTTP, 2,076 to 2,082 B a renewal
+a match frame, and a member of an idle room of two 1.9 KiB/s with HTTP, 2,069 to 2,086 B a renewal
 (Measured, the budgets' own runs). Every message goes out in its slim form (PR 1656).
 
 **Rallar Wire** is the platform's promise about that cost: every Rallar product keeps the bytes it
@@ -400,7 +400,7 @@ wire and RW32 the same row before compression. The other traffic rows are provis
 
 Both idle rows are for a two-member room. The Grumpy Town row's budget before compression is what the
 platform alone reaches (RW5). Since RW30 that is the slim form: 5,625 to 5,689 B a match frame
-(Measured, twelve runs, here and on GitHub's machines), where it was 8,350 to 8,430 B. RW32 sets 6,000 B.
+(Measured, twelve runs, here and on GitHub's machines), where it was 8,346 to 8,451 B. RW32 sets 6,000 B.
 
 ## Next two slices
 
@@ -435,7 +435,7 @@ platform alone reaches (RW5). Since RW30 that is the slim form: 5,625 to 5,689 B
    tab from before release 1 must be reloaded, an installed Fjordfall closed and opened again, and no page or server goes back behind
    59d6e29a14.
    - Measured with the budgets' own runs, before and after: a moving Town guest receives 365 to 379 B a match frame instead of 414 to 426,
-     limit 460. An idle room gains nothing: 2,076 to 2,086 B a renewal, limit 2,250.
+     limit 460. An idle room gains nothing: 2,069 to 2,086 B a renewal, limit 2,250.
    - Measured on an earlier head, which still chose a form for each connection: a Town host sends 216 to 222 B a match frame instead of
      285 to 286, and a small note's envelope is 670 characters instead of 1,194.
    - The same figures were to be taken on the live servers too. Dropped, so the hosted bytes stay not
