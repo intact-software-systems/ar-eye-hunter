@@ -1,3 +1,8 @@
+import {
+    toPlayerTurnAlertsSelector,
+    toRoomTurnAlertsSelector,
+    type RoomTurnAlertsSelector
+} from '../../../room-move-lists/turn-alerts/room-turn-alert-storage.ts';
 import type { GroupMutationCommand } from '../group-mutation-contracts.ts';
 import {
     isGroupAdmissionDecisionOperation,
@@ -87,16 +92,38 @@ export function readsAcceptedLayoutRow(command: GroupMutationCommand): boolean {
 
 /**
  * The target's publication-grant row is read exactly by the grant commands, which rewrite it, by the departures,
- * which delete it in their own batch (D485): a remove, a ban, or an upsert out of active, a leave among them, by a
- * create, whose creator's row may survive an expired incarnation (D494), and by a subscribe, which needs effective
- * subscribe. Join, admission, unban and role changes never consult it.
+ * which delete it in their own batch (D485): a remove, a ban, or an upsert out of active, a leave among them, and by a
+ * subscribe, which needs effective subscribe. Create, join, admission, unban and role changes never consult it.
  */
 export function readsTargetPublicationGrant(command: GroupMutationCommand): boolean {
-    return command.operation === 'createGroup' ||
-        command.operation === 'subscribeGroupTopic' ||
+    return command.operation === 'subscribeGroupTopic' ||
         command.operation === 'grantGroupPublication' ||
         command.operation === 'revokeGroupPublication' ||
-        command.operation === 'removeGroupMember' ||
+        isMemberDeparture(command);
+}
+
+/**
+ * The turn alert rows are deleted in the batch that ends them: the target's with its departure, and every player's with
+ * the room, because nothing visits the rows of a room without retention again. Null for every other command.
+ */
+export function resolveEndedTurnAlertsSelector(
+    command: GroupMutationCommand
+): RoomTurnAlertsSelector | null {
+    if (isMemberDeparture(command)) {
+        return toPlayerTurnAlertsSelector(command.aggregateRef, command.targetPrincipalId);
+    }
+    const endsGroup = command.operation === 'updateGroup' && command.input.status !== null &&
+        command.input.status !== 'active';
+    return endsGroup ? toRoomTurnAlertsSelector(command.aggregateRef) : null;
+}
+
+type MemberDepartureCommand = Extract<
+    GroupMutationCommand,
+    { operation: 'removeGroupMember' | 'banGroupMember' | 'upsertMember'; }
+>;
+
+function isMemberDeparture(command: GroupMutationCommand): command is MemberDepartureCommand {
+    return command.operation === 'removeGroupMember' ||
         command.operation === 'banGroupMember' ||
         (command.operation === 'upsertMember' && command.input.status !== 'active');
 }

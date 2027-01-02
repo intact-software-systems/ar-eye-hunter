@@ -12,7 +12,11 @@ import {
 } from './al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from './al-admission-work-backend.ts';
 import type { ALRuntimeStoreRetentionConfig } from './ALStoreRetention.ts';
-import { DEFAULT_AL_REPOSITORY_TTL_MS, normalizeALRuntimeStoreRetention } from './ALStoreRetention.ts';
+import {
+    DEFAULT_AL_REPOSITORY_TTL_MS,
+    DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS,
+    normalizeALRuntimeStoreRetention
+} from './ALStoreRetention.ts';
 import type { ALCheckpointWriter } from './checkpoint/al-checkpoint-writer.ts';
 import { ALCheckpoint, type ALCheckpointStorage } from './checkpoint/al-checkpoint.ts';
 import type { ALInboundDeliveredMarkersReport } from './inbound/admission/evict-al-inbound-delivered-markers-past-cap.ts';
@@ -27,6 +31,7 @@ import type {
     ALInboundRuntimeStores,
     ALVolatileInboundRuntimeStores
 } from './inbound/al-inbound-message-runtime.ts';
+import { ALNewestLiveValues } from './inbound/live-value/al-newest-live-values.ts';
 import { IndexedDbAdmissionBackend } from './indexed-db-admission-backend.ts';
 import {
     AL_ADMISSION_SCHEMA_ID,
@@ -426,7 +431,8 @@ export function createVolatileALInboundRuntimeStores(
             backend.evictExpired();
             evictTerminalVolatileInboundMessages(backend, admissionStore.namespace);
         },
-        budget
+        budget,
+        newestLiveValues: new ALNewestLiveValues(input.supersedenceTrackTtlMs)
     };
 }
 
@@ -514,7 +520,7 @@ function toDefaultInMemoryInput(
         // A receiver remembers a track at least as long as its sender keeps the head, or a silence past it reads as
         // a gap the sender can no longer repair.
         orderingTrackTtlMs: options.orderingTrackTtlMs ?? DEFAULT_AL_REPOSITORY_TTL_MS,
-        supersedenceTrackTtlMs: options.supersedenceTrackTtlMs ?? 5 * 60_000,
+        supersedenceTrackTtlMs: options.supersedenceTrackTtlMs ?? DEFAULT_AL_SUPERSEDENCE_TRACK_TTL_MS,
         retention: options.retention,
         maxOrderingTracks: options.maxOrderingTracks,
         reportOrderingTracks: options.reportOrderingTracks,

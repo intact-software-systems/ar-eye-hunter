@@ -99,6 +99,25 @@ function createPositionFrame(seq: number): ALMessage {
     });
 }
 
+/** Value `n` of one stream of a live channel, `n` milliseconds newer than value 0. */
+function createLiveValue(n: number): ALMessage {
+    return newALMulticastMessage({
+        createdAtEpochMs: Date.now() + n,
+        senderId: 'a',
+        route: { topicId: 'position', resourceId: `value-${n}`, contextId: 'room' },
+        groupRef: ORIGIN_ROOM,
+        typeId: FRAME_TYPE_ID,
+        resource: { n },
+        options: {
+            reliability: 'best-effort',
+            ack: 'none',
+            ttlMs: 30_000,
+            minSnapshotVersion: CURRENT.groupRevision,
+            qos: { durability: { algo: 'volatile' }, supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'player' } } }
+        }
+    });
+}
+
 const NEED = toRtcRouteNeed(ORIGIN_ROOM, { layoutVersion: LAYOUT_VERSION, neededForMs: 5_000 });
 
 const toSeqs = (messages: readonly ALMessage[]): readonly (number | undefined)[] => messages.filter(isFrame).map((message) => message.ordering?.seq);
@@ -190,6 +209,23 @@ describe('the route a page holds while the layout its room names has not arrived
         expect(toSeqs(page.readSent('d'))).toEqual([1, 2, 3]);
         expect(toSeqs(page.readSent('g')).at(-1)).toBe(3);
         expect(new Set(toSeqs(page.readSent('g'))).size).toBe(toSeqs(page.readSent('g')).length);
+    });
+
+    it('catches such a page up on the newest value of a live channel, and sends and shows none twice', async () => {
+        const frames = await createOriginFrames([1, 2, 3].map(createLiveValue));
+        const page = await openPageBetweenLayouts({ held: BEFORE_G, named: WITH_G, openPeerIds: ['a', 'd'] });
+        const readNames = (messages: readonly ALMessage[]): readonly string[] => messages.filter(isFrame).map(readResourceId);
+
+        await receiveEach(page, frames, 'a');
+        const before = { shown: readNames(page.delivered), d: readNames(page.readSent('d')) };
+        await receiveNamedLayout(page, WITH_G);
+        await page.openPeer('g');
+        await settle();
+
+        const all = ['value-1', 'value-2', 'value-3'];
+        expect(before).toEqual({ shown: all, d: all });
+        expect({ shown: readNames(page.delivered), d: readNames(page.readSent('d')) }).toEqual(before);
+        expect(readNames(page.readSent('g'))).toEqual(['value-3']);
     });
 
     it('stays while the room names one layout after another, and the first that arrives takes its place', async () => {

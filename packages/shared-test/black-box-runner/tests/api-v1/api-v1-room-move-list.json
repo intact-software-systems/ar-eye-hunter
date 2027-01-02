@@ -1,5 +1,5 @@
 {
-  "description": "No-browser API-v1 shared move list with two players. The server seats both from their presence and numbers and times each move; a stale number, other rules, a running list and a move after the end each get their own refusal code. A retried move returns its first receipt. One report leaves the result unconfirmed, equal reports agree, and a new list then replaces the finished one. A deal gives each seat a share that only it can read; a retried deal leaves it as it was, both seats pass a value, and a move's claim about a share is checked. A room that is no court of an event also opens a list under any id while one of its players is away.",
+  "description": "No-browser API-v1 shared move list with two players. The server seats both from their presence and numbers and times each move; a stale number, other rules, a running list and a move after the end each get their own refusal code. So does a move that asks to alert the mover's own seat; one that names the other seat is accepted, also on this server, which has no Web Push key and therefore answers a turn alert request as unavailable. A retried move returns its first receipt. One report leaves the result unconfirmed, equal reports agree, and a new list then replaces the finished one. A deal gives each seat a share that only it can read; a retried deal leaves it as it was, both seats pass a value, and a move's claim about a share is checked. A room that is no court of an event also opens a list under any id while one of its players is away.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -479,6 +479,37 @@
       }
     },
     {
+      "name": "aMoveCannotAlertItsOwnSeat",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/requests/movelist-append-alerts-itself-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "append",
+          "listId": "list-one-{runId}",
+          "expectedNumber": 2,
+          "value": {
+            "step": "second"
+          },
+          "alertSeats": [
+            2
+          ]
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "refused",
+          "code": "alert-seat-invalid"
+        }
+      }
+    },
+    {
       "name": "playerBAppendsTheSecondMove",
       "type": "http",
       "connection": "api",
@@ -495,7 +526,10 @@
           "expectedNumber": 2,
           "value": {
             "step": "second"
-          }
+          },
+          "alertSeats": [
+            1
+          ]
         }
       },
       "expect": {
@@ -509,6 +543,31 @@
               "step": "second"
             }
           }
+        }
+      }
+    },
+    {
+      "name": "turnAlertsAreUnavailableWithoutAWebPushKey",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/move-list/turn-alerts/requests/movelist-disable-turn-alerts-{runId}",
+        "headers": {
+          "Authorization": "{playerbAuthHeader}",
+          "x-client-id": "{playerbClientId}"
+        },
+        "body": {
+          "action": "disable",
+          "endpoint": "https://web.push.apple.com/black-box"
+        }
+      },
+      "expect": {
+        "status": 503,
+        "body": {
+          "type": "api-mutation-failure",
+          "status": 503,
+          "code": "turn-alerts-unavailable"
         }
       }
     },

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
 import { decodeMatchWire, startTownMatch } from './match-browser.ts';
+import { installGrumpyTownRtcTrial } from './match-rtc-browser.ts';
 
 interface LocalMotionSample {
     readonly at: number;
@@ -32,10 +33,16 @@ test('local movement and dash stay responsive while live poses lead checkpoint a
             }
         });
     });
+    const delayDirectCheckpoints = (delayMs: number) =>
+        guest.evaluate((value) => {
+            window.__grumpyTownRtcTrial.checkpointDelayMs = value;
+        }, delayMs);
+    await guest.addInitScript(installGrumpyTownRtcTrial);
     try {
         await startTownMatch([host, guest]);
         await expect(guest.locator('#online-game')).toHaveAttribute('data-pose-transport', 'rtc', { timeout: 10000 });
         delayCheckpoints = true;
+        await delayDirectCheckpoints(200);
         await guest.keyboard.down('KeyD');
         const samples = await guest.locator('#online-game').evaluate((root) =>
             new Promise<LocalMotionSample[]>((resolve) => {
@@ -71,6 +78,7 @@ test('local movement and dash stay responsive while live poses lead checkpoint a
         await expect(guest.getByRole('button', { name: 'Dash and drop', exact: true })).toBeDisabled();
         await expect(guest.locator('#dash')).toContainText('WAIT');
         delayCheckpoints = false;
+        await delayDirectCheckpoints(0);
         await expect(guest.locator('#online-game')).toHaveAttribute('data-pranks', '1');
         await expect(guest.getByRole('button', { name: 'Dash and drop', exact: true })).toBeEnabled({ timeout: 5000 });
         await guest.getByRole('button', { name: 'Dash and drop', exact: true }).tap();

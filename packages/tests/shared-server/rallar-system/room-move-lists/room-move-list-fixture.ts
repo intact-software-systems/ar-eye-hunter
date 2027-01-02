@@ -5,6 +5,7 @@ import { GroupRetentionService } from '@shared-server/rallar-system/group-state/
 import type { RoomMoveListCommand } from '@shared-server/rallar-system/room-move-lists/room-move-list-command.ts';
 import { RoomMoveListRepository } from '@shared-server/rallar-system/room-move-lists/room-move-list-repository.ts';
 import { RoomMoveListService } from '@shared-server/rallar-system/room-move-lists/room-move-list-service.ts';
+import { RoomTurnAlertRepository } from '@shared-server/rallar-system/room-move-lists/turn-alerts/room-turn-alert-repository.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
@@ -25,12 +26,15 @@ import { storeCourtEvent } from '../room-events/store-court-event.ts';
 
 export const MOVE_LIST_ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 
+export const SESSION_LEASE_MS = 60_000;
+
 /** One stored room. Principals join in the given order; each has one live session of the same name. */
 export class RoomMoveListFixture {
     readonly storage: ResourceInboxTestStorage;
     readonly runtime: PSqlRuntimeStateRepository;
     readonly groups: GroupStateRepository;
     readonly moveLists: RoomMoveListRepository;
+    readonly turnAlerts: RoomTurnAlertRepository;
     readonly queue: SqlServerAppInboxTestRuntime;
     readonly service: RoomMoveListService;
     /** Every draw of a shuffle. */
@@ -42,11 +46,13 @@ export class RoomMoveListFixture {
         this.runtime = new PSqlRuntimeStateRepository(storage.sql);
         this.groups = new GroupStateRepository(this.runtime, new PSqlGroupStateEventRepository(storage.sql));
         this.moveLists = new RoomMoveListRepository(this.runtime);
+        this.turnAlerts = new RoomTurnAlertRepository(this.runtime);
         this.queue = createSqlServerAppInbox({ database: storage.sql, nowEpochMs: Date.now });
         this.service = new RoomMoveListService({
             appInbox: this.queue.inbox,
             groups: this.groups,
             moveLists: this.moveLists,
+            turnAlerts: this.turnAlerts,
             nowEpochMs: Date.now,
             random: () => this.draw()
         }, { serviceId: 'move-list-test', finishedRetentionMs: 60_000 });
@@ -80,15 +86,33 @@ export class RoomMoveListFixture {
         }
     }
 
-    /** Puts the stored session of this principal back, or ends it. */
+    /** Renews the stored session of this principal as a heartbeat does, or ends it. */
     async setPresent(sessionId: string, present: boolean): Promise<void> {
-        const session = await this.groups.findPresenceSession({ ...MOVE_LIST_ROOM, sessionId });
-        await this.groups.putPresenceSession({ ...session!, expiresAtEpochMs: Date.now() + (present ? 60_000 : -1) });
+        const session = (await this.groups.findPresenceSession({ ...MOVE_LIST_ROOM, sessionId }))!;
+        const now = Date.now();
+        await this.groups.putPresenceSession(
+            present
+                ? { ...session, lastHeartbeatAtEpochMs: now, expiresAtEpochMs: now + SESSION_LEASE_MS }
+                : { ...session, expiresAtEpochMs: now - 1 }
+        );
+    }
+
+    /** The player's browser comes back as another session, and nothing ends the earlier one. */
+    async reconnect(principalId: string, sessionId: string): Promise<void> {
+        const session = (await this.groups.findPresenceSession({ ...MOVE_LIST_ROOM, sessionId: principalId }))!;
+        const { entry, value: admission } = (await this.groups.findPresenceAdmissionEntry({ ...MOVE_LIST_ROOM, principalId }))!;
+        const now = Date.now();
+        const generation = { sessionId, generationId: `generation-${sessionId}`, generationVersion: now, connectedAtEpochMs: now };
+        await this.groups.putPresenceSession({ ...session, ...generation, lastHeartbeatAtEpochMs: now, expiresAtEpochMs: now + SESSION_LEASE_MS });
+        await this.groups.updatePresenceAdmission(
+            { ...admission, admittedSessions: [...admission.admittedSessions, generation], updatedAtEpochMs: now },
+            entry.revision
+        );
     }
 
     private async admitSession(session: GroupPresenceSession): Promise<void> {
         const { sessionId, generationId, generationVersion, connectedAtEpochMs, principalId } = session;
-        await this.groups.putPresenceSession({ ...session, expiresAtEpochMs: Date.now() + 60_000 });
+        await this.groups.putPresenceSession({ ...session, lastHeartbeatAtEpochMs: Date.now(), expiresAtEpochMs: Date.now() + SESSION_LEASE_MS });
         await this.groups.insertPresenceAdmission({
             ...MOVE_LIST_ROOM,
             principalId,

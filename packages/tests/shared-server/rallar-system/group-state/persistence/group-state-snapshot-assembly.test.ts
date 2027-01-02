@@ -93,20 +93,7 @@ describe('GroupStateRepository persistence', () => {
                         applicationId: ref.applicationId,
                         workspaceId: ref.workspaceId
                     }),
-                () => groupRepository.readSnapshot(ref),
-                () =>
-                    groupRepository.listSnapshots({
-                        applicationId: ref.applicationId,
-                        workspaceId: ref.workspaceId
-                    }),
-                () =>
-                    groupRepository.listSnapshotsPage(
-                        {
-                            applicationId: ref.applicationId,
-                            workspaceId: ref.workspaceId
-                        },
-                        { limit: 10 }
-                    )
+                () => groupRepository.readSnapshot(ref)
             ]
         ) {
             await expect(read()).rejects.toMatchObject({
@@ -164,20 +151,7 @@ describe('GroupStateRepository persistence', () => {
                 () => sessionRepository.listPresenceSessions(ref),
                 () => sessionRepository.listPresenceSessionEntries(ref),
                 () => sessionRepository.listAllPresenceSessions(),
-                () => sessionRepository.readSnapshot(ref),
-                () =>
-                    sessionRepository.listSnapshots({
-                        applicationId: ref.applicationId,
-                        workspaceId: ref.workspaceId
-                    }),
-                () =>
-                    sessionRepository.listSnapshotsPage(
-                        {
-                            applicationId: ref.applicationId,
-                            workspaceId: ref.workspaceId
-                        },
-                        { limit: 10 }
-                    )
+                () => sessionRepository.readSnapshot(ref)
             ]
         ) {
             await expect(read()).rejects.toMatchObject({
@@ -199,20 +173,7 @@ describe('GroupStateRepository persistence', () => {
                     () => repository.findMemberEntry({ ...ref, principalId: 'alice' }),
                     () => repository.listMembers(ref),
                     () => repository.listMemberEntries(ref),
-                    () => repository.readSnapshot(ref),
-                    () =>
-                        repository.listSnapshots({
-                            applicationId: ref.applicationId,
-                            workspaceId: ref.workspaceId
-                        }),
-                    () =>
-                        repository.listSnapshotsPage(
-                            {
-                                applicationId: ref.applicationId,
-                                workspaceId: ref.workspaceId
-                            },
-                            { limit: 10 }
-                        )
+                    () => repository.readSnapshot(ref)
                 ]
             },
             {
@@ -247,20 +208,7 @@ describe('GroupStateRepository persistence', () => {
                 },
                 reads: (repository: GroupStateRepository) => [
                     () => repository.findPresenceSummaryEntry(ref),
-                    () => repository.readSnapshot(ref),
-                    () =>
-                        repository.listSnapshots({
-                            applicationId: ref.applicationId,
-                            workspaceId: ref.workspaceId
-                        }),
-                    () =>
-                        repository.listSnapshotsPage(
-                            {
-                                applicationId: ref.applicationId,
-                                workspaceId: ref.workspaceId
-                            },
-                            { limit: 10 }
-                        )
+                    () => repository.readSnapshot(ref)
                 ]
             }
         ];
@@ -316,12 +264,7 @@ describe('GroupStateRepository persistence', () => {
             }
         );
 
-        await expect(
-            repository.listSnapshots({
-                applicationId: ref.applicationId,
-                workspaceId: ref.workspaceId
-            })
-        ).rejects.toMatchObject({
+        await expect(repository.readSnapshot(ref)).rejects.toMatchObject({
             code: 'group-state-repository-invariant-corruption'
         });
     });
@@ -352,12 +295,10 @@ describe('GroupStateRepository persistence', () => {
         await seedGrantRoom(runtime);
         await writeGrantRow(runtime, 'zed', { 'room.feed': { publish: true, subscribe: true } });
 
-        for (const read of snapshotReads(createTestGroupStateRepository(runtime))) {
-            await expect(read()).rejects.toMatchObject({
-                code: 'group-state-repository-invariant-corruption',
-                storageKey: groupStateGroupStorageKey(groupRef(GRANT_ROOM))
-            });
-        }
+        await expect(createTestGroupStateRepository(runtime).readSnapshot(groupRef(GRANT_ROOM))).rejects.toMatchObject({
+            code: 'group-state-repository-invariant-corruption',
+            storageKey: groupStateGroupStorageKey(groupRef(GRANT_ROOM))
+        });
     });
 });
 

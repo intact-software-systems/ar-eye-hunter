@@ -293,7 +293,8 @@ error is rethrown.
 previous current room, so use it when multi-room membership is intentional.
 Object input can include `groupId`, `displayName`, `description`, `joinMode`,
 `directoryListing`, `maxMembers`, `maxSpectators`, `maxSessionsPerMember`, `metadata`, `expiresAtEpochMs`,
-`purgeAfterEpochMs`, and `lifecyclePolicy`. A `displayName` holds at most 256 characters, a
+`purgeAfterEpochMs`, and `lifecyclePolicy`. `purgeAfterEpochMs` must be in the future; from then on the
+room is not found, its data is deleted, and its `groupId` cannot be used again. A `displayName` holds at most 256 characters, a
 `description` 4,096, and a `groupId` or a `slug` given in an update 128. `joinMode` is one of `open`,
 `invite-only`, or `code`. `lifecyclePolicy` is the sparse `GroupLifecyclePolicyInput`
 described in `docs/rallar-group-formation-architecture.md`; omitting it creates the
@@ -1905,6 +1906,32 @@ per opportunity, it does not promise delivered history. When the connect
 closes or the session ends, each staged value ends `failed` with
 `failure: { kind: 'skipped', reason: 'disposed' }`.
 
+**A `live` listener can be called again before its earlier call has ended.** A
+page hands each live value to the listeners as it arrives, over `ws` and `rtc`
+alike, and waits for none of them (D1527): no slow listener of any message holds
+a live value up. Listeners are still given each value once, and never one older
+than a value of its stream they were given before. A value that waited for a
+listener is given once the turn that registered the listener ends, so listeners
+registered together all get it. A live value can reach a listener before
+another message that was sent earlier; put the round or epoch in the value. A listener that only stores or shows the value needs no change.
+One that waits for something checks afterwards that it still has the newest value:
+
+```ts
+const newest = new Map<string, unknown>();
+
+poses.onRtc(async (pose, message) => {
+    const stream = `${message.senderId}/${message.resourceId}`;
+    newest.set(stream, pose);
+    const model = await loadModel(pose);
+    if (newest.get(stream) === pose) {
+        show(stream, model);
+    }
+});
+```
+
+With `ordering: 'edge'` the page still gives each stream's values to the listeners
+one at a time.
+
 **Choosing `ttlMs` for `live` values, and hearing that nobody keeps them.**
 Set `ttlMs`, on each send, to the greatest age at which a value is still worth
 showing. A receiver refuses an older one, so a lifetime shorter than the way to
@@ -2948,7 +2975,8 @@ over either carrier. The listener's `payload` is the application's own.
 - Messages are handed over one at a time: an async listener finishes before any
   listener is given the stream's next message. Another stream's turn does not
   wait for it. A listener that never settles stops its own stream and, like a
-  listener of any channel, the deliveries of the carrier its message came over.
+  listener of any channel that is not `live`, the deliveries of the carrier its
+  message came over. On a `live` channel it stops its own stream only.
 
 **What it does not promise.**
 
@@ -4131,6 +4159,15 @@ recipient means no send, a failed RTC send leaves every recipient to WS, a
 the call. The result names `rtcPeerIds`, the recipients whose lane accepted the
 payload (a local send result, not a receipt), `wsPeerIds`, and the WS copy's
 handle `ws`. A receiver registers on both carriers and deduplicates.
+
+`sendRoomRealtimeAndWs(channels, input)` takes the same input and sends both
+copies at once: the RTC copy as above, and the WS copy to every named recipient,
+whatever its RTC lane answers. Neither waits for the other. An RTC lane accepts
+what a dead link never delivers, so use this for what a recipient must get, and
+the top-up for a stream whose next value makes up for a lost one. The server
+carries as many messages as without RTC. It resolves with the WS copy's handle,
+or `undefined` when no recipient is named or the `signal` is aborted; a failed
+RTC send is no failure, and a WS send that throws rejects the call.
 
 ### Rallar Motion
 

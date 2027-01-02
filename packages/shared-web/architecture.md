@@ -118,6 +118,9 @@ runtime directly, with no duplicate browser-root context layer.
   then one best-effort WS copy, scoped to the room, to each named recipient
   whose RTC lane did not accept it. A channel's own fallback decides per message, so
   live room traffic that must reach a peer without RTC uses this top-up.
+  `sendRoomRealtimeAndWs(channels, input)` sends both copies at once, the WS copy
+  to every named recipient, for what must also arrive when a link is dead or the
+  server slow.
 - Low-level `rallar.rtc.*`, `rallar.realtime.sendJson`, and
   `rallar.messages.*` remain stable advanced surfaces for diagnostics,
   black-box testing, targeted peer sends, and custom transports. Room RTC waits
@@ -171,7 +174,7 @@ Sizes measured on 2026-12-25:
 
 | Entry                           |   Minified |      Gzip |    Brotli |      Budget |
 | ------------------------------- | ---------: | --------: | --------: | ----------: |
-| `browser/rallar.ts`             | 1743.4 KiB | 468.1 KiB | 376.4 KiB | < 390.0 KiB |
+| `browser/rallar.ts`             | 1743.4 KiB | 468.1 KiB | 376.4 KiB | < 391.0 KiB |
 | `browser/rallar-core.ts`        |    6.5 KiB |   2.4 KiB |   2.1 KiB | < 100.0 KiB |
 | `browser/rallar-realtime.ts`    |    7.5 KiB |   2.9 KiB |   2.6 KiB | < 100.0 KiB |
 | `browser/rallar-data.ts`        |   34.7 KiB |   9.1 KiB |   8.2 KiB |  < 20.0 KiB |

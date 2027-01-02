@@ -30,6 +30,7 @@ import { DirectMessageRoomCheck } from '@shared-server/rallar-system/communicati
 import { installFastMessageDelivery } from '@shared-server/rallar-system/communication/install-fast-message-delivery.ts';
 import { installRtcSignalDelivery } from '@shared-server/rallar-system/communication/install-rtc-signal-delivery.ts';
 import { GroupLobbyExpiry } from '@shared-server/rallar-system/group-state/lobby/group-lobby-expiry.ts';
+import { GROUPS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import type { GroupPolicyCapacityConfig } from '@shared-server/rallar-system/group-state/policy/group-membership-admission-policy.ts';
 import { startPresenceExpiryReconciliation } from '@shared-server/rallar-system/group-state/presence/reconcile-expired-group-presence.ts';
 import {
@@ -986,7 +987,7 @@ function startRuntimeStateExpiry(input: StartRuntimeStateExpiryInput): void {
             input.startupGeneration.startRuntimeStateExpiryEviction(() =>
                 new RuntimeStateExpiryWorker({
                     repository: new PSqlRuntimeStateRepository(input.database),
-                    excludedNamespaces: RTC_RTT_PROTECTED_RUNTIME_STATE_NAMESPACES
+                    excludedNamespaces: [...RTC_RTT_PROTECTED_RUNTIME_STATE_NAMESPACES, GROUPS_NAMESPACE]
                 })
             )
     }).catch((error) =>

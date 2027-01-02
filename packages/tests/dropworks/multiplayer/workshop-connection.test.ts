@@ -140,7 +140,6 @@ describe('Dropworks workshop connection', () => {
         const motion = {
             type: 'motion',
             protocol: WORKSHOP_PROTOCOL,
-            roomRef: room.roomRef,
             directorEpoch: 1,
             epoch: 1,
             number: 1,
@@ -271,7 +270,7 @@ describe('Dropworks workshop connection', () => {
         await openSeat(room, 'guest');
         const states = room.sent.filter((sent) => sent.from === 'host' && sent.packet.type === 'state');
         expect(states.length).toBeGreaterThan(0);
-        expect(states.every((sent) => sent.recipients?.includes('older-build') === false)).toBe(true);
+        expect(states.every((sent) => !sent.recipients.includes('older-build'))).toBe(true);
         expect(room.sent.filter((sent) => sent.packet.type === 'incompatible').map((sent) => sent.recipients))
             .toEqual([['older-build']]);
         expect(host.events.rounds.at(-1)?.hasIncompatiblePeers).toBe(true);

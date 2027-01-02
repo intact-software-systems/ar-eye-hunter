@@ -146,6 +146,7 @@ What happens at once:
 - The account, its devices, its friends and its personal documents are deleted, also its entry in the friends of others.
 - The username and the account id beside the player's edits in documents shared with others are replaced by `removed account`.
 - A code for a new password that was not used stops working.
+- The devices that told the player about a turn in a room are forgotten.
 - The player leaves the party, a search for a match and every room. A room the player owns goes to another member, first to one who helps to
   run it. When nobody can take it, it closes.
 - If a room's own rules let nobody leave now, the console names the room. Close it as described above.

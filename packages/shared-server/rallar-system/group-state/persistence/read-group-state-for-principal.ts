@@ -1,15 +1,12 @@
 import type { Group, GroupMember, GroupRef, GroupScope, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { VersionProbedReads } from '@shared/cache/store-backed/version-probed-read-through-cache.ts';
 
-import { resolveRuntimeStateReadBatchLiveValues } from '../../../runtime-state/read-batch/resolve-runtime-state-read-batch-live-values.ts';
 import type { RuntimeStateReadBatchSelector } from '../../../runtime-state/read-batch/runtime-state-read-batch.ts';
-import { toRuntimeStateReadBatchSelectedKey } from '../../../runtime-state/read-batch/to-runtime-state-read-batch-selected-key.ts';
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
-import type { RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
-import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
-import { StateSnapshotReadConflictError } from '../../state-events/state-snapshot-read-conflict-error.ts';
+import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import type { GroupStateCurrentSnapshotCache } from '../snapshot/group-state-current-snapshot-cache.ts';
 import type { GroupStateMembershipCache } from '../snapshot/group-state-membership-cache.ts';
+import type { ListedGroupReader } from '../snapshot/listed-group-reader.ts';
 import { canonicalStoredGroup } from './aggregate/group-aggregate-repository.ts';
 import {
     groupStateGroupStorageKey,
@@ -18,7 +15,7 @@ import {
 import {
     assertDecodedGroupScope,
     decodeStoredGroupStateKey,
-    toLiveGroupStateEntryValue
+    toGroupStateEntryValue
 } from './group-state-persistence-contracts.ts';
 import { GROUPS_NAMESPACE, MEMBERS_NAMESPACE } from './group-state-runtime-namespaces.ts';
 import { canonicalStoredMember } from './membership/group-membership-repository.ts';
@@ -38,6 +35,7 @@ interface PrincipalGroupSelectionInput {
 }
 
 export interface ReadGroupStateSnapshotsForPrincipalInput extends PrincipalGroupSelectionInput {
+    readonly listedGroups: Pick<ListedGroupReader, 'read'>;
     readonly readSnapshot: (ref: GroupRef) => Promise<GroupSnapshot | undefined>;
     readonly currentSnapshots: Pick<GroupStateCurrentSnapshotCache, 'readSnapshots'>;
 }
@@ -65,10 +63,14 @@ export interface GroupStatePrincipalMembershipList extends GroupStatePrincipalLi
     readonly memberships: readonly GroupStateMembership[];
 }
 
+/** Decodes one stored row: the list of snapshots leaves out a room it cannot read, the memberships fail. */
+type ReadPrincipalRow = <Row>(decodeRow: () => Row) => Promise<Row | undefined>;
+
 /** How a list reads its groups' current values together, and one group again from current authority. */
 interface PrincipalGroupValueReader<T extends GroupStateMembership> {
     readonly readCurrent: (refs: readonly GroupRef[]) => Promise<VersionProbedReads<T>>;
     readonly readAgain: (ref: GroupRef) => Promise<T | undefined>;
+    readonly readRow: ReadPrincipalRow;
 }
 
 /** The statements one list issued, accumulated as it reads. */
@@ -105,13 +107,14 @@ export async function readGroupStateMembershipsForPrincipal(
 function createCurrentSnapshotReader(
     input: ReadGroupStateSnapshotsForPrincipalInput
 ): PrincipalGroupValueReader<GroupSnapshot> {
-    const { currentSnapshots } = input;
+    const { currentSnapshots, listedGroups } = input;
     return {
         readCurrent: async (refs) => {
             const read = await currentSnapshots.readSnapshots(refs);
             return { values: read.snapshots, probes: read.probes, reads: read.reads };
         },
-        readAgain: input.readSnapshot
+        readAgain: async (ref) => await listedGroups.read(() => input.readSnapshot(ref)),
+        readRow: async (decodeRow) => await listedGroups.read(decodeRow)
     };
 }
 
@@ -121,13 +124,15 @@ function createMembershipReader(
     const readDirect = async (refs: readonly GroupRef[]) =>
         await readGroupStateMemberships(input.repository, refs, input.observedAtEpochMs);
     const readAgain = async (ref: GroupRef) => (await readDirect([ref]))[0];
+    const readRow = async <Row>(decodeRow: () => Row) => decodeRow();
     const { memberships } = input;
     if (memberships !== undefined) {
-        return { readCurrent: async (refs) => await memberships.readMemberships(refs), readAgain };
+        return { readCurrent: async (refs) => await memberships.readMemberships(refs), readAgain, readRow };
     }
     return {
         readCurrent: async (refs) => ({ values: await readDirect(refs), probes: 0, reads: refs.length === 0 ? 0 : 1 }),
-        readAgain
+        readAgain,
+        readRow
     };
 }
 
@@ -163,11 +168,11 @@ async function readCurrentPrincipalGroups<T extends GroupStateMembership>(
     reader: PrincipalGroupValueReader<T>,
     tally: PrincipalListTally
 ): Promise<PrincipalGroupReads<T>> {
-    const membersBefore = await readActivePrincipalMembers(input, tally);
+    const membersBefore = await readActivePrincipalMembers(input, reader.readRow, tally);
     const refs = membersBefore.map((member) => toGroupRef(member.value));
     const [current, after] = await Promise.all([
         reader.readCurrent(refs),
-        readPrincipalMembersAndGroups(input, refs, tally)
+        readPrincipalMembersAndGroups({ selection: input, refs, readRow: reader.readRow }, tally)
     ]);
     tally.statements += current.probes + current.reads;
     const readByGroupKey = new Map(membersBefore.map((member, index) => [
@@ -203,10 +208,11 @@ async function readGroupAgain<T extends GroupStateMembership>(
 
 async function readActivePrincipalMembers(
     input: PrincipalGroupSelectionInput,
+    readRow: ReadPrincipalRow,
     tally: PrincipalListTally
 ): Promise<readonly RuntimeStateEntryValue<GroupMember>[]> {
-    const [storedMembers] = await readLiveSelections(input.repository, [toPrincipalMembersSelector(input)], tally);
-    return toActivePrincipalMembers(storedMembers, input);
+    const [storedMembers] = await readLiveRows(input.repository, [toPrincipalMembersSelector(input)], tally);
+    return await toActivePrincipalMembers(storedMembers, input, readRow);
 }
 
 function toPrincipalMembersSelector(input: PrincipalGroupSelectionInput): RuntimeStateReadBatchSelector {
@@ -219,24 +225,33 @@ function toPrincipalMembersSelector(input: PrincipalGroupSelectionInput): Runtim
     };
 }
 
-function toActivePrincipalMembers(
-    storedMembers: readonly RuntimeStateEntryValue<JsonWireValue>[],
-    input: PrincipalGroupSelectionInput
-): readonly RuntimeStateEntryValue<GroupMember>[] {
-    return storedMembers
-        .map((stored) => toPrincipalMember(stored, input))
-        .filter((member) => member.value.status === 'active');
+async function toActivePrincipalMembers(
+    storedMembers: readonly RuntimeStateEntry[],
+    input: PrincipalGroupSelectionInput,
+    readRow: ReadPrincipalRow
+): Promise<readonly RuntimeStateEntryValue<GroupMember>[]> {
+    const members = await Promise.all(
+        storedMembers.map(async (stored) => await readRow(() => toPrincipalMember(stored, input)))
+    );
+    return members.filter((member): member is RuntimeStateEntryValue<GroupMember> =>
+        member !== undefined && member.value.status === 'active'
+    );
+}
+
+interface PrincipalMembersAndGroupsInput {
+    readonly selection: PrincipalGroupSelectionInput;
+    readonly refs: readonly GroupRef[];
+    readonly readRow: ReadPrincipalRow;
 }
 
 async function readPrincipalMembersAndGroups(
-    input: PrincipalGroupSelectionInput,
-    refs: readonly GroupRef[],
+    { selection, refs, readRow }: PrincipalMembersAndGroupsInput,
     tally: PrincipalListTally
 ): Promise<PrincipalMembersAndGroups> {
-    const [storedMembers, ...storedGroups] = await readLiveSelections(
-        input.repository,
+    const [storedMembers, ...storedGroups] = await readLiveRows(
+        selection.repository,
         [
-            toPrincipalMembersSelector(input),
+            toPrincipalMembersSelector(selection),
             ...refs.map((ref, index): RuntimeStateReadBatchSelector => ({
                 selectorId: `group:${index}`,
                 kind: 'key',
@@ -246,44 +261,45 @@ async function readPrincipalMembersAndGroups(
         ],
         tally
     );
+    const groups = await Promise.all(refs.map(async (ref, index) => {
+        const [storedGroup] = storedGroups[index];
+        return storedGroup === undefined
+            ? undefined
+            : await readRow(() => canonicalStoredGroup(toGroupStateEntryValue(GROUPS_NAMESPACE, storedGroup), ref));
+    }));
     return {
-        members: toActivePrincipalMembers(storedMembers, input),
-        groupsByKey: new Map(refs.flatMap((ref, index) => {
-            const [storedGroup] = storedGroups[index];
-            const group = storedGroup === undefined ? undefined : canonicalStoredGroup(storedGroup, ref);
-            return group === undefined ? [] : [[groupStateGroupStorageKey(ref), group.value]];
-        }))
+        members: await toActivePrincipalMembers(storedMembers, selection, readRow),
+        groupsByKey: new Map(
+            groups.flatMap((group) =>
+                group === undefined ? [] : [[groupStateGroupStorageKey(group.value), group.value]]
+            )
+        )
     };
 }
 
 function toPrincipalMember(
-    stored: RuntimeStateEntryValue<JsonWireValue>,
+    stored: RuntimeStateEntry,
     input: PrincipalGroupSelectionInput
 ): RuntimeStateEntryValue<GroupMember> {
-    const decoded = decodeStoredGroupStateKey(stored.entry.key, decodeGroupStateMemberStorageKey);
-    assertDecodedGroupScope(decoded, input.scope, stored.entry.key);
-    return canonicalStoredMember(stored, {
+    const decoded = decodeStoredGroupStateKey(stored.key, decodeGroupStateMemberStorageKey);
+    assertDecodedGroupScope(decoded, input.scope, stored.key);
+    return canonicalStoredMember(toGroupStateEntryValue(MEMBERS_NAMESPACE, stored), {
         ...toGroupRef(decoded),
         principalId: input.principalId
     });
 }
 
-async function readLiveSelections(
+async function readLiveRows(
     repository: RuntimeStateRepositoryLike,
     selectors: readonly RuntimeStateReadBatchSelector[],
     tally: PrincipalListTally
-): Promise<readonly (readonly RuntimeStateEntryValue<JsonWireValue>[])[]> {
+): Promise<readonly (readonly RuntimeStateEntry[])[]> {
     tally.statements += 1;
     const observedAtEpochMs = Date.now();
-    const resolved = await resolveRuntimeStateReadBatchLiveValues(
-        selectors,
-        await repository.readRuntimeStateBatch(selectors),
-        async (namespace, entry) => toLiveGroupStateEntryValue(namespace, entry, observedAtEpochMs)
+    const selections = await repository.readRuntimeStateBatch(selectors);
+    return selections.map((selection) =>
+        selection.entries.filter((entry) => entry.expireAtTimestamp > observedAtEpochMs)
     );
-    if (resolved.status === 'changed') {
-        throw new StateSnapshotReadConflictError(toRuntimeStateReadBatchSelectedKey(selectors[0]));
-    }
-    return resolved.selections.map((selection) => selection.entries);
 }
 
 function toGroupRef(ref: GroupRef): GroupRef {

@@ -2,6 +2,10 @@ import type { Group, GroupMember, GroupPresenceSession, GroupRef } from '@shared
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import { decodeGroupStateGroupStorageKey } from '../../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
+import {
+    decodeRetiredGroupValue,
+    isStoredRetiredGroup
+} from '../../group-state/persistence/aggregate/retired-group-identity.ts';
 import { decodeGroupStateMemberStorageKey } from '../../group-state/persistence/membership/group-membership-storage-key.ts';
 import { decodeGroupStatePresenceSessionStorageKey } from '../../group-state/persistence/presence/group-presence-storage-keys.ts';
 import { validatePersistedGroupPresenceSession } from '../../group-state/persistence/validate-persisted-group-presence.ts';
@@ -40,11 +44,12 @@ export type AdminGroupRuntimeRow =
     | AdminGroupMemberRuntimeRow
     | AdminGroupSessionRuntimeRow;
 
+/** A retired name reads as no room: undefined. */
 export function decodeAdminGroupRuntimeRow(
     kind: 'group',
     row: PSqlAdminRuntimeStateRow,
     scope?: StateScope
-): AdminGroupStateRuntimeRow;
+): AdminGroupStateRuntimeRow | undefined;
 export function decodeAdminGroupRuntimeRow(
     kind: 'member',
     row: PSqlAdminRuntimeStateRow,
@@ -60,13 +65,17 @@ export function decodeAdminGroupRuntimeRow(
     kind: AdminGroupRuntimeRow['kind'],
     row: PSqlAdminRuntimeStateRow,
     scope?: StateScope
-): AdminGroupRuntimeRow {
+): AdminGroupRuntimeRow | undefined {
     try {
         switch (kind) {
             case 'group': {
                 const ref = decodeGroupStateGroupStorageKey(row.store_key);
                 requireScope(ref, scope, row.store_key);
                 const value = JSON.parse(row.store_value);
+                if (isStoredRetiredGroup(value)) {
+                    decodeRetiredGroupValue(value, ref, row.store_key);
+                    return undefined;
+                }
                 validatePersistedGroup(value, ref);
                 return { kind, ref, value };
             }

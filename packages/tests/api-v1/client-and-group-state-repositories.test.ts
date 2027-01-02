@@ -863,61 +863,15 @@ describe('GroupStateRepository', () => {
         expect(snapshots[0].memberCount).toBe(1);
         expect(snapshots[0].onlineMemberCount).toBe(1);
         expect(repository.findEntryCalls).toBe(0);
-        expect(repository.readRuntimeStateBatchCalls).toBe(6);
+        expect(repository.readRuntimeStateBatchCalls).toBe(1);
         expect(repository.readRuntimeStateBatchSelectors.flat().map((selector) => selector.namespace)).toEqual([
             'group-state:groups',
             'group-state:members',
             'group-state:presence-summaries',
             'group-state:sessions',
-            'group-state:publication-grants',
-            'group-state:groups'
+            'group-state:publication-grants'
         ]);
         expect(repository.maxRowsReturnedPerBatchSelection).toBe(groupCount);
-    });
-
-    it('target-reads only changed groups and omits groups deleted during full-list validation', async () => {
-        const repository = new ObservedRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository);
-        for (const groupId of ['group-0', 'group-1', 'group-2']) {
-            await putGroupFixture(groupRepository, createGroup(groupId));
-            await groupRepository.putMember(
-                createGroupMember(`principal-${groupId}`, 'active', groupId)
-            );
-        }
-        repository.resetCounters();
-        repository.onReadRuntimeStateBatch = async () => {
-            if (repository.readRuntimeStateBatchCalls !== 4) {
-                return;
-            }
-            repository.onReadRuntimeStateBatch = undefined;
-            await groupRepository.putMember(
-                createGroupMember('principal-new', 'active', 'group-0')
-            );
-            await groupRepository.putGroup({
-                ...createGroup('group-0'),
-                displayName: 'Changed',
-                activeMemberCount: 2
-            });
-            await groupRepository.removeGroup(createGroup('group-1'));
-        };
-
-        const snapshots = await groupRepository.listSnapshots({
-            applicationId: 'app-1',
-            workspaceId: 'workspace-1'
-        });
-
-        expect(snapshots.map((snapshot) => snapshot.group.groupId)).toEqual([
-            'group-0',
-            'group-2'
-        ]);
-        expect(snapshots[0]).toMatchObject({
-            group: { displayName: 'Changed' },
-            members: expect.arrayContaining([
-                expect.objectContaining({ principalId: 'principal-new' })
-            ])
-        });
-        expect(repository.readRuntimeStateBatchCalls).toBe(7);
-        expect(repository.findEntryCalls).toBe(0);
     });
 
     it('lists bounded group snapshot pages without scanning every group row', async () => {
@@ -964,8 +918,8 @@ describe('GroupStateRepository', () => {
                 limit: 3
             }
         ]);
-        expect(repository.readRuntimeStateBatchCalls).toBe(7);
-        expect(repository.findEntryCalls).toBe(2);
+        expect(repository.readRuntimeStateBatchCalls).toBe(2);
+        expect(repository.findEntryCalls).toBe(0);
         expect(repository.maxRowsReturnedPerBatchSelection).toBe(1);
     });
 
@@ -997,15 +951,12 @@ describe('GroupStateRepository', () => {
         expect(page.nextGroupKey).toBe('app=app-1:ws=workspace-1:group=group-0002');
     });
 
-    it('omits groups deleted during page validation while retaining the scanned cursor', async () => {
+    it('omits groups deleted after the page\'s groups were read while retaining the scanned cursor', async () => {
         const repository = new ObservedRuntimeStateRepository();
         const groupRepository = createTestGroupStateRepository(repository);
         await putGroupFixture(groupRepository, createGroup('group-0000'));
         await putGroupFixture(groupRepository, createGroup('group-0001'));
-        repository.onReadRuntimeStateBatch = async (selectors) => {
-            if (!selectors.every((selector) => selector.kind === 'key')) {
-                return;
-            }
+        repository.onReadRuntimeStateBatch = async () => {
             repository.onReadRuntimeStateBatch = undefined;
             await groupRepository.removeGroup(createGroup('group-0000'));
         };
@@ -1022,7 +973,7 @@ describe('GroupStateRepository', () => {
         expect(page.nextGroupKey).toBe('app=app-1:ws=workspace-1:group=group-0001');
     });
 
-    it('target-reads a group changed during exact-key page validation', async () => {
+    it('reads a page group as it is after the page\'s groups were read', async () => {
         const repository = new ObservedRuntimeStateRepository();
         const groupRepository = createTestGroupStateRepository(repository);
         const group = createGroup('group-0000');
@@ -1031,10 +982,7 @@ describe('GroupStateRepository', () => {
             createGroupMember('principal-0000', 'active', group.groupId)
         );
         repository.resetCounters();
-        repository.onReadRuntimeStateBatch = async (selectors) => {
-            if (!selectors.every((selector) => selector.kind === 'key')) {
-                return;
-            }
+        repository.onReadRuntimeStateBatch = async () => {
             repository.onReadRuntimeStateBatch = undefined;
             await groupRepository.putMember(
                 createGroupMember('principal-new', 'active', group.groupId)
@@ -1057,8 +1005,8 @@ describe('GroupStateRepository', () => {
                 expect.objectContaining({ principalId: 'principal-new' })
             ])
         });
-        expect(repository.readRuntimeStateBatchCalls).toBe(5);
-        expect(repository.findEntryCalls).toBe(1);
+        expect(repository.readRuntimeStateBatchCalls).toBe(1);
+        expect(repository.findEntryCalls).toBe(0);
     });
 
     it('keeps paged group snapshot scans inside the exact workspace scope', async () => {

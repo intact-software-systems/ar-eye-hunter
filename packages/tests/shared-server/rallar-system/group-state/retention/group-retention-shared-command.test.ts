@@ -97,7 +97,7 @@ describe('retention commands of several server processes', () => {
     it('lets a room\'s next minute run after its last command failed for good', async () => {
         const [process] = await startProcesses(['only']);
         await advance(MINUTE_MS);
-        const conflicts = vi.spyOn(fixture.repository, 'readPresenceSummaryEntries')
+        const conflicts = vi.spyOn(fixture.repository, 'readRetirementAuthority')
             .mockRejectedValue(new RuntimeStateWriteConflictError());
         for (let attempt = 0; attempt < 20; attempt += 1) {
             await dequeue(process);

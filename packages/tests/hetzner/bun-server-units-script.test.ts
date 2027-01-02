@@ -16,7 +16,6 @@ const loopbackBind = ['Environment=RALLAR_HTTP_HOSTNAME=127.0.0.1'];
 
 // The systemd sandbox that replaces Deno's --allow-net/--allow-env/--allow-read flags on every Bun server.
 const bunServerHardening = [
-    'Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0',
     'NoNewPrivileges=true',
     'PrivateTmp=true',
     'PrivateDevices=true',
@@ -86,6 +85,8 @@ describe('Bun server systemd units', () => {
                 replicas: ['Environment=RALLAR_API_REPLICA_COUNT=3'],
                 // The optional secrets file carries the TURN credentials 13-configure-turn.sh writes.
                 environment: ['EnvironmentFile=/etc/rallar/api-v1.env', 'EnvironmentFile=-/etc/rallar/api-v1.secrets.env'],
+                // Bun's translated code of this build. It is not among what the server writes.
+                isCacheRead: true,
                 writes: []
             }))
         },
@@ -99,6 +100,7 @@ describe('Bun server systemd units', () => {
                 execStart: 'ExecStart=/usr/bin/env RALLAR_HTTP_HOSTNAME=127.0.0.1 RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1 ' +
                     'RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN=1 /usr/local/bin/bun run src/main.ts',
                 environment: ['EnvironmentFile=/etc/rallar/control-server.env'],
+                isCacheRead: false,
                 writes: [`ReadWritePaths=${controlStateDir}`]
             }]
         },
@@ -112,6 +114,7 @@ describe('Bun server systemd units', () => {
                     bind: loopbackBind,
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/ar-eye-hunter-server-v1.env'],
+                    isCacheRead: false,
                     writes: []
                 },
                 {
@@ -121,6 +124,7 @@ describe('Bun server systemd units', () => {
                     bind: loopbackBind,
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/relic-hunter-server-v1.env'],
+                    isCacheRead: false,
                     writes: []
                 }
             ]
@@ -146,6 +150,9 @@ describe('Bun server systemd units', () => {
             ]);
             expect(unit.serviceLines.filter((line) => line.startsWith('EnvironmentFile='))).toEqual(expected.environment);
             expect(unit.serviceLines.filter((line) => bunServerHardening.includes(line))).toEqual(bunServerHardening);
+            expect(unit.serviceLines.filter((line) => line.startsWith('Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH='))).toEqual([
+                `Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=${expected.isCacheRead ? `${checkoutDir}/node_modules/.cache/bun-transpiler` : 0}`
+            ]);
             expect(unit.serviceLines.filter((line) => line.startsWith('ReadWritePaths='))).toEqual(expected.writes);
             expect(readStopBounds(unit.serviceLines)).toEqual({ serverDeadlineSeconds: 60, systemdStopSeconds: 70 });
         }
