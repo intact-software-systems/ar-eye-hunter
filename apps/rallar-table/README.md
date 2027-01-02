@@ -409,8 +409,8 @@ the API controls guest creation. Use trusted HTTPS on a shared network for camer
 ## Add a game
 
 Define a stable ID and rules version in `src/games.ts` for a host-run game.
-For a server-run game, see `src/party/games.ts` or the game's own metadata
-such as `src/harbor-tiles/harbor-tiles-metadata.ts`. Register lazy setup, rules
+For a server-only game, add the title and player counts to `serverGames` in
+`public-description.ts`. Include either kind in `tableGames`. Register lazy setup, rules
 and friend match views in `src/catalogue.ts`. Keep the game ID
 stable across the catalogue and rules. Implement TableRules in the feature with its position,
 complete action, decoders, notation, computer strategy and board. GameSetup passes the

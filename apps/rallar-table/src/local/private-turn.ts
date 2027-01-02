@@ -8,15 +8,9 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 
+import { serverGames } from '../../public-description.ts';
 import type { Tile } from '../dominoes/dominoes.ts';
-import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
 import type { Mask } from '../festival-faces/festival-faces.ts';
-import { lanternCaseMetadata } from '../lantern-case/lantern-case-metadata.ts';
-import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
-import { battleshipGame, dominoesGame } from '../party/games.ts';
-import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
-import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
-import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
 
 export interface PrivateDraft {
     readonly cargo?: { readonly draft: string; readonly tiles: readonly number[]; };
@@ -41,15 +35,16 @@ export function usePrivateDraft() {
 }
 
 export function isPrivateGame(id: string) {
-    return id === mistPatrolMetadata.id || id === festivalFacesMetadata.id || id === waypointsMetadata.id ||
-        id === lanternCaseMetadata.id || id === wordFerriesMetadata.id || id === signalRunsMetadata.id ||
-        id === battleshipGame.id ||
-        id === dominoesGame.id;
+    return id === serverGames.mistPatrol.id || id === serverGames.festivalFaces.id || id === serverGames.waypoints.id ||
+        id === serverGames.lanternCase.id || id === serverGames.wordFerries.id || id === serverGames.signalRuns.id ||
+        id === serverGames.battleship.id ||
+        id === serverGames.dominoes.id;
 }
 
 export function showsPublicFinish(id: string) {
-    return id === festivalFacesMetadata.id || id === waypointsMetadata.id || id === lanternCaseMetadata.id ||
-        id === wordFerriesMetadata.id;
+    return id === serverGames.festivalFaces.id || id === serverGames.waypoints.id ||
+        id === serverGames.lanternCase.id ||
+        id === serverGames.wordFerries.id;
 }
 
 export function usePrivateCover(privateTurn: boolean, cover: () => void) {

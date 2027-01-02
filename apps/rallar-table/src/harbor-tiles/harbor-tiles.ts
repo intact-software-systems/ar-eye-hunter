@@ -1,8 +1,8 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
-import { harborTilesMetadata } from './harbor-tiles-metadata.ts';
 import {
     labels,
     placements,
@@ -22,7 +22,7 @@ export const colours = ['Red', 'Blue', 'Green', 'Amber'];
 export const docks = [0, 48, 6, 42];
 const byAction = new Map(placements.map((move) => [move.action, move]));
 export const harborTiles: PartyGame<Position, string, Position> = {
-    ...harborTilesMetadata,
+    ...serverGames.harborTiles,
     colours: (count) => colours.slice(0, count),
     rules: (count) => createHarborTiles(Array.from({ length: count }, (_, seat) => seat)),
     view: (position) => position,
@@ -33,7 +33,7 @@ export const harborTiles: PartyGame<Position, string, Position> = {
 
 export function createHarborTiles<S extends number>(seats: readonly S[]): TableRules<Position<S>, string> {
     return {
-        ...harborTilesMetadata,
+        ...serverGames.harborTiles,
         initial() {
             const board = labels.map((_, cell) => docks.slice(0, seats.length).indexOf(cell));
             return {

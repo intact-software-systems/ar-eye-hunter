@@ -12,6 +12,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { isEventGame, type NightGame } from '../../public-description.ts';
 import { requestTable } from '../party/request-table.ts';
 import {
     readGameNightLink,
@@ -37,14 +38,9 @@ import {
 import {
     nightTitle,
     readNightTitle,
-    turnSeconds,
-    type NightGame
+    turnSeconds
 } from './round.ts';
-import {
-    gameNightCapacity,
-    isEventGame,
-    tableLayouts
-} from './table-layout.ts';
+import { gameNightCapacity, tableLayouts } from './table-layout.ts';
 import { movedGuest, movedMessage } from './transfer/moved-guest.ts';
 
 export type GameNightEntry =

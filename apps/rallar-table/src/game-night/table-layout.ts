@@ -2,6 +2,12 @@ import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-valu
 import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 
 import {
+    goGames,
+    isEventGame,
+    serverGames,
+    type NightGame
+} from '../../public-description.ts';
+import {
     backgammonGame,
     checkersGame,
     chessGame,
@@ -14,14 +20,6 @@ import {
     shogiGame,
     xiangqiGame
 } from '../games.ts';
-import {
-    battleshipGame,
-    chineseCheckersGame,
-    dominoesGame,
-    goGames,
-    ludoGame
-} from '../party/games.ts';
-import type { NightGame } from './round.ts';
 
 export const rotatingGames = [
     'festival-faces',
@@ -45,13 +43,13 @@ const classicGames = [
     checkersGame.id,
     hexGame.id,
     reversiGame.id,
-    battleshipGame.id,
-    dominoesGame.id,
+    serverGames.battleship.id,
+    serverGames.dominoes.id,
     morrisGame.id,
     mancalaGame.id,
     hnefataflGame.id,
-    ludoGame.id,
-    chineseCheckersGame.id,
+    serverGames.ludo.id,
+    serverGames.chineseCheckers.id,
     backgammonGame.id,
     chessGame.id,
     shogiGame.id,
@@ -75,10 +73,6 @@ export const tableLayouts = {
     double: { capacities: [2, 2], label: 'two tables' },
     mixed: { capacities: [2, 1], label: 'two tables with a computer at Table 2' }
 } as const;
-
-export function isEventGame(activity: ApiJsonValue | undefined): activity is typeof courtGames[number] {
-    return courtGames.some((game) => game === activity);
-}
 
 export function readLayout(capacities: ApiJsonValue | undefined) {
     if (Array.isArray(capacities)) {

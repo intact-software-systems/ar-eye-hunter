@@ -3,18 +3,16 @@ import { KeyedSerialRuns } from '../../../packages/shared/resilience/keyed-seria
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 import { scheduleAtDeadline } from '../../../packages/shared/resilience/timing/schedule-at-deadline.ts';
 
-import {
-    turnSeconds,
-    type NightGame,
-    type RoundView
-} from '../src/game-night/round.ts';
+import type { NightGame } from '../public-description.ts';
+import { turnSeconds, type RoundView } from '../src/game-night/round.ts';
 import type { Seat } from '../src/table-match.ts';
 import { completedTurn, computeRoundAction } from './compute-round-action.ts';
 import type { EveningScores } from './evening-scores.ts';
 import { playComputerTurns } from './play-computer-turns.ts';
 import {
-    compareSeats,
+    computeRoundSeats,
     createRoundMatch,
+    isCurrentSeat,
     isRoundPaused,
     isTimedTurn,
     resolveSeat,
@@ -22,6 +20,7 @@ import {
     type RoundMatch
 } from './round-match.ts';
 import { socketOpen, type TableSocket } from './table-socket.ts';
+import { verifyDestination } from './verify-destination.ts';
 import { verifyRound, type RoundAccess } from './verify-round.ts';
 
 export namespace TableRound {
@@ -38,7 +37,7 @@ export namespace TableRound {
         readonly target: string;
         readonly game: NightGame;
         readonly timed: boolean;
-        readonly scores: EveningScores;
+        readonly scores: EveningScores | undefined;
         readonly interrupted: boolean;
         readonly capacity: number;
         readonly random: () => number;
@@ -73,7 +72,7 @@ export class TableRound {
         for (const previous of this.peers) {
             if (
                 previous.access.principalId === access.principalId &&
-                (previous.access.offerRevision === null) === (access.offerRevision === null)
+                (previous.access.seatClaim === null) === (access.seatClaim === null)
             ) {
                 this.peers.delete(previous);
                 previous.socket.close(4003);
@@ -81,7 +80,7 @@ export class TableRound {
         }
         this.peers.add(peer);
         socket.once('close', () => {
-            if (this.peers.delete(peer) && access.offerRevision !== null) {
+            if (this.peers.delete(peer) && access.seatClaim !== null) {
                 this.refresh();
             }
         });
@@ -106,6 +105,10 @@ export class TableRound {
         this.peers.clear();
     }
 
+    canResume() {
+        return !!this.play && !this.ended;
+    }
+
     publicView(): RoundView {
         return this.view(null);
     }
@@ -124,19 +127,18 @@ export class TableRound {
             this.connection = { ready: 0, paused: !!this.play && !this.play.match.result && !this.interrupted };
             return;
         }
-        const players = current.filter((peer) => peer.access.offerRevision !== null);
-        if (!this.play && !this.interrupted && players.length === this.config.capacity) {
-            this.roster = players.map((peer) => peer.access).sort(compareSeats);
-        }
-        const connected = players.map((player) => resolveSeat(this.roster, player.access)).filter((seat) =>
-            seat !== null
-        );
-        if (this.roster.length && this.config.capacity === 1) {
-            connected.push(1);
-        }
+        const players = current.filter((peer) => peer.access.seatClaim !== null);
+        const { roster, connected } = computeRoundSeats({
+            roster: this.roster,
+            players: players.map((peer) => peer.access),
+            capacity: this.config.capacity,
+            started: !!this.play,
+            interrupted: this.interrupted
+        });
+        this.roster = roster;
         this.advanceRound(connected, null);
         for (const player of players) {
-            this.advanceRound(connected, resolveSeat(this.roster, player.access), this.waiting.get(player));
+            this.advanceRound(connected, resolveSeat(roster, player.access), this.waiting.get(player));
         }
         const ready = this.play ? connected.length : players.length;
         const paused = !this.interrupted && isRoundPaused(this.play, connected, this.config.timed);
@@ -193,7 +195,7 @@ export class TableRound {
         this.cancelExpiry?.();
         this.turnDeadline = undefined;
         if (match.result) {
-            this.config.scores.record(this.roster, match.result);
+            this.config.scores?.record(this.roster, match.result);
         }
         else if (this.config.timed && !this.interrupted && isTimedTurn(play)) {
             this.turnDeadline = this.config.timers.nowMs() + turnSeconds * 1000;
@@ -217,18 +219,21 @@ export class TableRound {
 
     private async readPeers() {
         const peers = Array.from(this.peers);
-        const verified = await Promise.all(peers.map((peer) => verifyRound(this.config.target, peer.ticket)));
+        const { target, timers } = this.config;
+        const verified = await Promise.all(peers.map(({ access, ticket }) =>
+            access.kind === 'destination'
+                ? verifyDestination(target, ticket, () => timers.nowMs())
+                : verifyRound(target, ticket)
+        ));
         return peers.filter((peer, index) => {
             if (!this.peers.has(peer) || peer.socket.readyState !== socketOpen) {
                 return false;
             }
             const access = verified[index];
             if (
-                typeof access === 'number' || access.kind !== 'court' ||
-                access.capacity !== this.config.capacity ||
-                access.offerRevision !== peer.access.offerRevision ||
-                access.closesAt <= this.config.timers.nowMs() ||
-                this.play && access.offerRevision !== null && resolveSeat(this.roster, access) === null
+                typeof access === 'number' || access.kind === 'lobby' || access.kind === 'standings' ||
+                access.capacity !== this.config.capacity || !isCurrentSeat(peer.access, access, timers.nowMs()) ||
+                this.play && access.seatClaim !== null && resolveSeat(this.roster, access) === null
             ) {
                 this.peers.delete(peer);
                 peer.socket.close(typeof access === 'number' ? access : 4001);

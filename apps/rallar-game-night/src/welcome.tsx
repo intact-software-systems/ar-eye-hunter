@@ -1,32 +1,54 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 
 import { CatalogueCard, CatalogueHeading } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { InvitationPreview, privateHostingNotice } from '@shared-react/temporary-game/game-invitations.tsx';
 
-import { enterEvening, type Entry, type Evening } from './evening.ts';
+import {
+    isEventGame,
+    nightGames,
+    tableGames
+} from '../../rallar-table/public-description.ts';
+import {
+    enterEvening,
+    type Entry,
+    type Evening
+} from './evening.ts';
 
 export interface WelcomeProps {
     readonly entry: Entry;
     readonly signal: AbortSignal;
 }
 
+const unavailable = 'Could not open the evening. Check your invitation and connection.';
+
 export function useEvening({ entry, signal }: WelcomeProps) {
     const [evening, show] = useState<Evening>();
     const [busy, setBusy] = useState(false);
-    const [failed, setFailed] = useState(false);
-    async function enter(name: string) {
+    const [failure, setFailure] = useState('');
+    async function enter(visit: Entry, name: string) {
         setBusy(true);
-        setFailed(false);
+        setFailure('');
         try {
-            const result = await enterEvening(entry, name, signal);
-            if (!signal.aborted) {
-                show(result);
-                setFailed(!result);
+            const result = await enterEvening(visit, name, signal);
+            if (signal.aborted) {
+                return;
             }
+            if (result && 'kind' in result) {
+                setFailure(
+                    'A Game Night is pending. Select ' + nightGames[result.game] + ' and host again to recover it.'
+                );
+                return;
+            }
+            show(result);
+            setFailure(result ? '' : unavailable);
         }
         catch {
             if (!signal.aborted) {
-                setFailed(true);
+                setFailure(unavailable);
             }
         }
         finally {
@@ -37,19 +59,35 @@ export function useEvening({ entry, signal }: WelcomeProps) {
     }
     useEffect(() => {
         if (entry.kind === 'return') {
-            void enter('');
+            void enter(entry, '');
         }
     }, [entry]);
-    return { evening, enter, busy, failed };
+    return { evening, enter, busy, failure };
 }
 
 interface WelcomeFormProps {
     readonly entry: Entry;
     readonly busy: boolean;
-    enter(name: string): Promise<void>;
+    enter(visit: Entry, name: string): Promise<void>;
 }
 
-export function WelcomeForm({ entry, busy, enter }: WelcomeFormProps) {
+function submitEvening({ entry, busy, enter }: WelcomeFormProps, form: HTMLFormElement) {
+    if (busy) {
+        return;
+    }
+    const fields = new FormData(form);
+    const name = String(fields.get('name')).trim();
+    if (entry.kind !== 'host') {
+        return enter(entry, name);
+    }
+    const game = fields.get('game');
+    if (typeof game === 'string' && isEventGame(game)) {
+        return enter({ kind: 'host', game }, name);
+    }
+}
+
+export function WelcomeForm(props: WelcomeFormProps) {
+    const { entry, busy } = props;
     const form = useRef<HTMLFormElement>(null);
     const host = entry.kind === 'host';
     return (
@@ -57,9 +95,7 @@ export function WelcomeForm({ entry, busy, enter }: WelcomeFormProps) {
             ref={form}
             onSubmit={(event) => {
                 event.preventDefault();
-                if (!busy) {
-                    void enter(String(new FormData(event.currentTarget).get('name')).trim());
-                }
+                void submitEvening(props, event.currentTarget);
             }}
         >
             <CatalogueHeading title="Game night" note={host ? privateHostingNotice : undefined}>
@@ -72,6 +108,14 @@ export function WelcomeForm({ entry, busy, enter }: WelcomeFormProps) {
                         autoComplete="nickname"
                     />
                 </label>
+                {host && (
+                    <label>
+                        Table game
+                        <select name="game" defaultValue={entry.game} disabled={busy}>
+                            {tableGames.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                        </select>
+                    </label>
+                )}
                 {host && <a href="/tv">Show on TV</a>}
             </CatalogueHeading>
             {entry.kind === 'join' && <InvitationPreview invitation={entry.invitation} />}
@@ -80,7 +124,9 @@ export function WelcomeForm({ entry, busy, enter }: WelcomeFormProps) {
                     image="/evening.webp"
                     category="Private · Invite only"
                     title="Play together"
-                    description={host ? 'Pick games and invite your friends.' : 'Join your friends at the table.'}
+                    description={host
+                        ? 'Play your chosen game alongside Hearts and Trivia.'
+                        : 'Join your friends at the table.'}
                     action={host ? 'Host Game Night' : 'Join Game Night'}
                     disabled={busy}
                     onClick={() => form.current?.requestSubmit()}

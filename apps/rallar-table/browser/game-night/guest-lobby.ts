@@ -6,7 +6,7 @@ import {
 } from '@playwright/test';
 
 import { wonCheckersGame } from '../../fixtures/won-checkers-game.ts';
-import type { NightGame, nightGames } from '../../src/game-night/round.ts';
+import type { NightGame, nightGames } from '../../public-description.ts';
 import { play } from '../players.ts';
 
 type TableSetup = 1 | 2 | 'mixed' | 'timed' | 'timed-mixed';

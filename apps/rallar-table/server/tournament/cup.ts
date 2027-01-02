@@ -1,6 +1,6 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import type { NightGame } from '../../src/game-night/round.ts';
+import type { NightGame } from '../../public-description.ts';
 import {
     gameFor,
     type AssignmentView,

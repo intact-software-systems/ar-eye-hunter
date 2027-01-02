@@ -1,6 +1,6 @@
 import { KeyedSerialRuns } from '../../../../packages/shared/resilience/keyed-serial-runs.ts';
 
-import type { NightGame } from '../../src/game-night/round.ts';
+import type { NightGame } from '../../public-description.ts';
 import type { TableSnapshotStore } from '../persistence/table-snapshot-store.ts';
 import type { Roster } from './compute-roster.ts';
 import type { Cup } from './cup.ts';

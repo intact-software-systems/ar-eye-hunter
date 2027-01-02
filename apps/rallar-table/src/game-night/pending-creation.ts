@@ -8,10 +8,15 @@ import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-reques
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 import { decodeGuestEventMatch, type GuestEventMatch } from '@shared/api/room-guests/temporary-room.ts';
 
+import type { NightGame } from '../../public-description.ts';
 import { scope } from '../table-participants.ts';
 import { gameNightNavigation, readPartyId } from './game-night-navigation.ts';
-import { readNightTitle, type NightGame } from './round.ts';
-import { gameNightCapacity, readLayout, type tableLayouts } from './table-layout.ts';
+import { readNightTitle } from './round.ts';
+import {
+    gameNightCapacity,
+    readLayout,
+    type tableLayouts
+} from './table-layout.ts';
 
 export interface PendingGameNight {
     readonly kind: 'pending';

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 
-import { CourtBoard } from '../../src/checkers/checkers-court.tsx';
+import { CourtBoard } from '../../src/checkers/court-board.tsx';
 
 const playing: RoomMatchView = {
     status: 'playing',

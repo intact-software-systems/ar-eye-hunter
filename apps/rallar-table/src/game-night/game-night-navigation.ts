@@ -5,8 +5,9 @@ import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
 import { decodeGuestEventMatch, type GuestEventMatch } from '@shared/api/room-guests/temporary-room.ts';
 
+import { isEventGame } from '../../public-description.ts';
 import { scope } from '../table-participants.ts';
-import { isEventGame, type matchedNight } from './table-layout.ts';
+import { type matchedNight } from './table-layout.ts';
 
 export type RoomVisitKind = 'game-night' | 'party';
 

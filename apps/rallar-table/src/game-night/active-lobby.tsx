@@ -6,6 +6,7 @@ import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-ro
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
+import { isEventGame, type NightGame } from '../../public-description.ts';
 import { NightDiagnostics } from '../diagnostics/night.ts';
 import { TournamentNight } from '../tournament/tournament-night.tsx';
 import { toGameNightReference } from './alerts/table-alerts-opened.tsx';
@@ -14,14 +15,9 @@ import { Court } from './court.tsx';
 import type { GameNightEntry, GameNightVisit } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { useCourts } from './lobby/use-courts.ts';
-import {
-    activityNames,
-    clockLabel,
-    type NightGame
-} from './round.ts';
+import { activityNames, clockLabel } from './round.ts';
 import { Seating } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
-import { isEventGame } from './table-layout.ts';
 import { TableOrganizerControls } from './table-organizer-controls.tsx';
 import { SendPlace } from './transfer/send-place.tsx';
 import { UnavailableLobby } from './unavailable-lobby.tsx';

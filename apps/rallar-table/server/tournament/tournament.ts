@@ -1,7 +1,7 @@
 import type { ApiJsonObject, ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 
-import type { NightGame } from '../../src/game-night/round.ts';
+import type { NightGame } from '../../public-description.ts';
 import type { CupCommand } from '../../src/tournament/cup.ts';
 import type {
     TournamentCommand,

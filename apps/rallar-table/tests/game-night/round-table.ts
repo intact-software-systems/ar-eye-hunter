@@ -12,9 +12,10 @@ import { isApiJsonObject, type ApiJsonObject } from '@shared/api/api-json-value.
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
+import type { NightGame } from '../../public-description.ts';
 import { attachTables } from '../../server/attach-tables.ts';
 import type { TableSnapshotStore } from '../../server/persistence/table-snapshot-store.ts';
-import { nightTitle, type NightGame } from '../../src/game-night/round.ts';
+import { nightTitle } from '../../src/game-night/round.ts';
 
 export interface RoundClient {
     readonly socket: WebSocket;
@@ -209,7 +210,7 @@ export async function openTable(game: NightGame, config?: RefereeConfig): Promis
     };
 }
 
-async function startReferee(config?: RefereeConfig) {
+export async function startReferee(config?: RefereeConfig) {
     const server = createServer();
     const connections = new Set<Socket>();
     server.on('connection', (connection) => connections.add(connection));
@@ -231,7 +232,7 @@ async function startReferee(config?: RefereeConfig) {
     return '127.0.0.1:' + address.port;
 }
 
-async function openRound(socket: WebSocket, credentials: ApiJsonObject): Promise<RoundClient> {
+export async function openRound(socket: WebSocket, credentials: ApiJsonObject): Promise<RoundClient> {
     await once(socket, 'open');
     const reader = new ReadableStream<string | number>({
         start(controller) {

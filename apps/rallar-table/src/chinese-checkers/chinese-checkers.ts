@@ -5,7 +5,7 @@ import {
 } from '../../../../packages/shared/api/api-json-value.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { chineseCheckersGame } from '../party/games.ts';
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
 import {
@@ -27,7 +27,7 @@ export interface Action extends ApiJsonObject {
 }
 
 export const chineseCheckers: PartyGame<Position, Action, Position> = {
-    ...chineseCheckersGame,
+    ...serverGames.chineseCheckers,
     colours(count) {
         return starts(count).map((camp) => names[camp]);
     },
@@ -46,7 +46,7 @@ export function createChineseCheckers<S extends number>(seats: readonly S[]): Ta
     const count = seats.length;
     const camps = starts(count);
     return {
-        ...chineseCheckersGame,
+        ...serverGames.chineseCheckers,
         initial() {
             return { count, side: seats[0], board: holes.map((hole) => camps.indexOf(hole.camp)) };
         },

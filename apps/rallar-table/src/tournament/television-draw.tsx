@@ -1,6 +1,10 @@
-import { nightGames } from '../game-night/round.ts';
+import { nightGames } from '../../public-description.ts';
 import { League } from './competition.tsx';
-import { gameFor, reportLabel, type CupView } from './cup.ts';
+import {
+    gameFor,
+    reportLabel,
+    type CupView
+} from './cup.ts';
 import { isComplete, type DrawMatch } from './draw.ts';
 import { screenLabel } from './entrant-label.ts';
 import type { TournamentView } from './roster.ts';

@@ -3,6 +3,7 @@ import { useState, type SubmitEvent } from 'react';
 import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { nightGames } from '../../public-description.ts';
 import {
     enterGameNight,
     hostGameNight
@@ -14,7 +15,6 @@ import { readHostChoices } from './lobby/read-host-choices.ts';
 import {
     activityNames,
     clockLabel,
-    nightGames,
     turnSeconds
 } from './round.ts';
 import { secondTableGames } from './table-layout.ts';

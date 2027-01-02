@@ -5,9 +5,9 @@ import { EventMatchmaking } from '@shared-web/browser/matchmaking/event-matchmak
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
+import { isEventGame, nightGames } from '../../../public-description.ts';
 import { gameNightNavigation } from '../game-night-navigation.ts';
-import { nightGames } from '../round.ts';
-import { isEventGame, matchedNight } from '../table-layout.ts';
+import { matchedNight } from '../table-layout.ts';
 
 interface FindOpponentsProps {
     readonly source: GroupRef;

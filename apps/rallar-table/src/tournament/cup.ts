@@ -1,6 +1,7 @@
 import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
-import type { NightGame, RoundView } from '../game-night/round.ts';
+import type { NightGame } from '../../public-description.ts';
+import type { RoundView } from '../game-night/round.ts';
 import { rotatingGames } from '../game-night/table-layout.ts';
 import type { Seat, Turn } from '../table-match.ts';
 import type { Draw, DrawMatch } from './draw.ts';

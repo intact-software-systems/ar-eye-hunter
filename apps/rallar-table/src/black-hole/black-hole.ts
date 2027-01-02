@@ -1,6 +1,6 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { blackHoleGame } from '../party/games.ts';
+import { serverGames } from '../../public-description.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
 
@@ -31,7 +31,7 @@ export const neighbours = rows.flatMap((row, index) =>
 );
 
 const rules: TableRules<Position, number> = {
-    ...blackHoleGame,
+    ...serverGames.blackHole,
     initial() {
         return { board: labels.map(() => 0), side: 0, next: 1, last: undefined };
     },
@@ -63,7 +63,7 @@ const rules: TableRules<Position, number> = {
 };
 
 export const blackHole: PartyGame<Position, number, Position> = {
-    ...blackHoleGame,
+    ...serverGames.blackHole,
     colours: () => colours,
     rules: () => rules,
     view: (position) => position,

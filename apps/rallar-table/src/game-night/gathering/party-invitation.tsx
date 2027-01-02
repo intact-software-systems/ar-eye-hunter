@@ -6,11 +6,11 @@ import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { EventInvitationView } from '@shared/api/room-events/event-invitation.ts';
 
+import { isEventGame, nightGames } from '../../../public-description.ts';
 import { toPairingLink } from '../../read-invitation.ts';
 import { InvitationQr } from '../../table-invitation.tsx';
 import { gameNightNavigation } from '../game-night-navigation.ts';
-import { nightGames, readNightTitle } from '../round.ts';
-import { isEventGame } from '../table-layout.ts';
+import { readNightTitle } from '../round.ts';
 import { tableRollout } from '../table-rollout.ts';
 import { FindOpponents } from './find-opponents.tsx';
 import { JoinNight } from './join-night.tsx';

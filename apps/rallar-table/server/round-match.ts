@@ -1,23 +1,19 @@
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding.ts';
 
+import { stigespillGames, type NightGame } from '../public-description.ts';
 import { battleship } from '../src/battleship/battleship.ts';
 import { blackHole } from '../src/black-hole/black-hole.ts';
 import * as ChineseCheckers from '../src/chinese-checkers/chinese-checkers.ts';
 import * as Dominoes from '../src/dominoes/dominoes.ts';
 import * as FestivalFaces from '../src/festival-faces/festival-faces.ts';
-import {
-    type NightGame,
-    type PublicPositions,
-    type VisibleMatch
-} from '../src/game-night/round.ts';
+import { type PublicPositions, type VisibleMatch } from '../src/game-night/round.ts';
 import { definitionFor } from '../src/go/go.ts';
 import { createHarborTiles, harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
 import * as LanternCase from '../src/lantern-case/lantern-case.ts';
 import { createLudo, ludo } from '../src/ludo/ludo.ts';
 import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
 import { createNightMarket, nightMarket } from '../src/night-market/night-market.ts';
-import { stigespillGames } from '../src/party/games.ts';
 import { createRidgeLines, ridgeLines } from '../src/ridge-lines/ridge-lines.ts';
 import { rollDie } from '../src/roll-die.ts';
 import {
@@ -43,6 +39,19 @@ import {
     type RefereeRules
 } from './classic-rules.ts';
 import type { RoundAccess } from './verify-round.ts';
+
+interface RoundAttendance {
+    readonly roster: readonly RoundAccess[];
+    readonly players: readonly RoundAccess[];
+    readonly capacity: number;
+    readonly started: boolean;
+    readonly interrupted: boolean;
+}
+
+interface RoundSeats {
+    readonly roster: readonly RoundAccess[];
+    readonly connected: readonly Seat[];
+}
 
 interface EventMatch<Game extends NightGame, P extends TurnState> {
     readonly game: Game;
@@ -162,14 +171,46 @@ export function isRoundPaused(play: RoundMatch | undefined, connected: readonly 
     return timed && isTimedTurn(play) ? !connected.includes(play.match.position.side) : connected.length < 2;
 }
 
-export function compareSeats(left: RoundAccess, right: RoundAccess) {
-    return Number(left.offerRevision) - Number(right.offerRevision) ||
-        (left.principalId < right.principalId ? -1 : 1);
+export function isCurrentSeat(previous: RoundAccess, current: RoundAccess, now: number) {
+    if (
+        current.groupId !== previous.groupId || current.lobbyId !== previous.lobbyId ||
+        current.game !== previous.game || current.occurrence !== previous.occurrence ||
+        current.closesAt !== previous.closesAt || current.closesAt <= now ||
+        current.principalId !== previous.principalId || current.seatClaim !== previous.seatClaim
+    ) {
+        return false;
+    }
+    if (current.kind === 'destination') {
+        return previous.kind === 'destination' && current.courtId === previous.courtId && now < current.validUntil;
+    }
+    return previous.kind === 'court';
+}
+
+export function computeRoundSeats(attendance: RoundAttendance): RoundSeats {
+    const { players, capacity, started, interrupted } = attendance;
+    const roster = !started && !interrupted && players.length === capacity
+        ? [...players].sort(compareSeats)
+        : attendance.roster;
+    const playerSeats = players.map((player) => resolveSeat(roster, player));
+    const connected = playerSeats.filter((seat) => seat !== null);
+    if (roster.length && capacity === 1) {
+        connected.push(1);
+    }
+    return { roster, connected };
+}
+
+function compareSeats(left: RoundAccess, right: RoundAccess) {
+    if (
+        typeof left.seatClaim === 'number' && typeof right.seatClaim === 'number' && left.seatClaim !== right.seatClaim
+    ) {
+        return left.seatClaim - right.seatClaim;
+    }
+    return left.principalId < right.principalId ? -1 : 1;
 }
 
 export function resolveSeat(roster: readonly RoundAccess[], access: RoundAccess): Seat | null {
     const seat = roster.findIndex((player) =>
-        player.principalId === access.principalId && player.offerRevision === access.offerRevision
+        player.principalId === access.principalId && player.seatClaim === access.seatClaim
     );
     return seat === 0 || seat === 1 ? seat : null;
 }
