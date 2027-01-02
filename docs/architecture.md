@@ -20,6 +20,11 @@ repository decision surface outside the write transaction. Only `compute` and
 Service `write(transaction, computed)` applies it: service write receives the
 transaction and never opens or retries one.
 
+One transaction carries one command, except for joins (D1528): players who join
+one room together are let in up to 16 at a time, each with its own event, receipt,
+notices and answer. A room's presence connects wait at most 15 seconds behind its
+waiting joins. Other rooms and other commands do not wait for them.
+
 State/event/receipt/result and final `APP_OUTBOX`/`WS_OUTBOX` rows commit in the
 same transaction; write final queue rows directly through
 `PSqlResourceInboxRepository`. There is no intermediate mutation outbox. Resource

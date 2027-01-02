@@ -14,6 +14,7 @@ import { createClientStateService } from '@shared-server/rallar-system/client-st
 import { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
 import type { GroupStateService } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import { createGroupStateService } from '@shared-server/rallar-system/group-state/group-state-service.ts';
+import { GROUP_JOIN_PRECEDENCE } from '@shared-server/rallar-system/group-state/inbox/group-join-precedence.ts';
 import { GroupStateInboxService } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-service.ts';
 import { toGroupCommandExclusionKey } from '@shared-server/rallar-system/group-state/inbox/to-group-command-exclusion-key.ts';
 import { GroupStateMembershipCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-membership-cache.ts';
@@ -234,6 +235,7 @@ function createPostgresAppInboxWorkerInbox(
         newLaneHeldRows: input.newLaneHeldRows,
         flightEntryListener: input.flightEntryListener,
         toComputeExclusionKey: (_key, attempt) => toGroupCommandExclusionKey(attempt.entry),
+        topicPrecedence: GROUP_JOIN_PRECEDENCE,
         onRetryExhausted: finalizeRetry,
         onRetryExhaustionRecovery: finalizeRetry,
         onAttemptReleaseTelemetry: (event) =>

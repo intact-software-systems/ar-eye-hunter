@@ -146,12 +146,17 @@ export class AppInboxHandlerRunner {
      * rejection, so the queue releases nothing. The deadline falls the configured margin below what remains of the
      * claim's lease since its selection. An attempt that has not claimed it by committing is abandoned there: it rejects
      * as retryable so the lane serves the next entry and the entry follows the retry path, while the abandoned
-     * handler's own commit is refused and rolls back.
+     * handler's own commit is refused and rolls back. A row an earlier attempt's transaction finished as its companion
+     * resolves with that committed entry and runs no handler.
      */
     async run<Command, Result>(
         input: AppInboxHandlerRunner.Input<Command, Result>
     ): Promise<ResourceInboxHandlerOutcome | undefined> {
         const { registration, entry } = input;
+        const finalizedCompanion = this.transactionWriter.getFinalizedCompanion(entry);
+        if (finalizedCompanion !== undefined) {
+            return new ResourceInboxHandlerFinalizedSuccess(finalizedCompanion);
+        }
         const undecodedEnqueue: AppInboxEnqueue = {
             type: registration.type,
             resourceId: entry.key.resourceId,

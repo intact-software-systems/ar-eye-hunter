@@ -171,6 +171,8 @@ function createTransactionBoundaryExecution(
             storage.database.groupEventStore
         ),
         transactionWriter,
+        getAttemptsWaitingBehind: () => [],
+        observeSnapshot: async (snapshot) => snapshot,
         publicationTiming: undefined,
         nowEpochMs: () => NOW_EPOCH_MS,
         wakeQueue: () => {

@@ -11,7 +11,8 @@ import {
     type ResourceInboxClaimOrder,
     type ResourceInboxContextClaim,
     type ResourceInboxFinalizationSelection,
-    type ResourceInboxReleaseDisposition
+    type ResourceInboxReleaseDisposition,
+    type ResourceInboxTopicPrecedence
 } from '../queue-box-types.ts';
 import { hasSameResourceEntryValue } from '../resource-entry-observations.ts';
 import * as Resource from '../ResourceEntry.ts';
@@ -161,6 +162,8 @@ export interface DequeueResourceEntryOptions {
      * Absent, every claimed entry computes concurrently up to the lane's budget.
      */
     readonly toComputeExclusionKey?: (key: Resource.Key, attempt: ResourceInboxAttempt) => string | undefined;
+    /** Rows a standing flight's NEW and RETRY claims leave queued while rows they depend on are unfinished. */
+    readonly topicPrecedence?: ResourceInboxTopicPrecedence;
     readonly jitterUnit?: () => number;
     readonly nowEpochMs?: () => number;
     readonly onReservationTelemetry?: (event: ResourceInboxFairnessTelemetry) => void;
@@ -278,6 +281,7 @@ function createResourceInboxContextClaims<V>(
     input: ResourceInboxDequeuerInput<V>
 ): ResourceInboxContextClaims {
     const flight = input.standingFlight;
+    const { topicPrecedence } = dependencies.options;
     if (flight !== undefined) {
         const toContextIds = (keys: readonly Resource.Key[]) => new Set(keys.map((key) => key.contextId));
         const getReservedKeys = () => [
@@ -289,9 +293,10 @@ function createResourceInboxContextClaims<V>(
                 excludedContextIds: toContextIds([
                     ...getReservedKeys(),
                     ...input.failedReleases?.getRunningAgainKeys() ?? []
-                ])
+                ]),
+                topicPrecedence
             }),
-            getRetryContextClaim: () => ({ excludedContextIds: toContextIds(getReservedKeys()) }),
+            getRetryContextClaim: () => ({ excludedContextIds: toContextIds(getReservedKeys()), topicPrecedence }),
             getTimeoutExcludedContextIds: () => toContextIds(flight.getUnreleasedKeys()),
             recordServedContexts: () => {}
         };

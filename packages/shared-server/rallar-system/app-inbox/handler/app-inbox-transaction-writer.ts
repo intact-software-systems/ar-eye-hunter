@@ -6,6 +6,7 @@ import type { ClaimableDeadlineClaim } from '@shared/resilience/timing/run-with-
 import { createPSqlCounterScope } from '../../../postgres/create-p-sql-counter-scope.ts';
 import type { PSqlSql, PSqlTransactionWrite } from '../../../postgres/p-sql-sql.ts';
 import { runInPSqlTransaction } from '../../../postgres/run-in-p-sql-transaction.ts';
+import { writeTogetherInPSqlTransaction } from '../../../postgres/write-together-in-p-sql-transaction.ts';
 import { writeResourceInboxRetainedReservationFinish } from '../../../queuebox/postgres/resource-inbox-reservation-write.ts';
 import { writeResourceInboxResultReplacement } from '../../../queuebox/postgres/resource-inbox-result-replacement.ts';
 import { RuntimeStateWriteConflictError } from '../../../runtime-state/optimistic-runtime-state-write.ts';
@@ -53,10 +54,22 @@ export namespace AppInboxTransactionWriter {
         readonly finishedRetentionMs: number;
         readonly timing?: RallarTimingSink;
     }
+
+    /** A claimed row that waits for the running attempt and is finished by that attempt's transaction. */
+    export interface Companion<Result> {
+        readonly entry: ResourceEntry;
+        readonly completion: AppInboxCompletionComputed<Result>;
+    }
+
+    export interface MutationCompletion<Result> extends AppInboxCompletionComputed<Result> {
+        /** Rows whose mutations the same write applies. All of them finish with the running attempt or none does. */
+        readonly companions?: readonly Companion<Result>[];
+    }
 }
 
 export class AppInboxTransactionWriter implements AppInboxMutationTransactionWriter {
     private readonly finalizationByContext = new WeakMap<object, AppInboxHandlerFinalization>();
+    private readonly finalizedCompanions = new WeakMap<ResourceEntry, ResourceEntry>();
     private readonly deadlineByContext = new WeakMap<object, ClaimableDeadlineClaim>();
     private readonly completionNotifications: ResourceInboxCompletionNotifications | undefined;
     private readonly database: PSqlSql;
@@ -83,6 +96,11 @@ export class AppInboxTransactionWriter implements AppInboxMutationTransactionWri
         return this.finalizationByContext.get(context) ?? { state: 'pending' };
     }
 
+    /** The committed entry of a claimed row that another attempt's transaction finished; its own turn has nothing to do. */
+    getFinalizedCompanion(entry: ResourceEntry): ResourceEntry | undefined {
+        return this.finalizedCompanions.get(entry);
+    }
+
     readCompletionFacts(context: AppInboxAttemptMetadata): AppInboxCompletionFacts {
         return this.readEntryCompletionFacts(context.entry);
     }
@@ -98,7 +116,7 @@ export class AppInboxTransactionWriter implements AppInboxMutationTransactionWri
 
     async writeComputedMutation<Result>(
         context: AppInboxAttemptMetadata,
-        computed: AppInboxCompletionComputed<Result>,
+        computed: AppInboxTransactionWriter.MutationCompletion<Result>,
         write: PSqlTransactionWrite<void>
     ): Promise<Result> {
         await this.writeFinalizedMutation(context, computed, write);
@@ -146,28 +164,37 @@ export class AppInboxTransactionWriter implements AppInboxMutationTransactionWri
         );
     }
 
-    private async writeFinalizedMutation<DurableResult>(
+    private async writeFinalizedMutation<Result>(
         context: AppInboxAttemptMetadata,
-        computed: AppInboxCompletionComputed<DurableResult>,
+        completion: AppInboxTransactionWriter.MutationCompletion<Result>,
         write: PSqlTransactionWrite<void>
     ): Promise<void> {
         this.ensurePending(context);
+        const companions = completion.companions ?? [];
         const deadline = this.deadlineByContext.get(context) ?? UNBOUNDED_ATTEMPT_DEADLINE;
-        await this.inTransaction(context, this.toTimingDetails(context), async (transaction) => {
+        const details = { ...this.toTimingDetails(context), companionCount: companions.length };
+        await this.inTransaction(context, details, async (transaction) => {
             await write(transaction);
-            await writeAppInboxCompletion(transaction, computed);
+            await writeTogetherInPSqlTransaction(
+                [completion, ...companions.map((companion) => companion.completion)],
+                (computed) => writeAppInboxCompletion(transaction, computed)
+            );
             if (!deadline.tryClaim()) {
                 throw new AppInboxAttemptDeadlineExceededError(context.entry.key);
             }
         });
         this.finalizationByContext.set(context, {
             state: 'transaction-finalized',
-            entry: computed.finalizedEntry
+            entry: completion.finalizedEntry
         });
         this.completionNotifications?.publish(
-            computed.finalizedEntry.key,
+            completion.finalizedEntry.key,
             toAppInboxCompletionAwaitability(context.enqueue.type)
         );
+        for (const { entry, completion: { finalizedEntry } } of companions) {
+            this.finalizedCompanions.set(entry, finalizedEntry);
+            this.completionNotifications?.publish(finalizedEntry.key, toAppInboxEntryCompletionAwaitability(entry));
+        }
     }
 
     private ensurePending(context: AppInboxAttemptMetadata): void {

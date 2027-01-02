@@ -272,7 +272,8 @@ limit.
   reference. The canonical service reference owns its transaction/retry rules,
   optimistic compare-and-set semantics, permissive convergence, immutable facts,
   locking boundaries, and verification requirements. Specialist skills contain
-  only domain deltas.
+  only domain deltas. One transaction carries one command, except that players
+  who join one room together are let in up to 16 at a time (D1528).
 - A database write on an incoming path that does not pass through AppInbox is
   never implied. A plan, decision record, question, or pull request that adds,
   moves, or widens one says "This writes outside AppInbox", names the rule

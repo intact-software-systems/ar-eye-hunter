@@ -10,9 +10,9 @@ import type {
     GroupMutationCommand,
     GroupMutationComputedWrite
 } from '../../group-state/mutation/group-mutation-contracts.ts';
-import { replaceActiveMembers } from '../../group-state/mutation/membership/compute-group-cohort-admission.ts';
 import type { GroupGuestAdmission } from '../../group-state/mutation/membership/group-guest-admission.ts';
 import { readGroupGuestTransportRows } from '../../group-state/mutation/membership/group-guest-transport-lifecycle.ts';
+import { replaceActiveMembers } from '../../group-state/mutation/membership/stage-group-admission.ts';
 import { toTemporaryGroupCreationCommand } from '../../group-state/mutation/membership/temporary-group-creation.ts';
 import { readGroupMutation } from '../../group-state/mutation/read/read-group-mutation.ts';
 import { writeGroupMutation } from '../../group-state/mutation/write/write-group-mutation.ts';

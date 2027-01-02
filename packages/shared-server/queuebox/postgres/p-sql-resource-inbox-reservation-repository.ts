@@ -7,6 +7,7 @@ import {
     type ResourceInboxReleaseDisposition,
     type ResourceInboxReservationInput,
     type ResourceInboxReservationOptions,
+    type ResourceInboxTopicPrecedence,
     type ResourceInboxWorkPage
 } from '@shared/queuebox/queue-box-types.ts';
 import {
@@ -482,6 +483,13 @@ function toReservationStatement(
     const contextHead = contextClaim === undefined
         ? PSqlFragment.of``
         : toContextHeadPredicate({ eligibility, order, contextClaim });
+    const topicPrecedence = contextClaim?.topicPrecedence === undefined
+        ? PSqlFragment.of``
+        : toTopicPrecedencePredicate(
+            contextClaim.topicPrecedence,
+            contextClaim.excludedContextIds,
+            eligibility.typeIds
+        );
     return PSqlFragment.of`
             ${toTopicSelection(eligibility.allowedTopicIds)}
             update resource_inbox
@@ -500,6 +508,7 @@ function toReservationStatement(
                 from resource_inbox candidate cross join topic_selection
                 where ${toEligibleRowPredicate('candidate', eligibility)}
                   ${contextHead}
+                  ${topicPrecedence}
                 order by ${toClaimOrderBy('candidate', order)}
                     for update of candidate skip locked
                 limit ${maxToReserve}
@@ -566,6 +575,46 @@ function toContextHeadPredicate({ eligibility, order, contextClaim }: ResourceIn
               and head.fk_ext_bank_id <> all(${[...contextClaim.excludedContextIds]}::varchar[])
             order by head.fk_ext_bank_id, ${toClaimOrderBy('head', order)}
         )`;
+}
+
+/** Each list of families is read at most once per claim, and only when the claim meets a row it could keep back. */
+function toTopicPrecedencePredicate(
+    precedence: ResourceInboxTopicPrecedence,
+    ownContextIds: ReadonlySet<string>,
+    typeIds: readonly string[]
+): PSqlFragment {
+    const { precedingTopicId, waitingTopicId, contextFamilyDelimiter, maxWaitMs, precedingHoldMs } = precedence;
+    const toFamily = (contextId: PSqlFragment) =>
+        PSqlFragment.of`split_part(${contextId}, ${contextFamilyDelimiter}, 1)`;
+    const candidateFamily = toFamily(PSqlFragment.of`candidate.fk_ext_bank_id`);
+    const precedingFamilies = PSqlFragment.of`
+        select ${toFamily(PSqlFragment.of`preceding.fk_ext_bank_id`)}
+        from resource_inbox preceding
+        where ${PSqlFragment.toTextListPredicate(PSqlFragment.of`preceding.ri_type_id`, typeIds)}
+          and preceding.ri_topic_id = ${precedingTopicId}
+          and preceding.expire_ts > (now() at time zone 'UTC')`;
+    return PSqlFragment.of`
+        and not (
+            candidate.ri_topic_id = ${waitingTopicId}
+            and candidate.created_ts > ${toMillisecondsAgo(maxWaitMs)}
+            and ${candidateFamily} in (
+                ${precedingFamilies}
+                and preceding.ri_status in (${EntityStatus.NEW}, ${EntityStatus.RETRY}, ${EntityStatus.RESERVED})
+            )
+        )
+        and not (
+            candidate.ri_topic_id = ${precedingTopicId}
+            and ${candidateFamily} in (
+                ${precedingFamilies}
+                and preceding.ri_status = ${EntityStatus.RESERVED}
+                and preceding.start_ts > ${toMillisecondsAgo(precedingHoldMs)}
+                and preceding.fk_ext_bank_id <> all(${[...ownContextIds]}::varchar[])
+            )
+        )`;
+}
+
+function toMillisecondsAgo(milliseconds: number): PSqlFragment {
+    return PSqlFragment.of`(now() at time zone 'UTC') - ${milliseconds}::float8 * interval '1 millisecond'`;
 }
 
 function toClaimOrderBy(alias: 'candidate' | 'head', order: ResourceInboxClaimOrder): PSqlFragment {

@@ -111,7 +111,8 @@ export class ExclusionKeyedAdmission {
     }
 }
 
-function isOverlappingExclusionKey(left: string, right: string): boolean {
+/** One key equals the other or is a path prefix of it, so their runs never compute together. */
+export function isOverlappingExclusionKey(left: string, right: string): boolean {
     return isExtendingExclusionKey(left, right) || isExtendingExclusionKey(right, left);
 }
 

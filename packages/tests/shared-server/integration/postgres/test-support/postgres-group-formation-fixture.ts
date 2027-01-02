@@ -106,7 +106,12 @@ interface GroupFormationCommandInput {
     readonly requestId: string;
 }
 
-export function toJoinCommand(input: GroupFormationCommandInput): GroupFormationCommand {
+interface JoinCommandInput extends GroupFormationCommandInput {
+    /** Absent for a room that needs none. */
+    readonly joinCode?: string;
+}
+
+export function toJoinCommand(input: JoinCommandInput): GroupFormationCommand {
     const sessionId = `${input.principalId}-session`;
     return toCallerCommand({
         runtime: input.runtime,
@@ -115,7 +120,12 @@ export function toJoinCommand(input: GroupFormationCommandInput): GroupFormation
         data: {
             scope: toScope(input.fixture.groupRef),
             groupId: input.fixture.groupRef.groupId,
-            request: { actorPrincipalId: input.principalId, actorSessionId: sessionId, requestId: input.requestId }
+            request: {
+                actorPrincipalId: input.principalId,
+                actorSessionId: sessionId,
+                requestId: input.requestId,
+                ...(input.joinCode === undefined ? {} : { joinCode: input.joinCode })
+            }
         }
     });
 }
@@ -211,10 +221,13 @@ export function toPresenceSessionId(principalId: string): string {
     return `${principalId}-presence`;
 }
 
-/** The API server claims a caller's command in that caller's own context, so one round can take several of them. */
+/**
+ * The API server queues a caller's command under the topic of its type, and claims it in that caller's own context, so
+ * one round can take several of them.
+ */
 function toCallerCommand(input: GroupAppInboxMutationInput): GroupFormationCommand {
     const authenticated = toAuthenticatedGroupAppInboxEnqueue(input);
-    const enqueue = { ...authenticated, contextId: `${authenticated.contextId}:caller=${encodeURIComponent(input.authority.clientId)}` };
+    const enqueue = { ...authenticated, topicId: input.type, contextId: `${authenticated.contextId}:caller=${encodeURIComponent(input.authority.clientId)}` };
     return {
         input,
         enqueue,

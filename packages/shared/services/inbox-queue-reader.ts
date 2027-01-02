@@ -65,6 +65,7 @@ export class InboxQueueReader {
     private readonly reader: QueueMessageReader;
     private readonly newLaneConcurrency: number;
     private readonly newLaneHeldRows: number | undefined;
+    private readonly toComputeExclusionKey: InboxQueueReader.Options['toComputeExclusionKey'];
     private readonly flight:
         | DequeueLaneFlight<Key, ResourceInboxAttempt, ResourceInboxHandlerOutcome | undefined>
         | undefined;
@@ -96,6 +97,7 @@ export class InboxQueueReader {
             : requireNewLaneHeldRows(dequeueOptions.newLaneHeldRows, this.newLaneConcurrency);
         this.nowEpochMs = dequeueOptions.nowEpochMs ?? Date.now;
         this.flightEntryListener = dequeueOptions.flightEntryListener;
+        this.toComputeExclusionKey = dequeueOptions.toComputeExclusionKey;
         if (this.newLaneHeldRows !== undefined && this.flightEntryListener === undefined) {
             throw new TypeError('An AppInbox standing flight requires a flight entry listener');
         }
@@ -148,6 +150,15 @@ export class InboxQueueReader {
     isAwaitingFlightSettlement(): boolean {
         return this.flight !== undefined &&
             (this.flight.getFreePlaceCount() === 0 || this.getFlightSettlementWaitEndMs() !== undefined);
+    }
+
+    /**
+     * The claimed rows that wait in the flight for the row that is running, oldest first: they have its exclusion key, so
+     * none of them starts before it settles. Empty without a standing flight or for a row without a key.
+     */
+    getAttemptsWaitingBehind(running: ResourceInboxAttempt): readonly ResourceInboxAttempt[] {
+        const exclusionKey = this.toComputeExclusionKey?.(running.entry.key, running);
+        return exclusionKey === undefined ? [] : this.flight?.getWaitingInTurn(exclusionKey) ?? [];
     }
 
     /** Whether a row's release failed since the last pass: the next pass rethrows that error before it claims anything. */
