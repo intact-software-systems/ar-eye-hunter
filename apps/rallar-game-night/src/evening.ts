@@ -14,6 +14,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
+import { beaconActivity, beaconDescription, type BeaconCourse } from '../../rallar-party/public-description.ts';
 import { courtCapacities } from '../night-activities.ts';
 
 export interface Evening {
@@ -75,7 +76,7 @@ export async function startEvening(signal: AbortSignal) {
 }
 
 export async function enterEvening(
-    entry: Entry,
+    entry: Exclude<Entry, { kind: 'host'; }> | { readonly kind: 'host'; readonly course: BeaconCourse; },
     displayName: string,
     signal: AbortSignal
 ): Promise<Evening | undefined> {
@@ -86,12 +87,17 @@ export async function enterEvening(
         const admission = await readEveningAdmission(entry, displayName, signal);
         return admission && openLobby(admission, signal);
     }
-    const creation = new TemporaryRoomCreation(scope);
+    const activity = beaconActivity(entry.course);
+    // A lost response may only be retried for the same course.
+    const creation = new TemporaryRoomCreation(scope, {
+        readOrCreate: (key, candidate) => browserCredentialStore.readOrCreate(key + '.' + activity, candidate),
+        removeIfEqual: (key, saved) => browserCredentialStore.removeIfEqual(key + '.' + activity, saved)
+    });
     const { room: lobby, invitationSecret, access } = await creation.startEvent({
         displayName: 'Game Night',
         capacity: courtCapacities.trivia,
-        courtActivities: Object.keys(courtCapacities),
-        courtCapacities: Object.values(courtCapacities)
+        courtActivities: [...Object.keys(courtCapacities), activity],
+        courtCapacities: [...Object.values(courtCapacities), beaconDescription.capacity]
     }, signal);
     await writeEvening(guestRoomProofKey(lobby), displayName, invitationSecret);
     const evening = await openLobby({ lobby, displayName, invitationSecret, access }, signal);

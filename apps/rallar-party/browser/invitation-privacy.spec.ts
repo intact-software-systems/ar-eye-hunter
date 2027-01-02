@@ -1,4 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+
+import { pasteInvitation } from './paste-invitation.ts';
 
 test('removing a watcher closes both invitations even after the host reloads', async ({ page, browser }) => {
     test.setTimeout(90000);
@@ -12,7 +14,8 @@ test('removing a watcher closes both invitations even after the host reloads', a
     const watchLink = await page.getByLabel('Watch link').inputValue();
     const watcher = await browser.newPage();
     try {
-        await pasteInvitation(watcher, watchLink);
+        await watcher.goto('/');
+        await pasteInvitation(watcher.getByLabel('Private invitation'), watchLink);
         await expect(watcher.getByText(/one read-only spot/)).toBeVisible();
         await watcher.getByRole('button', { name: 'Watch' }).click();
         await expect(watcher.getByText('Players (1)')).toBeVisible({ timeout: 15000 });
@@ -27,7 +30,8 @@ test('removing a watcher closes both invitations even after the host reloads', a
     for (const link of [watchLink, playerLink]) {
         const visitor = await browser.newPage();
         try {
-            await pasteInvitation(visitor, link);
+            await visitor.goto('/');
+            await pasteInvitation(visitor.getByLabel('Private invitation'), link);
             await visitor.getByRole('button', { name: link === watchLink ? 'Watch' : 'Join game' }).click();
             await expect(visitor.getByRole('alert')).toContainText('Could not enter', { timeout: 10000 });
         }
@@ -44,16 +48,3 @@ test('removing a watcher closes both invitations even after the host reloads', a
     await expect(page.getByText('Invite players')).toHaveCount(0);
     await expect(page.getByText('Invite one watcher')).toHaveCount(0);
 });
-
-async function pasteInvitation(page: Page, link: string) {
-    await page.goto('/');
-    // A navigation or fill action would record the full invitation in failure logs.
-    await page.getByLabel('Private invitation').evaluate((field, value) => {
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-        if (!setter || !(field instanceof HTMLInputElement)) {
-            throw new Error('Could not paste invitation.');
-        }
-        setter.call(field, value);
-        field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
-    }, link);
-}

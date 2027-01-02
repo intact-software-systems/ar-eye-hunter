@@ -1,0 +1,37 @@
+import { useEffect } from 'react';
+
+import type { RoomMatch } from '@shared-react/temporary-game/use-room-match.ts';
+import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+
+import { useServerTimePassed } from './use-server-time-passed.ts';
+
+/** A move that a page sends by itself, and sends again until its game no longer asks for it. */
+export interface DueMove {
+    readonly move: ApiJsonValue;
+    /** From when it goes out, by the server's clock. */
+    readonly sendsAt: number;
+}
+
+/** Sends the due move. After another player's move came first the same move still counts, so it goes out again. */
+export function useDueMove({ view, play }: Pick<RoomMatch, 'view' | 'play'>, due: DueMove | null) {
+    const isDue = useServerTimePassed(due && due.sendsAt);
+    // What the list refuses for another reason it refuses for good.
+    const isRefused = view.refusal !== null && view.refusal !== 'number-conflict';
+    const canAdd = view.status === 'playing' && view.isConnected && view.seat !== null && view.ownMove === null;
+    const canSend = isDue && !isRefused && canAdd;
+    useEffect(() => {
+        if (canSend && due) {
+            play(due.move);
+        }
+    }, [canSend, view.moves]);
+}
+
+/** The view for the notices of such a page: its player hears of a move only when it is late or refused for good. */
+export function toDueMoveNotices(view: RoomMatchView): RoomMatchView {
+    return {
+        ...view,
+        ownMove: view.ownMove === 'sending' ? null : view.ownMove,
+        refusal: view.refusal === 'number-conflict' ? null : view.refusal
+    };
+}

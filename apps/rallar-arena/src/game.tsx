@@ -6,13 +6,25 @@ import {
 
 import type { PublicGame } from '../../../scripts/public-apps/read-public-games.ts';
 
+import { beaconCards, browserBeaconLanguage } from '../../rallar-party/src/beacon-catalogue.ts';
 import type { useFavorites } from './use-favorites.ts';
+
+function arenaLanguage(gameKey: string) {
+    return gameKey === 'rallar-party/beacon-dash' ? browserBeaconLanguage() : 'en';
+}
 
 interface GameProps extends PublicGame {
     readonly favorites: ReturnType<typeof useFavorites>;
 }
 
 export function Game({ gameKey, title, app, artwork, description, action, href, favorites }: GameProps) {
+    const language = arenaLanguage(gameKey);
+    const card = beaconCards[language];
+    const favorite = {
+        en: 'Favorite ' + title,
+        nb: 'Legg til ' + title + ' i favoritter',
+        ja: title + ' をお気に入りに追加'
+    };
     const link = useRef<HTMLAnchorElement>(null);
     const [broken, setBroken] = useState(false);
 
@@ -25,7 +37,7 @@ export function Game({ gameKey, title, app, artwork, description, action, href, 
     }, [gameKey]);
 
     return (
-        <article className="catalogue-card">
+        <article className="catalogue-card" lang={language}>
             <div className="catalogue-cover">
                 {artwork && !broken
                     ? <img loading="lazy" src={artwork} alt="" onError={() => setBroken(true)} />
@@ -33,7 +45,7 @@ export function Game({ gameKey, title, app, artwork, description, action, href, 
                 <div className="catalogue-caption">
                     <small>{app === title ? 'Standalone game' : app}</small>
                     <h2>{title}</h2>
-                    <span>{description}</span>
+                    <span>{language === 'en' ? description : card.category + ' · ' + card.description}</span>
                     {href && action
                         ? (
                             <a
@@ -50,7 +62,7 @@ export function Game({ gameKey, title, app, artwork, description, action, href, 
             </div>
             <button
                 className="catalogue-favorite"
-                aria-label={'Favorite ' + title}
+                aria-label={favorite[language]}
                 aria-pressed={favorites.saved.has(gameKey)}
                 disabled={favorites.disabled}
                 onClick={() => void favorites.toggle(gameKey)}

@@ -31,7 +31,7 @@ test(
         await page.goto('/?redirect=https://example.org&token=private');
         await expect(page.getByRole('link', { name: 'Open Table' })).toHaveAttribute('href', table);
         await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toHaveAttribute('href', relic);
-        for (const title of ['Checkers', 'Relic Hunters', 'Hearts', 'Trivia']) {
+        for (const title of ['Checkers', 'Relic Hunters', 'Hearts', 'Trivia', 'Beacon Dash']) {
             const game = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title }) });
             await game.scrollIntoViewIfNeeded();
             await expect.poll(() => game.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
@@ -76,13 +76,16 @@ test(
 );
 
 test('failed artwork leaves game descriptions and launches available', async ({ page }) => {
-    await page.route(/\.(png|webp)$/, (route) => route.abort());
+    await page.route('**/*', (route) => route.request().resourceType() === 'image' ? route.abort() : route.continue());
     await page.goto('/');
     const checkers = page.getByRole('article').filter({ hasText: 'Checkers' });
     await expect(checkers).toContainText('crown your kings');
     await expect(checkers.getByRole('link')).toHaveAttribute('href', table);
     await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toHaveAttribute('href', relic);
-    await expect(page.locator('img')).toHaveCount(0);
+    for (const game of await page.getByRole('article').all()) {
+        await game.scrollIntoViewIfNeeded();
+        await expect(game.locator('img')).toHaveCount(0);
+    }
 });
 
 test('Back restores the same place in the unfiltered catalogue', async ({ page, hasTouch }) => {

@@ -56,3 +56,12 @@
         padding: 0;
     }
 }
+.tiles:has(article:nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1vh;
+}
+.tiles:has(article:nth-child(4)) .game-art { width: 10vh; margin-block: .5vh; }
+.tiles:has(article:nth-child(4)) h2 { font-size: clamp(1rem, 2.5vw, 3rem); }
+.tiles:has(article:nth-child(4)) .places { margin-top: .6vh; }
+.tiles:has(article:nth-child(4)) article { padding: 1vh .5vw; }
