@@ -115,6 +115,17 @@ describe('the lobby', () => {
         expect(old.text).toContain('This match started with another version of Trivia. Reloading the page may help.');
         expect(old.text).not.toContain('Question 1');
     });
+
+    it('lets a page with other rules go on to the next quiz once all its players left', async () => {
+        room = createTriviaRoom('ada', 'ben', 'cy');
+        const started = await startQuiz();
+        const fresh = open('cy', { rules: { rulesId: 'trivia.v1' } });
+        await wait(room, 500);
+        expect(fresh.has('Play again')).toBe(false);
+        started.forEach(leave);
+        await wait(room, 500);
+        expect(fresh.canPress('Play again')).toBe(true);
+    });
 });
 
 describe('a question', () => {

@@ -18,7 +18,7 @@ const waitingForReports = 'Waiting for the other players’ pages to confirm the
 
 /** The lobby, the quiz or its result, with what the page waits for. */
 export function TriviaRoom(room: TriviaRoomProps) {
-    const { view, reconnect, seatEnd } = room;
+    const { view, reconnect, seatEnd, playAgain } = room;
     const words: RoomMatchWords = {
         game: 'Trivia',
         away: null,
@@ -33,6 +33,7 @@ export function TriviaRoom(room: TriviaRoomProps) {
         <>
             <RoomMatchNotices view={toDueMoveNotices(view)} reconnect={reconnect} seatEnd={seatEnd} words={words} />
             <TriviaStage {...room} />
+            {view.canPlayAgain && <button disabled={!view.isConnected} onClick={playAgain}>Play again</button>}
         </>
     );
 }
@@ -57,21 +58,16 @@ interface StartedTriviaProps {
 }
 
 function StartedTrivia({ room, list }: StartedTriviaProps) {
-    const { view, isCourt, seatEnd, playAgain } = room;
+    const { view, isCourt, seatEnd } = room;
     const quiz = useMemo(() => replayTrivia(view.moves, list), [view.moves, list]);
     const isLate = view.seat === null && !seatEnd && view.isWatching === false;
-    return (
-        <>
-            {isLate
-                ? (
-                    <p role="status">
-                        {isCourt
-                            ? 'This quiz started without you. Return to Game Night to follow the evening and play the next one.'
-                            : 'Waiting for the next game'}
-                    </p>
-                )
-                : <TriviaQuestion key={list.listId + ':' + quiz.question.position} room={room} quiz={quiz} />}
-            {view.canPlayAgain && <button disabled={!view.isConnected} onClick={playAgain}>Play again</button>}
-        </>
-    );
+    return isLate
+        ? (
+            <p role="status">
+                {isCourt
+                    ? 'This quiz started without you. Return to Game Night to follow the evening and play the next one.'
+                    : 'Waiting for the next game'}
+            </p>
+        )
+        : <TriviaQuestion key={list.listId + ':' + quiz.question.position} room={room} quiz={quiz} />;
 }
