@@ -371,7 +371,7 @@ meter and the two budgets.
 ### RW22
 
 - Date: 2026-12-27
-- Status: In force; amended by RW26; RW28 sets the number
+- Status: In force; amended by RW26; RW33 sets the number
 - Question: "Do you accept the two budgets: 850 bytes per Town match frame, and 6 KiB/s idle before compression?" This entry is
   the first of the two; RW23 is the second.
 - Options: accept both; discuss them first. The session recommended accepting both.
@@ -438,7 +438,7 @@ meter and the two budgets.
 ### RW26
 
 - Date: 2026-12-28
-- Status: In force; amended by RW28, which sets the Town number; RW32 sets it before compression
+- Status: In force; RW33 sets the Town number on the wire and RW32 before compression
 - Other entries: amends the numbers of RW21, RW22 and RW23
 - Question: "Do you accept these three budgets?" They were put with the measurement as "Idle room of two, compressed: 2,250 B per
   renewal", "Idle room of two, before compression: 7,500 B per renewal" and "Grumpy Town match message, compressed: 700 B".
@@ -485,7 +485,7 @@ meter and the two budgets.
 ### RW28
 
 - Date: 2026-12-31
-- Status: In force
+- Status: Number replaced by RW33 (410 B); that a slow run above the limit counts as exceeded stays in force
 - Question: "Shall I lower the Grumpy Town limit from 700 to 460 B?"
 - Options: "Lower it to 460 B", recommended; "Keep 700 B". The maintainer first asked for an explanation and was told what the check
   measures, that it blocks nothing, that 460 B is about 5% above the highest of 24 runs, that a feature which rightly sends more can
