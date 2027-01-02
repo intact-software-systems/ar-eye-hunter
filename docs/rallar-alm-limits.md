@@ -1225,7 +1225,7 @@ made a 1.0 mode the same day, "1.0 mode (Recommended)"), and the durability tier
 closed. What preview means for
 an application is in the [developer guide](rallar-alm-guide.md#preview-capabilities).
 
-- **Preview.** Granted topics and subscriptions have no consumer in a game and no hosted evidence. A send on a topic that needs a publication grant is not resent when a recipient misses it, and one whose NOTIFY failed is not published again. The granted unicast rows are under [Receipts](#receipts).
+- **Preview.** Granted topics and subscriptions have one consumer, Rallar Stage, with local evidence only; no game uses them and there is no hosted evidence. A send on a topic that needs a publication grant is not resent when a recipient misses it, and one whose NOTIFY failed is not published again. The granted unicast rows are under [Receipts](#receipts).
   - Applies to: Every carrier.
   - Removed by: Promotion: a consumer, hosted evidence, its open items closed.
   - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #939; #992. [decision 4, T2]
