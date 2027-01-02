@@ -53,7 +53,7 @@
       "eq": 0
     }
   ],
-  "description": "Temporary room opt-in, bounded grace, empty discovery and Quick Join exclusion, scoped admission, server-owned metadata, deadline rejection, explicit archival, and a room name that stays taken from its purge time.",
+  "description": "Temporary room opt-in, bounded grace, empty discovery and Quick Join exclusion, scoped admission, server-owned metadata, deadline rejection, explicit archival, a room name that stays taken from its purge time, and operator reads that pass over the retired name.",
   "steps": [
     {
       "name": "loginAlice",
@@ -708,6 +708,157 @@
           "version": "canonical.v2",
           "code": "group-retired",
           "status": 410
+        }
+      }
+    },
+    {
+      "name": "loginAdmin",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-retention-admin-{runId}",
+        "body": {
+          "username": "admin",
+          "password": "admin"
+        },
+        "outputs": {
+          "adminClientId": "body.clientId",
+          "adminAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveAdminAuthHeader",
+      "type": "set",
+      "output": "adminAuthHeader",
+      "secret": true,
+      "redactAs": "adminAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.adminAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "findRetirementEvent",
+      "type": "http.poll-until",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/support/explain/group",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "groupRef": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "purged-{runId}"
+          },
+          "limitRecentEvents": 1
+        },
+        "poll": {
+          "maxAttempts": 60,
+          "maxDurationMs": 120000,
+          "backoffMs": 2000,
+          "backoffMultiplier": 1
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "timeline": [
+            {
+              "eventType": "group-deleted"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "readOverviewPastRetiredName",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/operations/overview",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "countRoomsPastRetiredName",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/operations/state/apps/{applicationId}/workspaces/{workspaceId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "groups": {
+            "activeGroups": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "listRoomsPastRetiredName",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/admin/operations/rooms/apps/{applicationId}/workspaces/{workspaceId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "completeness": "complete",
+          "nextAfterGroupId": null,
+          "entries": [
+            {
+              "status": "valid",
+              "room": {
+                "roomRef": {
+                  "groupId": "persistent-{runId}"
+                }
+              }
+            },
+            {
+              "status": "valid",
+              "room": {
+                "roomRef": {
+                  "groupId": "{roomId}"
+                }
+              }
+            }
+          ]
         }
       }
     }

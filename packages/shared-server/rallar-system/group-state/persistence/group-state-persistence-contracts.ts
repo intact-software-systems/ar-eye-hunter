@@ -13,7 +13,7 @@ import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-stat
 import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-repository.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import { decodeGroupStateGroupStorageKey } from './aggregate/group-aggregate-storage-keys.ts';
-import { decodeRetiredGroupIdentity } from './aggregate/retired-group-identity.ts';
+import { decodeRetiredGroupIdentity, isStoredRetiredGroup } from './aggregate/retired-group-identity.ts';
 import { GROUPS_NAMESPACE } from './group-state-runtime-namespaces.ts';
 
 export interface GroupStateAuthorityGuard {
@@ -58,10 +58,7 @@ export function toGroupStateEntryValue(
 ): RuntimeStateEntryValue<JsonWireValue> {
     try {
         const value: JsonWireValue = JSON.parse(entry.value);
-        if (
-            namespace === GROUPS_NAMESPACE && value !== null && typeof value === 'object' &&
-            'kind' in value && value.kind === 'retired-group'
-        ) {
+        if (namespace === GROUPS_NAMESPACE && isStoredRetiredGroup(value)) {
             decodeRetiredGroupIdentity({ entry, value }, decodeGroupStateGroupStorageKey(entry.key));
         }
         return { entry, value };

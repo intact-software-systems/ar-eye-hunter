@@ -5,6 +5,7 @@
     "api-v1-group-formation-burst-medium": 87,
     "api-v1-group-formation-burst-small": 84,
     "api-v1-state-write-convergence": 78,
+    "api-v1-group-retention": 62,
     "api-v1-match-preset": 52,
     "api-v1-activation-clock-decay": 50,
     "api-v1-group-presence-lease-lifecycle": 40,

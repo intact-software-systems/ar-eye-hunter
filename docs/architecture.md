@@ -432,6 +432,9 @@ stored key and minute, `A room list went on without a room it cannot read`. A re
 fails. An administrator can close a room whose rows contradict each other, but not one whose own row or member row does
 not decode.
 
+A retired identity is neither a room nor a room that cannot be read. Every read of many rooms passes over it without a
+warning: the lists above, the scans, an operator's counts and the operator's room directory (`isStoredRetiredGroup`).
+
 Relic's server-only mutation owner in `packages/relic-hunters/server` shares that group revision
 fence. The consumer server registers `app:relic-hunters:mutate` through the public application AppInbox before worker startup. API-only workers never claim that unsupported topic. Every process sharing the database must receive the same complete `RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON` catalog; omission fails startup, and explicit `[]` asserts there are no room-owned stores. Configuration validation is local and does not establish cross-process agreement. It owns command and
 proposal-independent replay identity, schema validation and game policy. Each attempt reads
