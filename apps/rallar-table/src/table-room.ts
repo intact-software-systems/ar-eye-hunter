@@ -1,4 +1,5 @@
 import { ApiHttpError, hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
+import { logoutFromApi } from '@shared-web/browser/auth/session-http-api.ts';
 import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import {
     DEFAULT_REALTIME_DATA_CHANNEL_LANE,
@@ -9,6 +10,7 @@ import {
 } from '@shared-web/browser/rallar.ts';
 import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { createDefaultRallarGameLanePresets } from '@shared-web/game/mod.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
@@ -84,10 +86,22 @@ export async function authenticate(
     return Either.ofRight(result.session.username);
 }
 
-/** Takes no signal of the page: a sign-out that was given up would leave the login in force at the server. */
-export async function logout() {
+/** Ends the login on this device. Answers the one that the server still has to end. */
+export async function endLogin(): Promise<AuthSession | undefined> {
     await withdrawTurnAlerts();
-    await rallar.auth.logout();
+    const login = rallar.session();
+    await rallar.auth.endLocalSession().catch((error) => {
+        // A clean-up that failed leaves no login behind.
+        if (rallar.session()) {
+            throw error;
+        }
+    });
+    return login;
+}
+
+/** Takes no signal of the page: a request that was given up would leave the login in force at the server. */
+export async function revokeLogin(authSession: AuthSession): Promise<void> {
+    await logoutFromApi({ requestId: crypto.randomUUID(), authSession });
 }
 
 interface RoomOptions {

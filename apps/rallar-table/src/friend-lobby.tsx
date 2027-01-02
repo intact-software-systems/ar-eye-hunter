@@ -25,7 +25,7 @@ import { TableInvitations } from './table-invitation.tsx';
 import type { TableRoom } from './table-room.ts';
 import { useLobby, type LobbyLifecycle } from './use-lobby.ts';
 
-/** The library opens after this time even when the server has not confirmed that the player left. */
+/** The library opens after this time even when the server has not confirmed that the player left or ended the table. */
 const longestLeaveMs = 3_000;
 
 interface LobbyProps {
@@ -46,8 +46,7 @@ export function FriendLobby(props: LobbyProps) {
     function leave() {
         if (guest) {
             setLeaving(true);
-            // The reload would cut an end short that the server does not have yet.
-            const limit = held.settle().then(() => new Promise((resolve) => setTimeout(resolve, longestLeaveMs)));
+            const limit = new Promise((resolve) => setTimeout(resolve, longestLeaveMs));
             void Promise.race([closed.promise, limit]).then(() =>
                 tapped?.visit
                     ? gameNightNavigation.reopenAtTable(tapped.visit)

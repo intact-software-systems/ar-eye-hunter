@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { gameNightNavigation } from '../../src/game-night/game-night-navigation.ts';
 import { HeldTable } from '../../src/kept-table/held-table.ts';
+import { holdFriendPlay } from '../../src/online/hold-friend-play.ts';
 import type { TableRoom } from '../../src/table-room.ts';
 import { checkers, chess, scope, tableOf } from './table-fixture.ts';
 
@@ -113,34 +114,54 @@ it('counts the notifications as on until the table has ended', async () => {
     expect(forgotten).toEqual(['table']);
 });
 
-it('forgets the notifications of a room that a friend left behind', async () => {
+it.each([['that a friend left behind', true], ['that is gone already', false]])('forgets the notifications of a room %s', async (_, exists) => {
     held.hold(openTable(), true);
     held.close();
-    await held.leave();
+    isReachable = exists;
+    await held.leave().catch(() => {});
     expect(forgotten).toEqual(['table']);
 });
 
-it.each(['the end arrives', 'the end fails'])('lets go of a table only after its end, when %s', async (outcome) => {
-    const answer = Promise.withResolvers<void>();
-    vi.mocked(rallar.rooms.archive).mockImplementation(async () => {
-        await answer.promise;
-        told.push('archived');
-        return tableOf();
+describe('an account that leaves before the server answered its end', () => {
+    let answer: PromiseWithResolvers<void>;
+    let ending: Promise<void>;
+
+    beforeEach(async () => {
+        answer = Promise.withResolvers();
+        vi.mocked(rallar.rooms.archive).mockImplementation(async () => {
+            await answer.promise;
+            return tableOf();
+        });
+        held.hold(openTable(), true);
+        ending = held.end('table').catch(() => {});
+        await held.leave();
     });
-    held.hold(openTable(), true);
-    const ending = held.end('table').catch(() => {});
-    let hasLeft = false;
-    const leaving = held.leave().then(() => {
-        hasLeft = true;
-    });
-    await new Promise((resolve) => setTimeout(resolve));
-    expect([hasLeft, told]).toEqual([false, []]);
-    if (outcome === 'the end arrives') {
+
+    it('keeps the connection for the rest of the end', async () => {
         answer.resolve();
-    }
-    else {
+        await ending;
+        expect([told, forgotten]).toEqual([[], ['table']]);
+    });
+
+    // The game goes on, and the server tells only a player about a move who has no open session in the room.
+    it('ends the connection when the end failed', async () => {
         answer.reject(new Error('offline'));
-    }
-    await Promise.all([ending, leaving]);
-    expect(told).toEqual([outcome === 'the end arrives' ? 'archived' : 'disconnected']);
+        await ending;
+        expect([told, forgotten]).toEqual([['disconnected'], []]);
+    });
+
+    it('leaves the connection to the next lobby when the end failed', async () => {
+        await holdFriendPlay(async () => {
+            answer.reject(new Error('offline'));
+            await ending;
+        });
+        expect(told).toEqual([]);
+    });
+
+    it('leaves the connection to the guest whom the page runs as when the end failed', async () => {
+        vi.mocked(rallar.session).mockReturnValue({ clientId: 'guest' } as ReturnType<typeof rallar.session>);
+        answer.reject(new Error('offline'));
+        await ending;
+        expect(told).toEqual([]);
+    });
 });

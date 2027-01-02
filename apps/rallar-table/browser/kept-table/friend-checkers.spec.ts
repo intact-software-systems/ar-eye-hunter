@@ -268,6 +268,30 @@ test('a friend who has the game open sees at once that it was ended', async ({ b
     await Promise.all([host.close(), guest.close()]);
 });
 
+test('the end of a game also arrives when its player goes on before the server answered', async ({ browser }) => {
+    test.setTimeout(120000);
+    const host = await browser.newPage();
+    const guest = await browser.newPage();
+    await startTable(host, guest);
+    const asked = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await host.route('**/owner/transfer/**', async (route) => {
+        asked.resolve();
+        await release.promise;
+        await route.continue();
+    });
+    await host.getByRole('button', { name: 'End game' }).click();
+    await host.getByRole('button', { name: 'End for both' }).click();
+    await asked.promise;
+    await host.getByRole('button', { name: 'Game library' }).click();
+    await host.getByRole('button', { name: 'Join with code' }).click();
+    await expect(host.getByText(/Signed in as/)).toBeVisible();
+    await expect(host.getByText('already open in another tab', { exact: false })).toHaveCount(0);
+    release.resolve();
+    await expect(guest.getByText(friendEnded)).toBeVisible({ timeout: 15000 });
+    await Promise.all([host.close(), guest.close()]);
+});
+
 test('another table leaves the running game alone', async ({ browser }) => {
     test.setTimeout(120000);
     const host = await browser.newPage();

@@ -16,8 +16,9 @@ import { openPrivateTable } from './private/open-private-table.ts';
 import {
     authenticate,
     createTable,
+    endLogin,
     joinTable,
-    logout,
+    revokeLogin,
     type TableRoom
 } from './table-room.ts';
 import { useLobbySession } from './use-lobby-session.ts';
@@ -161,10 +162,19 @@ function useAccountEntry({ run, setUser, setError, open }: AccountEntryPort) {
 
     function signOut() {
         setSigningOut(true);
-        run(async () => {
+        run(async (signal) => {
             try {
-                await logout();
+                const login = await endLogin();
                 setUser(undefined);
+                // The player goes on meanwhile: a silent server can take minutes.
+                void (login && revokeLogin(login).catch(() => {
+                    if (!signal.aborted) {
+                        setError(
+                            'This device forgot your sign-in, but the server did not confirm its end. ' +
+                                'It can stay valid until it expires.'
+                        );
+                    }
+                }));
             }
             finally {
                 setSigningOut(false);

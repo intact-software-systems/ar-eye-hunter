@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { logoutFromApi } from '@shared-web/browser/auth/session-http-api.ts';
 import {
     rallar,
     type RallarCreateRoomInput,
@@ -14,6 +15,7 @@ import {
 import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
+import type { LogoutResponse } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -39,6 +41,7 @@ vi.mock('@shared-react/room-match/use-room-match.ts', () => ({
     })
 }));
 vi.mock('../src/private/open-private-table.ts', () => ({ openPrivateTable: vi.fn() }));
+vi.mock('@shared-web/browser/auth/session-http-api.ts', { spy: true });
 vi.mock('@shared-web/browser/state-read/state-snapshot-http-api.ts', () => ({ listStateGroups: async () => [] }));
 
 const linkTo = (game: string) =>
@@ -306,12 +309,13 @@ it('keeps the next table in view when the end of the one before it arrives late'
     await press('← Game library');
     expect(container.textContent).toBe('Library');
     await openLobby({ game: checkers });
+    expect(container.querySelector('[role=alert]')).toBeNull();
     await act(async () => answer.resolve());
     expect(open).toEqual([]);
     expect(container.textContent).toContain('Play Checkers with a friend');
 });
 
-it('waits for the end of a private table before the fresh page, however long it takes', async () => {
+it.each([['once the table has ended', true], ['after three seconds without an answer', false]])('opens the fresh page of a guest %s', async (_, isAnswered) => {
     const answer = Promise.withResolvers<void>();
     let isReloaded = false;
     vi.spyOn(window.location, 'reload').mockImplementation(() => {
@@ -338,10 +342,15 @@ it('waits for the end of a private table before the fresh page, however long it 
     vi.useFakeTimers();
     try {
         await act(async () => [...container.querySelectorAll('button')].find(({ textContent }) => textContent === '← Game library')!.click());
-        await act(() => vi.advanceTimersByTimeAsync(10_000));
+        await act(() => vi.advanceTimersByTimeAsync(2_900));
         expect([container.textContent, isReloaded]).toEqual(['Leaving the table…', false]);
-        answer.resolve();
-        await act(() => vi.advanceTimersByTimeAsync(3_000));
+        if (isAnswered) {
+            answer.resolve();
+            await act(() => vi.advanceTimersByTimeAsync(0));
+        }
+        else {
+            await act(() => vi.advanceTimersByTimeAsync(100));
+        }
         expect(isReloaded).toBe(true);
     }
     finally {
@@ -371,21 +380,46 @@ it('asks before a tapped notification takes the place of an invitation', async (
     expect(container.textContent).toBe('Library');
 });
 
-it('keeps the player in view until the server has ended the sign-in', async () => {
-    const answer = Promise.withResolvers<void>();
-    let wasGivenUp: boolean | undefined;
-    vi.spyOn(rallar.auth, 'logout').mockImplementation(async (options) => {
-        await answer.promise;
-        wasGivenUp = options?.signal?.aborted ?? false;
-        account = undefined;
+describe('a player who signs out', () => {
+    let revoked: PromiseWithResolvers<LogoutResponse>;
+
+    beforeEach(() => {
+        revoked = Promise.withResolvers();
+        vi.mocked(logoutFromApi).mockReturnValue(revoked.promise);
+        vi.spyOn(rallar.auth, 'endLocalSession').mockImplementation(async () => {
+            account = undefined;
+        });
     });
-    await openLobby({});
-    await press('Sign out');
-    expect(container.textContent).toBe('Signing out…');
-    await openLobby({ tap: tapped });
-    expect(container.textContent).toBe('Signing out…');
-    await openLobby({});
-    await act(async () => answer.resolve());
-    expect(wasGivenUp).toBe(false);
-    expect(container.querySelector('input[name=username]')).not.toBeNull();
+
+    it('goes on once this device forgot the sign-in, and reads when the server did not confirm the end', async () => {
+        await openLobby({});
+        await press('Sign out');
+        expect(container.querySelector('input[name=username]')).not.toBeNull();
+        expect(vi.mocked(logoutFromApi).mock.lastCall?.[0].authSession?.clientId).toBe('ada');
+        await act(async () => revoked.reject(new Error('offline')));
+        expect(container.querySelector('[role=alert]')?.textContent).toBe(
+            'This device forgot your sign-in, but the server did not confirm its end. It can stay valid until it expires.'
+        );
+    });
+
+    it('finds friend play free again while the server is silent', async () => {
+        await openLobby({});
+        await press('Sign out');
+        await press('← Game library');
+        expect(container.textContent).toBe('Library');
+        await openLobby({});
+        expect(container.querySelector('[role=alert]')).toBeNull();
+        expect(container.querySelector('input[name=username]')).not.toBeNull();
+    });
+
+    it('still has the sign-in revoked when the clean-up of this device fails', async () => {
+        vi.mocked(rallar.auth.endLocalSession).mockImplementation(async () => {
+            account = undefined;
+            throw new Error('storage');
+        });
+        await openLobby({});
+        await press('Sign out');
+        expect(container.querySelector('[role=alert]')).toBeNull();
+        expect(vi.mocked(logoutFromApi).mock.lastCall?.[0].authSession?.clientId).toBe('ada');
+    });
 });
