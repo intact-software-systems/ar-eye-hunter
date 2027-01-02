@@ -12,6 +12,7 @@ export function CheckersViewer() {
         <>
             <CatalogueBrand name="Rallar Table" />
             <main className="page">
+                <h1>Checkers</h1>
                 <RoomViewer decodeView={decodePublicCheckers} renderView={(match) => <WatchedBoard match={match} />} />
             </main>
         </>
@@ -25,9 +26,6 @@ function WatchedBoard({ match }: { readonly match: PublicCheckers; }) {
                 <ShownCheckersBoard board={match.board} />
             </div>
             <aside>
-                <div className="table-head">
-                    <h1>Checkers</h1>
-                </div>
                 <p role="status">{toMatchLabel(match)}</p>
                 <CheckersHelp />
             </aside>
