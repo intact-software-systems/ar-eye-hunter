@@ -62,8 +62,9 @@ export namespace RoomMoveList {
     }
 
     /**
-     * What the players said at the list's last move. `agreed` is final. The trust values say that players made the
-     * claim, so neither is assignable to a match trust level that names the server as the judge.
+     * What the players said at the list's last move. `agreed` is final: a later report can only join it. The trust
+     * values say that players made the claim, so neither is assignable to a match trust level that names the server as
+     * the judge.
      */
     export type Result =
         | {

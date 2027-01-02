@@ -26,6 +26,16 @@ describe('the result of the seats\' reports', () => {
             .toEqual(expected && { ...expected, lastNumber: 3, reports });
     });
 
+    it.each([[1, 1], [2, 2], [3, 2], [4, 3], [5, 3], [6, 4], [32, 17]])('with %i seats it takes %i equal reports to agree', (count, needed) => {
+        const many = Array.from({ length: count }, (_, index) => ({ seat: index + 1, principalId: `player-${index + 1}` }));
+        const statuses = many.map((_, index) => {
+            const reports = many.slice(0, index + 1).map(({ seat }) => ({ seat, value: 'a draw' }));
+            return computeRoomMoveListResult({ seats: many, lastNumber: 3, reports })?.status;
+        });
+        expect(statuses.indexOf('agreed') + 1).toBe(needed);
+        expect(statuses.slice(needed - 1).every((status) => status === 'agreed')).toBe(true);
+    });
+
     it('is disputed as soon as two of three seats differ', () => {
         const three = [...seats, { seat: 3, principalId: 'cy' }];
         expect(computeRoomMoveListResult({ seats: three, lastNumber: 3, reports: [ada, { seat: 3, value: 0 }] })?.status).toBe('disputed');

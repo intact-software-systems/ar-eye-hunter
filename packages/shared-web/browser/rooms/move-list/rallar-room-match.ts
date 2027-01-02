@@ -132,9 +132,9 @@ export class RallarRoomMatch {
 
     /**
      * Opens the next list after a match that is finished or that all its players left, in a room that plays one match after
-     * another, with the players present once there are enough. This page's report on a finished match goes first. Every
-     * other page follows to the next list. It does nothing while the view's `canPlayAgain` is false. The wish ends when a
-     * player of an unfinished match is back first.
+     * another, with the players present once there are enough. This page's report on a finished match goes first, unless
+     * its result is agreed already. Every other page follows to the next list. It does nothing while the view's
+     * `canPlayAgain` is false. The wish ends when a player of an unfinished match is back first.
      */
     playAgain(): void {
         const { list } = this.state;

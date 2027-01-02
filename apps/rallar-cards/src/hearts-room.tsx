@@ -22,8 +22,8 @@ const words: RoomMatchWords = {
     away: 'Another player is away. The match goes on, and your own cards still count.',
     endings: {
         reporting: 'Saving the result…',
-        'report-missing': 'Waiting for the other players’ pages to confirm the result.',
-        agreed: 'All four pages confirmed the result.',
+        'report-missing': 'Waiting for more pages. The result counts once three of the four pages confirmed it.',
+        agreed: 'The result counts. At least three of the four pages confirmed it.',
         disputed: 'The players’ pages have different results, so this match has none.'
     }
 };

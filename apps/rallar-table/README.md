@@ -483,8 +483,8 @@ tied ranks. The host can then **Release Hearts**. To end an interrupted hand
 without points, choose **Abandon Hearts** and confirm. The next hand needs
 fresh seat claims. Cards keeps hands private on Table and on public displays.
 
-The event server takes a Hearts result once the pages of all four players
-reported the same one, and records each player's award once. The Table referee continues to
+The event server takes a Hearts result once the pages of three of the four players
+reported the same one and none another, and records each player's award once. The Table referee continues to
 count Checkers wins, draws and losses in Evening standings. This release
 shows Hearts points separately and has no combined ranking.
 

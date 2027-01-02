@@ -24,7 +24,9 @@ export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRu
         resolveRoomMatchSeat(state) !== null;
     const report = isSeated ? computeRoomMatchReport(list, moves, rules) : null;
     // Also after `playAgain`, because the next list deletes this one.
-    if (isSeated && report !== null && !hasOwnRoomReport(list, principalId)) {
+    if (
+        isSeated && report !== null && list.result?.status !== 'agreed' && !hasOwnRoomReport(list, principalId)
+    ) {
         return { action: 'report', listId: list.listId, lastNumber: list.lastNumber, value: report };
     }
     const listId = resolveRoomMatchListId(state, rules);

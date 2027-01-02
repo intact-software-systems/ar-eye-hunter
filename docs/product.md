@@ -236,9 +236,13 @@ entering the room and call the returned function to stop it. It reads on a small
 polls. `moveList.read({ fromNumber })` reads one page of up to 100 moves.
 
 At the end each seated player calls `moveList.report({ listId, lastNumber, value, requestId })` with the
-result it computed. When every seat reports equal JSON for the same last move, the result is `agreed` and final.
-It is `unconfirmed` while some seats are silent, and `disputed` when two reports differ. A seat cannot change its report
+result it computed. The result is `agreed` and final once more than half of the seats reported equal JSON for the same last
+move and no seat reported anything else. With one or two seats that takes every seat.
+It is `unconfirmed` while too few seats reported, and `disputed` when two reports differ. A seat cannot change its report
 for the same last move. Another move removes the earlier reports, because they described a shorter list.
+An agreed result takes no further move. A seat that reports the same later joins it, and a different report is refused as
+`result-final`. So report only once the rules say that no later move can change the result: most of the seats together can end a list
+before the others are done.
 The result's `trust` is `player-agreed` or `player-reported`: players made the claim and the server did not check it.
 Do not use it where a player could gain by an agreement between players. Every member can read every move, so
 do not put a secret in one; deal it instead. The list is deleted with the room. Deploy move-list-aware API processes everywhere before
@@ -326,7 +330,7 @@ To keep the final result on the server, create a second list with `{ place: 'ser
 while every player is present. After the game let every seated player report on it with `lastNumber: 0`. The record shows an
 agreed result of a list without moves, because the server saw none. Do not open it after the game: it seats only the
 players present at that moment, so a player left alone would record an `agreed` result. Opened at the start, one report
-alone stays `unconfirmed`. Report on a broken-off game too, because the next record can open only after a report or when none
+alone stays `unconfirmed`. The record has no moves that could remove an early report, so report only after the game. Report on a broken-off game too, because the next record can open only after a report or when none
 of the seats is present.
 Players trust the host as they trust each other, so use the server for a list whose players have something to gain.
 
@@ -337,7 +341,7 @@ Players trust the host as they trust each other, so use the server for a list wh
 Create it after entering the room, on every player's page. The app gives it `computeRanks(moves, list)`, a pure function that
 returns the rank of each of `list.seats` in their order, or `null` while the match goes on. `list` also has the `listId` and the
 `openedAtEpochMs`, from which a timed game can take its start. It skips a move that the rules do not allow, so that every page gets
-the same answer. Everything else a turn needs comes with the match:
+the same answer. Once it returns ranks, a later move must not change them. Everything else a turn needs comes with the match:
 
 - Without `minimumPlayers` it opens the list once `maxMembers` players are present.
 - With `minimumPlayers` the first match never opens by itself. A present player starts it with `match.start()` while the view's `canStart` is true: that many
@@ -352,7 +356,8 @@ the same answer. Everything else a turn needs comes with the match:
   two players deal at once the second deal is dropped without a word. The view's `share` is what this player's seat holds after the
   moves shown. It is read once after the deal and once after the passing, and `null` meanwhile.
 - When the match is over, each page reports `{ standings: [{ principalId, rank }, …] }` by itself. A page that was closed reports
-  when it is open again.
+  when it is open again, unless the result is agreed by then: that page shows `agreed` and sends nothing, also when its own rules give
+  other ranks.
 - With `place: 'server'` any page may close, lock or lose its connection at any time, also all at once. It shows every move when it
   is back, as long as the room exists. An event closes, with its court rooms, once nobody was connected to any of its rooms for its
   `emptyReturnWindowMs`, 15 minutes by default.
@@ -365,7 +370,7 @@ the same answer. Everything else a turn needs comes with the match:
 | `waiting-for-start`              | Enough players are present, and one of them has to start the match.                  |
 | `playing`                        | The app offers the move when its rules say that it is this seat's turn.              |
 | `reporting`, `report-missing`    | The match is over. The list waits for this player's report, or for another player's. |
-| `agreed`, `disputed`             | Every player reported the same, or two reports differ.                               |
+| `agreed`, `disputed`             | Enough players reported the same, or two reports differ.                             |
 | `rules-differ`                   | The list belongs to another version of the rules.                                    |
 
 Beside it, `isConnected` is false while this page cannot hear of new moves, `isFull` is false while the room lacks a player,

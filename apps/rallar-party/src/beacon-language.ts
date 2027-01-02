@@ -53,11 +53,12 @@ export const beaconText = {
         missing: 'Score missing',
         noScore: 'No score',
         reporting: 'Saving the result…',
-        reportMissing: 'Waiting for every racer’s page to confirm the result.',
+        reportMissing:
+            'Waiting for more pages. The result counts once more than half of the racers’ pages confirmed it.',
         absent: 'Not here now',
         confirmAgain:
-            'Whoever left before their page confirmed the result opens this game again from Game Night. That confirms it.',
-        agreed: 'Every racer’s page confirmed the result.',
+            'Whoever left before their page confirmed the result can open this game again from Game Night. The page then confirms it.',
+        agreed: 'The result counts. More than half of the racers’ pages confirmed it.',
         disputed: 'The racers’ pages have different results, so this race has none.',
         language: 'Language',
         course: 'Course',
@@ -98,11 +99,12 @@ export const beaconText = {
         missing: 'Mangler poeng fra',
         noScore: 'Ingen poeng',
         reporting: 'Lagrer resultatet…',
-        reportMissing: 'Venter på at siden til hver spiller bekrefter resultatet.',
+        reportMissing:
+            'Venter på flere sider. Resultatet teller når sidene til mer enn halvparten av spillerne har bekreftet det.',
         absent: 'Ikke her nå',
         confirmAgain:
-            'Den som gikk før siden bekreftet resultatet, åpner spillet på nytt fra Game Night. Da blir det bekreftet.',
-        agreed: 'Sidene til alle spillerne bekreftet resultatet.',
+            'Den som gikk før siden bekreftet resultatet, kan åpne spillet på nytt fra Game Night. Da bekrefter siden det.',
+        agreed: 'Resultatet teller. Sidene til mer enn halvparten av spillerne bekreftet det.',
         disputed: 'Spillernes sider har ulike resultater, så løpet får ikke noe resultat.',
         language: 'Språk',
         course: 'Løype',
@@ -143,11 +145,12 @@ export const beaconText = {
         missing: '得点が未着',
         noScore: '得点なし',
         reporting: '結果を保存中…',
-        reportMissing: '全員のページが結果を確認するのを待っています。',
+        reportMissing:
+            'ほかのページの確認を待っています。参加者の半数を超えるページが確認すると、結果が有効になります。',
         absent: '現在ここにいない人',
         confirmAgain:
-            '結果の確認前に離れた人は、Game Night からこのゲームをもう一度開いてください。それで結果が確認されます。',
-        agreed: '全員のページが結果を確認しました。',
+            '結果の確認前に離れた人は、Game Night からこのゲームをもう一度開けます。開くと、そのページが結果を確認します。',
+        agreed: '結果が有効になりました。半数を超える参加者のページが確認しました。',
         disputed: 'ページごとに結果が異なるため、このレースは無効です。',
         language: '言語',
         course: 'コース',

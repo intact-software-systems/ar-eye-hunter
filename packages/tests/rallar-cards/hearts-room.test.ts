@@ -157,7 +157,7 @@ describe('the Hearts page', () => {
         const over = { status: 'agreed', canPlayAgain: true } as const;
         const page = toPage(1, over);
         expect(page).toContain(`${seatNames[list.match.winner!]} wins`);
-        expect(page).toContain('All four pages confirmed the result.');
+        expect(page).toContain('The result counts. At least three of the four pages confirmed it.');
         expect(button(page, 'Next hand')).toBeNull();
         expect(canPress(page, 'Play again')).toBe(true);
         const away = toPage(1, { ...over, isFull: false });
@@ -169,6 +169,13 @@ describe('the Hearts page', () => {
         expect(button(closed, 'Play again')).toBeNull();
         expect(closed).not.toContain(everyone);
         expect(button(toPage(1, { ...over, status: 'opening' }), 'Play again')).toBeNull();
+    });
+
+    it('says that three of the four pages are enough while it waits for them', () => {
+        while (list.match.phase !== 'over') {
+            list.playHand();
+        }
+        expect(toPage(1, { status: 'report-missing' })).toContain('The result counts once three of the four pages confirmed it.');
     });
 
     it('plays again after a match of another version once it may be followed, and never deals in it', () => {

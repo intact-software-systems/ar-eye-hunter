@@ -69,8 +69,9 @@ export namespace RoomMatchView {
         | 'rules-differ'
         /** The match is over, and the list does not have this player's report yet. */
         | 'reporting'
-        /** The match is over, and the list waits for another player's report. */
+        /** The match is over, and the list waits for more reports of other players. */
         | 'report-missing'
+        /** Enough players reported the same. This page may have had no part in it. */
         | 'agreed'
         | 'disputed';
 }

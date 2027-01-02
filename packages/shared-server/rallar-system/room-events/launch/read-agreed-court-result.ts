@@ -8,8 +8,8 @@ import type { RoomMoveListRepository } from '../../room-move-lists/room-move-lis
 import type { CourtResult } from './court-result.ts';
 
 /**
- * Reads the match's own list, which is final once every one of its seats reported the same. The receipt checks that
- * each ranked player belongs to the court, and how many there are.
+ * Reads the match's own list, which is final once its seats agree. The receipt checks that each ranked player belongs to
+ * the court, and how many there are. The digest leaves out who reported, because seats may still join an agreed result.
  */
 export async function readAgreedCourtResult(
     moveLists: Pick<RoomMoveListRepository, 'findList'>,
@@ -24,14 +24,15 @@ export async function readAgreedCourtResult(
     if (result?.status !== 'agreed') {
         throw new TypeError('The players have not agreed on a result.');
     }
-    const { standings } = decodeRoomMatchReport(result.reports[0].value);
-    const players = new Set(record.seats.map(({ principalId }) => principalId));
+    const { reports: [{ value }], ...list } = record;
+    const { standings } = decodeRoomMatchReport(value);
+    const players = new Set(list.seats.map(({ principalId }) => principalId));
     if (standings.length !== players.size || standings.some(({ principalId }) => !players.has(principalId))) {
         throw new TypeError('The result does not rank exactly every player of the list.');
     }
     return {
         trust: result.trust,
-        digest: computeSha256CanonicalJson(record),
+        digest: computeSha256CanonicalJson({ ...list, value }),
         standings: [...standings].sort((left, right) => left.rank - right.rank)
     };
 }

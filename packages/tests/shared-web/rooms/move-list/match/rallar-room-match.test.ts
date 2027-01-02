@@ -260,6 +260,59 @@ it('shows a missing report until the other player comes back, and reports again 
     expect(court.view('ben').status).toBe('agreed');
 });
 
+describe('a match of six seats', () => {
+    const PLAYERS = ['ada', 'ben', 'cy', 'dot', 'eli', 'fay'];
+    const drawnRanks: RoomMatchRules['computeRanks'] = (moves, list) => rankWinner(moves, list) && list.seats.map(() => 1);
+
+    beforeEach(async () => {
+        court = new SimulatedCourt(createWatchedRoom(PLAYERS, PLAYERS.length));
+        PLAYERS.forEach((name) => court.open(name, { matchId: null }));
+        await court.advance(1_000);
+    });
+
+    it.each([['the same', rankWinner], ['another', drawnRanks]] as const)(
+        'is agreed by four, and a page that is back with %s result shows that and sends nothing',
+        async (_name, computeRanks) => {
+            court.close('eli');
+            court.close('fay');
+            await court.play('ada', 'won');
+            await court.advance(1_000);
+            for (const name of PLAYERS.slice(0, 4)) {
+                expect(court.view(name).status).toBe('agreed');
+            }
+            court.open('eli', { matchId: null, computeRanks });
+            await court.advance(600_000);
+            expect(court.view('eli')).toMatchObject({ status: 'agreed', moves: [{ value: 'won' }] });
+            expect(court.sentBy('eli', 'report')).toEqual([]);
+        }
+    );
+
+    it('waits with three reports', async () => {
+        ['dot', 'eli', 'fay'].forEach((name) => court.close(name));
+        await court.play('ada', 'won');
+        await court.advance(60_000);
+        expect(court.view('ada').status).toBe('report-missing');
+        court.open('dot', { matchId: null });
+        await court.advance(1_000);
+        expect(court.view('ada').status).toBe('agreed');
+    });
+
+    it('shows every page the same when four end it while a move is under way', async () => {
+        const fay = court.pages.get('fay')!;
+        fay.hearsNotices = false;
+        await court.play('ada', 'won');
+        await court.advance(1_000);
+        await court.play('fay', 'late');
+        fay.hearsNotices = true;
+        fay.read();
+        await court.advance(1_000);
+        for (const name of PLAYERS) {
+            expect(court.view(name)).toMatchObject({ status: 'agreed', ownMove: null, moves: [{ value: 'won' }] });
+            expect(valuesOf(name)).toEqual(['won']);
+        }
+    });
+});
+
 it('shows different reports', async () => {
     court.open('ada');
     court.open('ben', { computeRanks: (moves, list) => rankWinner(moves, list) && [1, 1] });

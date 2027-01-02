@@ -32,8 +32,15 @@ export async function startBeaconCourt(players: readonly Page[]) {
     }
 }
 
+interface RaceWitnesses {
+    /** Shows nothing of the race. */
+    readonly tv?: Page;
+    /** A racer who goes back to the evening in the last heat, and whose page so reports nothing. */
+    readonly leaver?: Page;
+}
+
 /** The first player lights one window and reloads. The others light none, and share the second rank. */
-export async function raceBeaconCourt(players: readonly Page[], tv?: Page) {
+export async function raceBeaconCourt(players: readonly Page[], { tv, leaver }: RaceWitnesses = {}) {
     const [first] = players;
     const target = await first.getByTestId('beacon-target').innerText();
     await first.getByRole('textbox', { name: 'Type the word' }).pressSequentially(target);
@@ -48,20 +55,27 @@ export async function raceBeaconCourt(players: readonly Page[], tv?: Page) {
             await expect(tv.getByText(/Windows lit|Heat |Type the word/)).toHaveCount(0);
         }
     }
-    for (const player of players) {
+    if (leaver) {
+        await expect(leaver.getByText('Heat 5 / 5')).toBeVisible();
+        await returnFromBeacon(leaver, players.length);
+    }
+    for (const player of players.filter((racer) => racer !== leaver)) {
         await expect(player.getByText('Final standings')).toBeVisible();
-        await expect(player.getByText('Every racer’s page confirmed the result.')).toBeVisible();
+        await expect(player.getByText('The result counts. More than half of the racers’ pages confirmed it.'))
+            .toBeVisible();
         await expect(player.getByText('Play again')).toHaveCount(0);
     }
 }
 
-/** Back in the evening, each racer gets a point for every other racer who was not ahead. */
-export async function returnFromBeacon(players: readonly Page[], totals: Map<Page, number>) {
+/** Back in the evening, the racer keeps the seat. */
+export async function returnFromBeacon(player: Page, racers: number) {
+    await player.getByRole('link', { name: 'Return to Game Night' }).click();
+    await expect(player.getByRole('region', { name: 'Table 4' })).toContainText(racers + ' of 6');
+}
+
+/** Each racer gets a point for every other racer who was not ahead. */
+export function addBeaconPoints(players: readonly Page[], totals: Map<Page, number>) {
     for (const player of players) {
-        await player.getByRole('link', { name: 'Return to Game Night' }).click();
-        await expect(player.getByRole('region', { name: 'Table 4' })).toContainText(
-            players.length + ' of 6'
-        );
         totals.set(player, (totals.get(player) ?? 0) + players.length - (player === players[0] ? 1 : 2));
     }
 }
@@ -81,8 +95,11 @@ export async function collectBeaconCourt(host: Page) {
 
 export async function playBeaconCourt(players: readonly Page[], tv: Page, totals: Map<Page, number>) {
     await startBeaconCourt(players);
-    await raceBeaconCourt(players, tv);
-    await returnFromBeacon(players, totals);
+    await raceBeaconCourt(players, { tv });
+    for (const player of players) {
+        await returnFromBeacon(player, players.length);
+    }
+    addBeaconPoints(players, totals);
     await collectBeaconCourt(players[0]);
     await expect(tv.getByText('Result agreed')).toHaveCount(1);
     await players[0].getByRole('button', { name: /^Release Beacon Dash/ }).click();

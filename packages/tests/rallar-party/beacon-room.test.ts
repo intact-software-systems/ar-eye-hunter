@@ -493,8 +493,8 @@ describe('the end', () => {
     it('speaks of a confirmed result only in a court, and of different results everywhere', () => {
         const words = {
             reporting: 'Saving the result…',
-            'report-missing': 'Waiting for every racer’s page to confirm the result.',
-            agreed: 'Every racer’s page confirmed the result.'
+            'report-missing': 'The result counts once more than half of the racers’ pages confirmed it.',
+            agreed: 'The result counts. More than half of the racers’ pages confirmed it.'
         };
         const court = open({ seat: 2, isCourt: true });
         const privateRace = open({ seat: 2 });
@@ -512,9 +512,9 @@ describe('the end', () => {
 
     it.each(
         [
-            ['en', 'Not here now · Dawn', 'opens this game again from Game Night'],
-            ['nb', 'Ikke her nå · Dawn', 'åpner spillet på nytt fra Game Night'],
-            ['ja', '現在ここにいない人 · Dawn', 'Game Night からこのゲームをもう一度開いてください']
+            ['en', 'Not here now · Dawn', 'can open this game again from Game Night'],
+            ['nb', 'Ikke her nå · Dawn', 'kan åpne spillet på nytt fra Game Night'],
+            ['ja', '現在ここにいない人 · Dawn', 'Game Night からこのゲームをもう一度開けます']
         ] as const
     )('in %s names who is away while a court waits for its result, and how that ends', (language, absent, advice) => {
         const racer = open({ seat: 1, isCourt: true, language });
@@ -529,6 +529,22 @@ describe('the end', () => {
         privateRacer.showPlayers('guest-1');
         privateRacer.show({ status: 'report-missing' });
         expect(privateRacer.text).not.toContain(advice);
+    });
+
+    it.each(
+        [
+            ['en', /counts once more than half/, /^The result counts\. More than half/],
+            ['nb', /teller når .*mer enn halvparten/, /^Resultatet teller\. .*mer enn halvparten/],
+            ['ja', /半数を超えるページが確認すると/, /^結果が有効になりました。半数を超える/]
+        ] as const
+    )('in %s says that more than half of the racers are enough, before and after', (language, waiting, agreed) => {
+        const racer = open({ seat: 1, isCourt: true, language });
+        const notices = () => [...racer.container.querySelectorAll('p[role="status"]')].map((notice) => notice.textContent);
+        racer.show({ status: 'report-missing' });
+        expect(notices()).toEqual([expect.stringMatching(waiting)]);
+        racer.showPlayers('guest-1');
+        racer.show({ status: 'agreed' });
+        expect(notices()).toEqual([expect.stringMatching(agreed)]);
     });
 
     it('announces heats and results in one live region that stays, without the ticking timer', async () => {

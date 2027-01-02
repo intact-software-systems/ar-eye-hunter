@@ -67,7 +67,7 @@ it('says who confirmed a collected result', () => {
 
 it.each([
     { activity: 'trivia', capacity: 6, name: 'Trivia', ready: 'the match in Party is finished' },
-    { activity: 'hearts', capacity: 4, name: 'Hearts', ready: 'the match in Cards is finished and all four pages confirmed its result' },
+    { activity: 'hearts', capacity: 4, name: 'Hearts', ready: 'the match in Cards is finished and three of its four pages confirmed the result' },
     { activity: 'checkers', capacity: 2, name: 'Checkers', ready: 'the match in Table is finished and both pages confirmed its result' }
 ])('says what a $name result still needs and who can collect it when a collection is refused', async ({ activity, capacity, name, ready }) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

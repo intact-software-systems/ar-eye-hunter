@@ -22,7 +22,7 @@ Checkers and Hearts have no host and no game server: their moves are in the room
 players' pages apply the same rules to it. In Hearts the server also deals, and tells each player only their own cards.
 Every player may lock the phone, reload or close the page, also all at once, and finds the whole game on return. The limit is the evening's own: when nobody has any page of the evening connected for 15 minutes, the
 evening closes, and its games with it. When the game is over, each page confirms the result by itself. A result counts
-once the pages of all its players confirmed it. Trivia is judged by its game server. Game Night says for each result who
+once the pages of more than half of its players confirmed it and no page reported another: both in Checkers, three of four in Hearts. Trivia is judged by its game server. Game Night says for each result who
 vouches for it.
 
 Hosting and joining use temporary accounts scoped to this evening. No registration is required. Use the same browser profile to reconnect.
@@ -62,8 +62,8 @@ tables. Start a new evening to change the course.
 Choose **Play Beacon Dash** and **Take seat** on each device. After your
 claim, open the race in Party. Wait for everyone who wants to race, because
 whoever opens Party after the start only watches. Return to the lobby after
-five heats, once the page says that every racer's page confirmed the result.
-Whoever left before that opens Party again from their seat, and that confirms it.
+five heats, once the page says that the result counts. That takes the pages of more than half of the racers.
+While too few are left, whoever left opens Party again from their seat, and that confirms it.
 Then collect it and release the table. Evening points follow ranks, including
 ties. An abandoned race earns no points. Reopening Party during a race keeps
 the seat and the schedule of the heats.
