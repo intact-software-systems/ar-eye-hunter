@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { isDefinitiveApiMutationFailure } from '@shared-web/browser/api/is-definitive-api-mutation-failure.ts';
 import { readApiView } from '@shared-web/browser/api/read-api-view.ts';
 import { sendApiHttpRequest } from '@shared-web/browser/api/send-api-http-request.ts';
 import { toRequestFailureMessage } from '@shared-web/browser/auth/to-session-end-message.ts';
@@ -15,7 +16,7 @@ import { WebSocketOpenError } from '@shared/websocket/web-socket-open-error.ts';
 
 import { createApiMutationDenial } from '../api/create-api-mutation-denial.ts';
 
-const NO_ANSWER = 'No answer from the server right now.';
+const NO_ANSWER = 'No answer from the server. Check your connection and try again.';
 const SESSION: AuthSession = {
     clientId: 'alice',
     username: 'alice',
@@ -35,6 +36,9 @@ const ANSWERS: Readonly<Record<string, (request: IncomingMessage, response: Serv
     '/gateway-502': (_, response) => response.writeHead(502).end(),
     '/gateway-504': (_, response) => response.writeHead(504).end('<html>Gateway timeout</html>'),
     '/no-database': (_, response) => response.writeHead(503).end(JSON.stringify({ error: 'The service is unavailable', code: 'database-unavailable' })),
+    '/no-game': (_, response) => response.writeHead(503).end('{"error":"Game unavailable."}'),
+    '/no-relay': (_, response) => response.writeHead(502).end('{"error":"ICE configuration is temporarily unavailable"}'),
+    '/deep': (_, response) => response.writeHead(409).end(toDeeplyNestedDenial()),
     '/refused': (_, response) => response.writeHead(409).end('{"error":"Conflict","code":"town-full"}')
 };
 
@@ -77,11 +81,18 @@ describe('What a player reads of a request the server did not answer', () => {
 });
 
 describe('What a player reads of any other failure', () => {
-    it.each(['/refused', '/no-database'])('is the server\'s answer at %s as before', async (path) => {
+    it.each(['/refused', '/no-database', '/no-game', '/no-relay'])('is the server\'s answer at %s as before', async (path) => {
         const error = await readFailure(get(path));
 
         expect(error).toBeInstanceOf(ApiHttpError);
         expect(toRequestFailureMessage(error, SESSION)).toBe(error.message);
+    });
+
+    it('is the server\'s refusal, which ends the action, also when its details are too deep to decode', async () => {
+        const error = await readFailure(get('/deep'));
+
+        expect(error).toBeInstanceOf(ApiHttpError);
+        expect(isDefinitiveApiMutationFailure(error)).toBe(true);
     });
 
     it('is the wait the server asks for', () => {
@@ -112,6 +123,12 @@ describe('What a player reads of any other failure', () => {
 async function listen(target: Server): Promise<string> {
     await new Promise<void>((resolve) => target.listen(0, '127.0.0.1', resolve));
     return `http://127.0.0.1:${(target.address() as AddressInfo).port}`;
+}
+
+function toDeeplyNestedDenial(): string {
+    const denial = createApiMutationDenial('town-full', 409);
+    const details = '{"in":'.repeat(20_000) + '{}' + '}'.repeat(20_000);
+    return JSON.stringify(denial).replace('"details":null', `"details":${details}`);
 }
 
 function get(path: string, from = baseUrl): Promise<object> {

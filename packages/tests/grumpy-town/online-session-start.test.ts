@@ -186,7 +186,11 @@ describe('a registered player whose page opens while the server cannot serve it'
             throw UNREACHABLE;
         });
         await online.start();
-        expect(online.getState()).toMatchObject({ busy: false, error: 'No answer from the server right now.', connection: { kind: 'steady' } });
+        expect(online.getState()).toMatchObject({
+            busy: false,
+            error: 'No answer from the server. Check your connection and try again.',
+            connection: { kind: 'steady' }
+        });
     });
 
     it('opens the account once, and not again after a later loss of the connection', async () => {

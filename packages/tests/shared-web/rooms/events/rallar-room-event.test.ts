@@ -107,7 +107,7 @@ it('recovers a court claim after a lost response, enters as the same player and 
     const first = fixture.open();
     await first.start();
     await expect(first.enterCourt()).rejects.toMatchObject({
-        message: 'No answer from the server right now.',
+        message: 'No answer from the server. Check your connection and try again.',
         cause: { message: 'claim response lost' }
     });
     first.stop();

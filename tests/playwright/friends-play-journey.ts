@@ -63,7 +63,9 @@ async function retryUnansweredFriendsRequest(page: Page): Promise<void> {
     const endpoint = '**/api/friends/requests/*';
     await page.route(endpoint, (route) => route.abort('connectionrefused'));
     await panel.getByRole('checkbox', { name: 'Share when I am online with friends', exact: true }).click();
-    await expect(panel.getByRole('alert')).toContainText('No answer from the server right now.');
+    await expect(panel.getByRole('alert')).toContainText(
+        'No answer from the server. Check your connection and try again.'
+    );
     await page.unroute(endpoint);
     await panel.getByRole('button', { name: 'Retry friends request', exact: true }).click();
     await expect(panel.getByRole('checkbox')).toBeChecked();

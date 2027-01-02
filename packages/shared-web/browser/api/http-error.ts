@@ -33,9 +33,14 @@ export class ApiHttpError extends Error {
         this.bodyText = bodyText;
         this.headers = headers;
         this.name = 'ApiHttpError';
-        const body = decodeJsonBody(bodyText);
-        this.mutationFailure = decodeApiMutationFailure(body);
-        this.policyError = decodeApiPolicyError(body);
+        try {
+            const body = JSON.parse(bodyText) as ApiMutationFailureJsonValue;
+            this.mutationFailure = decodeApiMutationFailure(body);
+            this.policyError = decodeApiPolicyError(body);
+        }
+        catch {
+            // A body that cannot be decoded, such as a proxy's page, leaves the status to say what happened.
+        }
     }
 }
 
@@ -71,16 +76,6 @@ export function readRateLimitedMessage(error: Error): string | undefined {
         cause = cause.cause instanceof Error ? cause.cause : undefined;
     }
     return undefined;
-}
-
-/** A body that is no JSON, as a proxy's page, says no more than an empty one. */
-function decodeJsonBody(bodyText: string): ApiMutationFailureJsonValue {
-    try {
-        return JSON.parse(bodyText) as ApiMutationFailureJsonValue;
-    }
-    catch {
-        return null;
-    }
 }
 
 function decodeApiPolicyError(

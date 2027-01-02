@@ -39,7 +39,7 @@ const guest: AuthSession = {
     sessionId: 'guest-session',
     guestRoom: { applicationId: 'game', workspaceId: 'default', groupId: 'lobby' }
 };
-const NO_ANSWER = 'No answer from the server right now.';
+const NO_ANSWER = 'No answer from the server. Check your connection and try again.';
 const cleanups: (() => void)[] = [];
 afterEach(() => {
     cleanups.splice(0).forEach((cleanup) => cleanup());
