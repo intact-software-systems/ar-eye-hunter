@@ -466,8 +466,8 @@ Open Table at `http://127.0.0.1:5181` and leave Cards running on port 5381.
 Use the same API for both origins with an explicit
 Table guest-event policy for workspace `default`. Allow `hearts` in
 `courtActivities` and register its four-seat `courtDestinations` entry with
-the trusted Cards launch URL, Table return URL, Cards scope, the rules id of
-Hearts as `protocol` and `player-agreement` as the source of the result.
+the trusted Cards launch URL, Table return URL, Cards scope and the rules id of
+Hearts as `protocol`.
 Give `rallar-cards` a temporary room policy for four players. Configure each proxy to serve its own
 HTTP and WebSocket origin. Allow both origins on the API.
 

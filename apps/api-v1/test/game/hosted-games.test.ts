@@ -60,16 +60,14 @@ describe('private games on the controller API', () => {
                 launchUrl: 'https://table.rallar.app/checkers-court',
                 returnUrl,
                 capacity: 2,
-                protocol: 'checkers.v1',
-                result: { from: 'player-agreement' }
+                protocol: 'checkers.v1'
             },
             {
                 activity: 'hearts',
                 launchUrl: 'https://cards.rallar.app/',
                 returnUrl,
                 capacity: 4,
-                protocol: 'hearts.v2',
-                result: { from: 'player-agreement' }
+                protocol: 'hearts.v2'
             },
             {
                 activity: 'trivia',
@@ -77,8 +75,7 @@ describe('private games on the controller API', () => {
                 returnUrl,
                 capacity: 6,
                 minimumPlayers: 2,
-                protocol: 'trivia.v2',
-                result: { from: 'player-agreement' }
+                protocol: 'trivia.v2'
             },
             ...['en', 'nb', 'ja-romaji', 'ja-kana'].map((course) => ({
                 activity: 'beacon-dash-' + course,
@@ -87,8 +84,7 @@ describe('private games on the controller API', () => {
                 capacity: 6,
                 minimumPlayers: 2,
                 destination: beaconScope,
-                protocol: `beacon-dash.v2.${course}.coast-1`,
-                result: { from: 'player-agreement' }
+                protocol: `beacon-dash.v2.${course}.coast-1`
             }))
         ]);
         expect(event.courtDestinations?.map((court) => court.minimumPlayers)).toEqual([undefined, undefined, 2, 2, 2, 2, 2]);

@@ -7,7 +7,6 @@ import { expect, it } from 'vitest';
 const scope = { applicationId: 'cards', workspaceId: 'default' };
 const room = { ...scope, groupId: 'destination' };
 const policy: CourtDestinationPolicy = {
-    result: { from: 'player-agreement' },
     destination: scope,
     capacity: 4,
     activity: 'hearts',

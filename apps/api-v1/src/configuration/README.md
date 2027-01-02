@@ -163,9 +163,8 @@ maps server secrets. The notes below explain selected settings. See the
   Both policy tables support an optional `workspaceId` per application. When set,
   the API accepts creation requests only in that workspace. Event matching
   requires a workspace allowed by both policies.
-  Each entry of `courtDestinations` has `result: {"from":"player-agreement"}`: a court's result counts once every
-  player of the match reports the same one to the room's move list.
-  Its optional `minimumPlayers` is the fewest players a match may have. Without it the court needs every seat. Change it
+  A court's result counts once every player of the match reports the same one to the room's move list.
+  The optional `minimumPlayers` of an entry of `courtDestinations` is the fewest players a match may have. Without it the court needs every seat. Change it
   while no evening runs: a court launched before the change cannot be entered again.
   See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
   for room limits, data bindings and tournament profiles.

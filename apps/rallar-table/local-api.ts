@@ -25,7 +25,6 @@ const gameNight = {
         launchUrl: cards + '/',
         returnUrl: origin + '/',
         protocol: heartsRulesId,
-        result: { from: 'player-agreement' },
         capacity: hearts.capacity
     }]
 };

@@ -1,18 +1,12 @@
 import {
     requireExactKeys,
     requireExactOptionalKeys,
-    requireOneOf,
     requirePositiveInteger,
     requireRecord,
     requireString
 } from '../exact-object-decoding.ts';
 import type { GroupScope } from '../group-types.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
-
-/** Every player of the match reported the same result to the room's move list. */
-export interface PlayerAgreementResult {
-    readonly from: 'player-agreement';
-}
 
 export interface CourtDestinationPolicy {
     /** The fewest players a match may have. Without it the court needs every seat. */
@@ -23,13 +17,6 @@ export interface CourtDestinationPolicy {
     readonly launchUrl: string;
     readonly returnUrl: string;
     readonly protocol: string;
-    readonly result: PlayerAgreementResult;
-}
-
-function decodeResultSource(value: unknown): PlayerAgreementResult {
-    const source = requireRecord(value, 'Court result');
-    requireExactKeys(source, ['from'], 'Court result');
-    return { from: requireOneOf(source.from, ['player-agreement'], 'Court result source') };
 }
 
 function decodeEndpoint(value: unknown): string {
@@ -59,8 +46,7 @@ export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[
                 'capacity',
                 'launchUrl',
                 'returnUrl',
-                'protocol',
-                'result'
+                'protocol'
             ],
             optional: ['minimumPlayers'],
             label: 'Court deployment'
@@ -91,8 +77,7 @@ export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[
             capacity: row.capacity,
             launchUrl: decodeEndpoint(row.launchUrl),
             returnUrl: decodeEndpoint(row.returnUrl),
-            protocol: row.protocol,
-            result: decodeResultSource(row.result)
+            protocol: row.protocol
         };
     });
 }

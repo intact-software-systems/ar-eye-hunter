@@ -24,7 +24,6 @@ const policy: CourtDestinationPolicy = {
     capacity: 2,
     minimumPlayers: 1,
     protocol: 'solo.v1',
-    result: { from: 'player-agreement' },
     launchUrl: 'https://cards.example/',
     returnUrl: origin + '/'
 };

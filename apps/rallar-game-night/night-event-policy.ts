@@ -30,8 +30,7 @@ export function nightEventPolicy(origins: NightOrigins) {
             launchUrl: origins.table + '/checkers-court',
             returnUrl,
             protocol: checkersRulesId,
-            capacity: courtCapacities.checkers,
-            result: { from: 'player-agreement' }
+            capacity: courtCapacities.checkers
         },
         {
             activity: hearts.id,
@@ -39,8 +38,7 @@ export function nightEventPolicy(origins: NightOrigins) {
             launchUrl: origins.cards + '/',
             returnUrl,
             protocol: heartsRulesId,
-            capacity: courtCapacities.hearts,
-            result: { from: 'player-agreement' }
+            capacity: courtCapacities.hearts
         },
         {
             activity: trivia.id,
@@ -49,8 +47,7 @@ export function nightEventPolicy(origins: NightOrigins) {
             returnUrl,
             protocol: triviaRulesId,
             capacity: courtCapacities.trivia,
-            minimumPlayers: trivia.minimumPlayers,
-            result: { from: 'player-agreement' }
+            minimumPlayers: trivia.minimumPlayers
         },
         ...beaconCourses.map((course) => ({
             activity: beaconActivity(course),
@@ -59,8 +56,7 @@ export function nightEventPolicy(origins: NightOrigins) {
             returnUrl,
             protocol: beaconRulesId(course),
             capacity: beaconDescription.capacity,
-            minimumPlayers: beaconDescription.minimumPlayers,
-            result: { from: 'player-agreement' }
+            minimumPlayers: beaconDescription.minimumPlayers
         }))
     ];
     return decodeGuestEventPolicy({

@@ -57,12 +57,12 @@ it('requires explicitly trusted launch and return destinations', async () => {
         destination: { applicationId: 'cards', workspaceId: 'default' },
         capacity: 4,
         protocol: 'hearts.v1',
-        result: { from: 'player-agreement' },
         launchUrl: 'https://cards.test/',
         returnUrl: 'https://table.test/'
     };
     const policy = { workspaceId: 'default', courtActivities: ['hearts'], courtDestinations: [config] };
     expect(decodeGuestEventPolicy(policy).courtDestinations).toEqual([config]);
+    expect(() => decodeGuestEventPolicy({ ...policy, courtDestinations: [{ ...config, extra: true }] })).toThrow();
     const smaller = { ...config, minimumPlayers: 2 };
     expect(decodeGuestEventPolicy({ ...policy, courtDestinations: [smaller] }).courtDestinations).toEqual([smaller]);
     for (const minimumPlayers of [0, 5, 1.5, true]) {
@@ -70,17 +70,6 @@ it('requires explicitly trusted launch and return destinations', async () => {
     }
     for (const launchUrl of ['http://cards.test/', 'https://user@cards.test/', 'https://cards.test/?next=other', 'https://cards.test/#redirect']) {
         expect(() => decodeGuestEventPolicy({ ...policy, courtDestinations: [{ ...config, launchUrl }] })).toThrow();
-    }
-    for (
-        const result of [
-            undefined,
-            {},
-            { from: 'players' },
-            { ...config.result, extra: true },
-            { from: 'room-save', authority: 'cards', namespace: 'cards', storeName: 'hearts' }
-        ]
-    ) {
-        expect(() => decodeGuestEventPolicy({ ...policy, courtDestinations: [{ ...config, result }] })).toThrow();
     }
 });
 
