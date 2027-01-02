@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 
 import { FriendsPanel } from '@shared-react/friends-panel.tsx';
 import { PartyPanel } from '@shared-react/party-panel.tsx';
@@ -15,6 +15,7 @@ import { tableRollout } from './game-night/table-rollout.ts';
 import { ContinueButtons } from './kept-table/continue-buttons.tsx';
 import { resolveKeptBoard } from './kept-table/kept-table.ts';
 import { useRunningTables } from './kept-table/running-tables.ts';
+import { TappedTableChoice, TappedTableContext, useTapOpensTable } from './kept-table/turn-alerts/tapped-table.tsx';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
 import { toEndingStatus } from './party/table-ending.ts';
@@ -41,17 +42,23 @@ export function FriendLobby(props: LobbyProps) {
     const [leaving, setLeaving] = useState(false);
     const [guest, setGuest] = useState(() => !!gameNightNavigation.friendTable?.privateSeat);
     const [closed] = useState(() => Promise.withResolvers<void>());
+    const tapped = useContext(TappedTableContext);
     // Only a fresh page brings the stored login back. It loads before the player can open anything else.
     function leave() {
         if (guest) {
             setLeaving(true);
             const limit = new Promise((resolve) => setTimeout(resolve, longestLeaveMs));
-            void Promise.race([closed.promise, limit]).then(() => gameNightNavigation.returnToLibrary(false));
+            void Promise.race([closed.promise, limit]).then(() =>
+                tapped?.visit
+                    ? gameNightNavigation.reopenAtTable(tapped.visit)
+                    : gameNightNavigation.returnToLibrary(false)
+            );
         }
         else {
             props.leave();
         }
     }
+    useTapOpensTable(ended !== undefined && !leaving, leave);
     if (leaving) {
         return (
             <main className="page lobby">
@@ -95,14 +102,21 @@ function ActiveLobby(props: ActiveLobbyProps) {
     const selected = table?.game ?? invitation?.game ?? game;
     const Kept = selected && resolveKeptBoard(selected);
     const running = useRunningTables(user, lobby.attempt);
+    useTapOpensTable(!table && !busy, props.leave);
     if (table && Kept) {
         return <KeptLobbyTable {...props} Kept={Kept} table={table} lobby={lobby} />;
     }
     if (table && (ready || table.resuming)) {
-        return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
+        return (
+            <>
+                <TappedTableChoice open={props.leave} />
+                <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />
+            </>
+        );
     }
     return (
         <main className="page lobby">
+            {table && <TappedTableChoice open={props.leave} />}
             <LobbyHeading
                 {...props}
                 table={table}

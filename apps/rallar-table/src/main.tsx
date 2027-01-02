@@ -22,6 +22,11 @@ import { SaveTable } from './install/save-table.tsx';
 import { startTableWorker } from './install/start-table-worker.ts';
 import { ContinueButtons } from './kept-table/continue-buttons.tsx';
 import { useRunningTables } from './kept-table/running-tables.ts';
+import {
+    TappedTableChoice,
+    TappedTableContext,
+    useTappedTable
+} from './kept-table/turn-alerts/tapped-table.tsx';
 import { usePrivateTables } from './kept-table/use-private-tables.ts';
 import { GameLibrary } from './library/game-library.tsx';
 import { useLibraryOwner } from './library/library-store.ts';
@@ -61,6 +66,15 @@ function RallarTable() {
         incoming ? invitationScreen(incoming) : gameNightNavigation.shortcut(query, nearbyEnabled, partiesEnabled)
     );
     const { current, setCurrent, navigation } = useLocalPath(other, setOther);
+    const openTable = useCallback((visit: FriendVisit) => {
+        gameNightNavigation.rememberFriendTable(visit);
+        setOther({ mode: 'friend', link: '' });
+    }, []);
+    const tapped = useTappedTable(!current, openTable);
+    function openTapped(visit: FriendVisit) {
+        tapped.dismiss();
+        openTable(visit);
+    }
     const open = useCallback(() => setOther({ mode: 'night', link: '' }), []);
     function openInvitation() {
         if (enabled && !current && gameNightNavigation.takeCourtReturn()) {
@@ -85,7 +99,7 @@ function RallarTable() {
         setOther(undefined);
     }
     return (
-        <>
+        <TappedTableContext value={tapped}>
             <CatalogueBrand name="Rallar Table">
                 {Diagnostics && (
                     <Suspense fallback={null}>
@@ -93,6 +107,9 @@ function RallarTable() {
                     </Suspense>
                 )}
             </CatalogueBrand>
+            {current && current.mode !== 'friend' && (
+                <TappedTableChoice open={isLocal(current) ? openTapped : reopenAtTable} />
+            )}
             <TableAlertsOpened enabled={enabled} visits={visits} launch={launch} library={!current} open={open}>
                 <Suspense fallback={<p role="status">Loading table…</p>}>
                     <LocalPath.Provider value={navigation}>
@@ -100,24 +117,35 @@ function RallarTable() {
                             visits={visits}
                             current={current}
                             setCurrent={setCurrent}
+                            openTable={openTable}
                             leave={navigation?.library ?? leave}
                         />
                         {navigation?.overlay === 'leave' && <LeaveDialog navigation={navigation} />}
                     </LocalPath.Provider>
                 </Suspense>
             </TableAlertsOpened>
-        </>
+        </TappedTableContext>
     );
+}
+
+/** These screens hold no connection. Any other one gives its login or its seat up with the page. */
+function isLocal({ mode }: TableSelection): boolean {
+    return mode === 'setup' || mode === 'scan';
+}
+
+function reopenAtTable(visit: FriendVisit) {
+    gameNightNavigation.reopenAtTable(visit);
 }
 
 interface ScreenProps {
     readonly current: TableSelection | undefined;
     readonly visits: readonly string[];
     setCurrent(selection: TableSelection): void;
+    openTable(visit: FriendVisit): void;
     leave(): void;
 }
 
-function Screen({ current, setCurrent, leave, visits }: ScreenProps) {
+function Screen({ current, setCurrent, openTable, leave, visits }: ScreenProps) {
     if (current?.mode === 'pair') {
         return <PairParty link={current.link} openNight={() => setCurrent({ mode: 'night', link: '' })} />;
     }
@@ -155,17 +183,13 @@ function Screen({ current, setCurrent, leave, visits }: ScreenProps) {
             />
         );
     }
-    return <Library setCurrent={setCurrent} visits={visits} />;
+    return <Library setCurrent={setCurrent} openTable={openTable} visits={visits} />;
 }
 
-function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visits'>) {
+function Library({ setCurrent, openTable, visits }: Pick<ScreenProps, 'setCurrent' | 'openTable' | 'visits'>) {
     const parties = useRoomVisits(partiesEnabled, 'party');
     const privateTables = usePrivateTables();
     const account = useRunningTables(useLibraryOwner(), 0);
-    function continueTable(table: FriendVisit) {
-        gameNightNavigation.rememberFriendTable(table);
-        setCurrent({ mode: 'friend', link: '' });
-    }
     function resume(groupId: string) {
         gameNightNavigation.activate(groupId);
         setCurrent({ mode: 'night', link: '' });
@@ -177,7 +201,7 @@ function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visit
             join={() => setCurrent({ mode: 'friend', link: '' })}
             open={(game, previous) => setCurrent({ mode: 'setup', game, previous })}
         >
-            <ContinueButtons tables={[...privateTables, ...account.tables]} open={continueTable} />
+            <ContinueButtons tables={[...privateTables, ...account.tables]} open={openTable} />
             {account.needsSignIn && (
                 <button onClick={() => setCurrent({ mode: 'friend', link: '' })}>Sign in to continue your games</button>
             )}

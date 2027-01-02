@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Either } from '@shared/resilience/Either.ts';
 
+import { friendPlayLock } from './friend-play-lock.ts';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import type { HeldTable } from './kept-table/held-table.ts';
 import { resumeTable } from './kept-table/resume-table.ts';
@@ -73,8 +74,7 @@ async function requestSession(
         setError('Friend play needs a secure browser connection with Web Locks.');
         return;
     }
-    const name = 'rallar-table:online';
-    await navigator.locks.request(name, { ifAvailable: true }, (lock) => {
+    await navigator.locks.request(friendPlayLock, { ifAvailable: true }, (lock) => {
         if (signal.aborted) {
             return;
         }
@@ -82,6 +82,6 @@ async function requestSession(
             return holdSession();
         }
         setError('Friend play is already open in another tab. Waiting for it to close.');
-        return navigator.locks.request(name, { signal }, holdSession);
+        return navigator.locks.request(friendPlayLock, { signal }, holdSession);
     });
 }

@@ -17,6 +17,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import type { catalogue } from './catalogue.ts';
 import { isTableCreator, resolvePlayerCount } from './kept-table/kept-table.ts';
+import { withdrawAccountTurnAlerts } from './kept-table/turn-alerts/withdraw-turn-alerts.ts';
 import { leavePrivateTable } from './private/leave-private-table.ts';
 import { invitationBase, readInvitation } from './read-invitation.ts';
 import { scope } from './table-participants.ts';
@@ -84,6 +85,7 @@ export async function authenticate(
 }
 
 export async function logout(signal: AbortSignal) {
+    await withdrawAccountTurnAlerts();
     await rallar.auth.logout({ signal });
 }
 

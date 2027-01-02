@@ -18,8 +18,9 @@ import { createApiMutationDenial } from '../../../packages/tests/shared-web/api/
 
 import { FriendLobby } from '../src/friend-lobby.tsx';
 import { gameNightNavigation } from '../src/game-night/game-night-navigation.ts';
+import { TappedTableContext } from '../src/kept-table/turn-alerts/tapped-table.tsx';
 import type { TableRoom } from '../src/table-room.ts';
-import { checkers, scope, tableOf } from './kept-table/table-fixture.ts';
+import { checkers, chess, scope, tableOf } from './kept-table/table-fixture.ts';
 
 const list = vi.hoisted((): { view: RoomMatchView; } => ({ view: {} as RoomMatchView }));
 vi.mock('@shared-react/room-match/use-room-match.ts', () => ({
@@ -35,12 +36,16 @@ vi.mock('@shared-react/room-match/use-room-match.ts', () => ({
 }));
 vi.mock('@shared-web/browser/state-read/state-snapshot-http-api.ts', () => ({ listStateGroups: async () => [] }));
 
-const link = toRoomEntryUrl(location.origin + '/', {
-    intent: 'join',
-    roomRef: { ...scope, groupId: 'table' },
-    joinCode: null,
-    participation: 'player'
-}).right!.replace('#', '?game=checkers#');
+const linkTo = (game: string) =>
+    toRoomEntryUrl(location.origin + '/', {
+        intent: 'join',
+        roomRef: { ...scope, groupId: 'table' },
+        joinCode: null,
+        participation: 'player'
+    }).right!.replace('#', '?game=' + game + '#');
+const link = linkTo('checkers');
+/** The table of a notification that the player tapped while the lobby was open. */
+const tapped = { visit: { groupId: 'other', principalId: 'ada', series: '' }, dismiss: () => {} };
 const waiting: RoomMatchView = {
     status: 'waiting-for-players',
     isConnected: true,
@@ -135,12 +140,20 @@ function roomOf(groupId: string): RallarRoomSession {
     return room as RallarRoomSession;
 }
 
-async function openLobby(options: { readonly link?: string; readonly game?: TableRoom['game']; }) {
+interface Lobby {
+    readonly link?: string;
+    readonly game?: TableRoom['game'];
+    readonly tap?: typeof tapped;
+}
+
+async function openLobby({ tap, ...options }: Lobby) {
     await act(async () =>
         root.render(
-            <Suspense>
-                <FriendLobby link="" {...options} leave={() => root.render(<p>Library</p>)} />
-            </Suspense>
+            <TappedTableContext value={tap}>
+                <Suspense>
+                    <FriendLobby link="" {...options} leave={() => root.render(<p>Library</p>)} />
+                </Suspense>
+            </TappedTableContext>
         )
     );
     await act(() => vi.dynamicImportSettled());
@@ -256,4 +269,21 @@ it('closes a table that the server created but the page could not enter', async 
     await press('Create table');
     expect(container.querySelector('[role=alert]')?.textContent).toBe('Could not create the table. Try again.');
     expect(open).toEqual(['table']);
+});
+
+it('leaves a lobby without a table at once for the table of a tapped notification', async () => {
+    await openLobby({ game: checkers, tap: tapped });
+    expect(container.textContent).toBe('Library');
+});
+
+it('asks before a tapped notification closes a game that lives in the pages', async () => {
+    snapshot = tableOf({ game: chess, sessionIds: ['ben', 'ada'] });
+    const lobby = { link: linkTo('chess') };
+    await openLobby(lobby);
+    fill('code', 'code');
+    await press('Join table');
+    await openLobby({ ...lobby, tap: tapped });
+    expect(container.textContent).toContain('Opening that game ends what is on this screen.');
+    await press('Open Checkers');
+    expect(container.textContent).toBe('Library');
 });

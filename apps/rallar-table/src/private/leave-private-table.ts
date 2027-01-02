@@ -8,16 +8,13 @@ import type { TableRoom } from '../table-room.ts';
 /** Ends the player's guest session, also when the server refuses the rest. */
 export async function leavePrivateTable({ room, creator }: TableRoom) {
     try {
-        await (creator ? closeRoom(room) : freeSeat(room));
+        await (creator ? closeRoom(room) : room.leave());
+        // Without the seat, an old notification cannot lead this browser back to a table that the player ended.
+        await new GuestEventTransfer(room.roomRef).forget();
     }
     finally {
         await rallar.disconnect();
     }
-}
-
-async function freeSeat(room: TableRoom['room']) {
-    await room.leave();
-    await new GuestEventTransfer(room.roomRef).forget();
 }
 
 /** A guest cannot archive a room. The host withdraws the invitation and then ends every other seat. */

@@ -5,8 +5,15 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { gameNightNavigation } from '../../src/game-night/game-night-navigation.ts';
 import { HeldTable } from '../../src/kept-table/held-table.ts';
+import { withdrawTurnAlerts } from '../../src/kept-table/turn-alerts/withdraw-turn-alerts.ts';
 import type { TableRoom } from '../../src/table-room.ts';
 import { checkers, chess, scope, tableOf } from './table-fixture.ts';
+
+vi.mock('../../src/kept-table/turn-alerts/withdraw-turn-alerts.ts', () => ({
+    withdrawTurnAlerts: vi.fn(),
+    forgetTurnAlerts: async () => {},
+    endTurnAlerts: async () => {}
+}));
 
 /** What the server learned, in its order. */
 let told: string[];
@@ -92,4 +99,13 @@ it('closes the room that a friend left behind', async () => {
     expect(held.close()).toBe(true);
     await held.leave();
     expect(told).toEqual(['archived']);
+});
+
+it('turns the notifications off while the player still has the seat', async () => {
+    vi.mocked(withdrawTurnAlerts).mockImplementationOnce(async (groupId) => {
+        told.push('silent about ' + groupId);
+    });
+    held.hold(openTable(), true);
+    await held.end('table');
+    expect(told).toEqual(['silent about table', 'archived']);
 });

@@ -6,6 +6,7 @@ import { leaveTable, type TableRoom } from '../table-room.ts';
 import { endKeptTable } from './end-kept-table.ts';
 import type { TableEnding } from './end-table.tsx';
 import { resolveKeptBoard } from './kept-table.ts';
+import { endTurnAlerts, forgetTurnAlerts, withdrawTurnAlerts } from './turn-alerts/withdraw-turn-alerts.ts';
 
 /** The table of a lobby, and what becomes of it when the player leaves the page. */
 export class HeldTable {
@@ -31,6 +32,8 @@ export class HeldTable {
         }
         // The room tells this page of its own departure as it does of the friend's.
         this.onLeave = 'ended';
+        const { groupId } = this.table.room.roomRef;
+        await withdrawTurnAlerts(groupId);
         try {
             await endKeptTable(this.table, ending);
         }
@@ -38,6 +41,7 @@ export class HeldTable {
             this.onLeave = 'keep';
             throw error;
         }
+        await forgetTurnAlerts(groupId);
     }
 
     /** False when this page ends the table itself. Otherwise leaving the page also closes what the friend left behind. */
@@ -46,6 +50,9 @@ export class HeldTable {
             return false;
         }
         this.onLeave = 'close';
+        if (this.table) {
+            void endTurnAlerts(this.table.room.roomRef.groupId);
+        }
         return true;
     }
 

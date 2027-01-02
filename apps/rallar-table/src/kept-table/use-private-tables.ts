@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react';
 
-import { guestRoomProofKey } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
-import { readGuestEventAccess } from '@shared-web/browser/rooms/events/guest-event-access.ts';
-
 import { useDatedRoomVisits, type RoomVisit } from '../game-night/game-night-visits.ts';
-import { scope } from '../table-participants.ts';
+import { readGuestSeat } from './read-guest-seat.ts';
 import type { RunningTable } from './running-tables.ts';
 
 /** The guest's private tables to return to, newest first. Only this browser knows them. */
@@ -33,8 +30,7 @@ async function readPrivateTable({ groupId, atEpochMs }: RoomVisit): Promise<Runn
 
 async function isSeatOver(groupId: string): Promise<boolean> {
     try {
-        // The seat was saved under the address that the lobby gives Rallar. The library itself does not set Rallar up.
-        const access = await readGuestEventAccess(guestRoomProofKey({ ...scope, groupId }, location.origin));
+        const access = await readGuestSeat(groupId);
         return access !== null && access.expiresAtEpochMs <= Date.now();
     }
     catch {

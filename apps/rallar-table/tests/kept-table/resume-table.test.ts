@@ -71,3 +71,10 @@ it('ends the connection when the player leaves while the page enters the room', 
     await expect(resumeTable(visit, lifetime.signal)).rejects.toThrow();
     expect(isConnected).toBe(false);
 });
+
+it('tells another account whose table it is, and keeps the way back', async () => {
+    vi.mocked(rallar.session).mockReturnValue({ clientId: 'ben' } as ReturnType<typeof rallar.session>);
+    const { left } = await resumeTable(visit, lifetime.signal);
+    expect(left).toBe('This table belongs to another account. Sign out, then sign in with that account to continue.');
+    expect(gameNightNavigation.friendTable).toEqual(visit);
+});

@@ -11,6 +11,7 @@ import { scope } from '../table-participants.ts';
 import type { TableRoom } from '../table-room.ts';
 import { resolveJoinedTable } from './kept-table.ts';
 import { toOpenElsewhereRefusal } from './table-refusal.ts';
+import { forgetTurnAlerts } from './turn-alerts/withdraw-turn-alerts.ts';
 
 /** Left says why there is no way back to the table now, in words for the player. A table that is gone is forgotten. */
 export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Promise<Either<string, TableRoom>> {
@@ -42,6 +43,7 @@ export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Prom
 
 async function forgetTable({ groupId, privateSeat }: FriendVisit): Promise<Either<string, TableRoom>> {
     gameNightNavigation.rememberFriendTable(undefined);
+    await forgetTurnAlerts(groupId);
     if (privateSeat) {
         await forgetRoomVisit('friend-table', groupId);
     }
@@ -66,8 +68,13 @@ async function resumeAccountTable({ groupId, principalId, series }: FriendVisit,
     if (!session) {
         return Either.ofLeft<string, TableRoom>('Sign in to continue at this table.');
     }
-    if (!principalId || session.clientId !== principalId) {
+    if (!principalId) {
         return;
+    }
+    if (session.clientId !== principalId) {
+        return Either.ofLeft<string, TableRoom>(
+            'This table belongs to another account. Sign out, then sign in with that account to continue.'
+        );
     }
     const roomRef = { ...scope, groupId };
     const room = rallar.rooms.session(roomRef);

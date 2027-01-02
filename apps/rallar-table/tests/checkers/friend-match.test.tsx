@@ -12,6 +12,7 @@ import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-we
 
 import { catalogue } from '../../src/catalogue.ts';
 import { FriendMatch } from '../../src/checkers/friend-match.tsx';
+import { TappedTableContext } from '../../src/kept-table/turn-alerts/tapped-table.tsx';
 import type { EndedTable } from '../../src/party/group-table.tsx';
 import type { TableRoom } from '../../src/table-room.ts';
 
@@ -58,6 +59,7 @@ let closed: ('table' | 'game')[];
 let canEnd: boolean;
 let endSession: () => void;
 let signedOut: boolean;
+let dismissed: boolean;
 
 beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -74,6 +76,7 @@ beforeEach(() => {
     closed = [];
     left = false;
     signedOut = false;
+    dismissed = false;
     canEnd = true;
     page.played = [];
     snapshot = both;
@@ -89,34 +92,48 @@ afterEach(async () => {
     vi.unstubAllGlobals();
 });
 
+/** The player tapped the notification of a table. */
+function tap(groupId: string) {
+    const visit = { groupId, principalId: 'ada', series: '' };
+    return {
+        visit,
+        dismiss: () => {
+            dismissed = true;
+        }
+    };
+}
+
 interface Shown {
+    readonly tapped?: ReturnType<typeof tap>;
     readonly moves?: readonly (readonly [number, ApiJsonValue])[];
     readonly table?: Partial<TableRoom>;
 }
 
-async function show(view: Partial<RoomMatchView>, { moves = [], table: options }: Shown = {}) {
+async function show(view: Partial<RoomMatchView>, { moves = [], table: options, tapped }: Shown = {}) {
     const list = moves.map(([seat, value], index) => ({ number: index + 1, seat, acceptedAtEpochMs: 1, value }));
     page.view = { ...playing, moves: list, ...view };
     const room: Partial<TableRoom['room']> = { roomRef, snapshot: () => snapshot };
     const table = { game: catalogue[0], room: room as TableRoom['room'], count: 2, creator: true, ...options };
     await act(async () =>
         root.render(
-            <FriendMatch
-                table={table}
-                leave={() => {
-                    left = true;
-                }}
-                endTable={async (ending) => {
-                    if (!canEnd) {
-                        throw new Error('offline');
-                    }
-                    closed.push(ending);
-                }}
-                onEnd={(end) => ended.push(end)}
-                signedOut={() => {
-                    signedOut = true;
-                }}
-            />
+            <TappedTableContext value={tapped}>
+                <FriendMatch
+                    table={table}
+                    leave={() => {
+                        left = true;
+                    }}
+                    endTable={async (ending) => {
+                        if (!canEnd) {
+                            throw new Error('offline');
+                        }
+                        closed.push(ending);
+                    }}
+                    onEnd={(end) => ended.push(end)}
+                    signedOut={() => {
+                        signedOut = true;
+                    }}
+                />
+            </TappedTableContext>
         )
     );
 }
@@ -365,4 +382,21 @@ it('tells the player that the friend ended the game, with the result it had', as
         result: 'You won · Resignation',
         status: 'Your friend ended the game. The table has closed.'
     }]);
+});
+
+it('stays at the board whose notification was tapped, and leaves it for another table', async () => {
+    await show({}, { tapped: tap('table') });
+    expect([dismissed, left]).toEqual([true, false]);
+    await show({}, { tapped: tap('other') });
+    expect(left).toBe(true);
+});
+
+it('lets the player decide about another table when the move that was on its way is refused', async () => {
+    const tapped = tap('other');
+    await show({ ownMove: 'sending' }, { tapped });
+    expect(container.textContent).toContain('The other game opens once it has arrived.');
+    await show({ ownMove: null, refusal: 'number-conflict' }, { tapped });
+    expect(left).toBe(false);
+    await press('Open Checkers');
+    expect(left).toBe(true);
 });

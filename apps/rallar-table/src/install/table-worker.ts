@@ -1,7 +1,16 @@
 import { openCourtAlertClick } from '@shared-web/browser/rooms/events/court-alert-click.ts';
 import { courtReadyNotification } from '@shared-web/browser/rooms/events/court-alert-notification.ts';
+import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
 
-import { scope } from '../table-participants.ts';
+import { friendPlayLock } from '../friend-play-lock.ts';
+import {
+    isTurnAlert,
+    openTurnAlertClick,
+    toTurnAlertNotification,
+    TURN_ALERT_SHOWN
+} from '../kept-table/turn-alerts/turn-alert-click.ts';
+import { isTableRoom } from '../table-participants.ts';
+import { alertSupport } from './alert-support.ts';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -36,39 +45,32 @@ self.addEventListener('message', (event) => {
     if (event.data === 'table:match-calls' && event.source && 'id' in event.source) {
         event.ports[0]?.postMessage(event.source.id);
     }
-    if (event.data === 'table:check-alert-support') {
-        event.ports[0]?.postMessage('table:can-open-alert');
+    for (const { question, answer } of Object.values(alertSupport)) {
+        if (event.data === question) {
+            event.ports[0]?.postMessage(answer);
+        }
     }
 });
 
 self.addEventListener('push', (event) => {
-    const notification = courtReadyNotification(event.data?.json());
-    const { lobby } = notification.options.data;
-    if (lobby.applicationId === scope.applicationId && lobby.workspaceId === scope.workspaceId) {
-        event.waitUntil(self.registration.showNotification('Your table is ready', {
-            ...notification.options,
-            body: 'Open Game Night to check your seat.'
-        }));
+    const notification = readNotification(event.data);
+    if (notification) {
+        event.waitUntil(showTableNotification(notification));
     }
 });
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const call = event.notification.data;
-    if (call?.kind === 'table:match-call') {
-        event.waitUntil(openMatchCall(call.clientId, call.tag));
-        return;
+    const message = event.notification.data;
+    if (message?.kind === 'table:match-call') {
+        event.waitUntil(openMatchCall(message.clientId, message.tag));
     }
-    event.waitUntil(openCourtAlertClick({
-        scope: self.registration.scope,
-        // The browser may deny access on property read. Keep that read inside the SDK storage boundary.
-        get storage() {
-            return self.caches;
-        },
-        message: event.notification.data,
-        windows: () => self.clients.matchAll({ type: 'window', includeUncontrolled: true }),
-        openWindow: (url) => self.clients.openWindow(url)
-    }));
+    else if (isTurnAlert(message)) {
+        event.waitUntil(openTurnAlertClick(toAlertClick(message)));
+    }
+    else if (message?.type === 'rallar-court-ready') {
+        event.waitUntil(openCourtAlertClick(toAlertClick<CourtAlertMessage>(message)));
+    }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -88,6 +90,64 @@ self.addEventListener('fetch', (event) => {
         event.respondWith(fetch(request).catch(async () => await readAsset(url.pathname) ?? Response.error()));
     }
 });
+
+function toAlertClick<Message>(message: Message) {
+    return {
+        message,
+        scope: self.registration.scope,
+        // The browser may deny access on property read. Keep that read inside the SDK storage boundary.
+        get storage() {
+            return self.caches;
+        },
+        windows: readWindows,
+        openWindow: (url: string) => self.clients.openWindow(url)
+    };
+}
+
+interface TableNotification {
+    readonly title: string;
+    readonly options: NotificationOptions;
+}
+
+/** Undefined for a message of another application, and for one that this release does not know. */
+function readNotification(push: PushMessageData | null): TableNotification | undefined {
+    try {
+        const message = push?.json();
+        if (isTurnAlert(message)) {
+            return toTurnAlertNotification(message);
+        }
+        const { options } = courtReadyNotification(message);
+        return isTableRoom(options.data.lobby)
+            ? { title: 'Your table is ready', options: { ...options, body: 'Open Game Night to check your seat.' } }
+            : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
+
+/**
+ * Also while the game is in view: Safari ends the subscription of a worker that receives three messages without a
+ * notification, and makes no exception for a visible page. The page that shows the game closes it again.
+ */
+async function showTableNotification({ title, options }: TableNotification) {
+    await self.registration.showNotification(title, options);
+    if (isTurnAlert(options.data)) {
+        for (const tab of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+            tab.postMessage(TURN_ALERT_SHOWN);
+        }
+    }
+}
+
+/** The tab that holds friend play comes first, because no other tab can open the table. A TV screen has no seats. */
+async function readWindows() {
+    const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const { held = [] } = await self.navigator.locks.query();
+    const holder = held.find(({ name }) => name === friendPlayLock)?.clientId;
+    return tabs
+        .filter(({ url }) => !['display', 'station'].some((screen) => new URL(url).searchParams.has(screen)))
+        .toSorted((a, b) => Number(b.id === holder) - Number(a.id === holder));
+}
 
 async function repairLibrary(response: Response) {
     if (release && response.ok && !await readAsset('/')) {

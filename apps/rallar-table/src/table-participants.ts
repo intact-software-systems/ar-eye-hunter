@@ -1,7 +1,11 @@
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { readActiveGroupSessionRole } from '../../../packages/shared/api/group-spectating.ts';
 
 export const scope = { applicationId: 'rallar-table', workspaceId: 'default' };
+
+export function isTableRoom({ applicationId, workspaceId }: GroupRef): boolean {
+    return applicationId === scope.applicationId && workspaceId === scope.workspaceId;
+}
 
 export interface TableParticipant {
     readonly principalId: string;

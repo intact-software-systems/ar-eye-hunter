@@ -1,19 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { createRallarDataFacade, type RallarDataStore } from '@shared-web/browser/rallar-data.ts';
+import type { RallarDataStore } from '@shared-web/browser/rallar-data.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
-import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 
-import { scope } from '../table-participants.ts';
+import { tableData } from '../table-data.ts';
 import { gameNightNavigation, type RoomVisitKind } from './game-night-navigation.ts';
 
-const data = createRallarDataFacade({
-    manager: new RepositoryManager(),
-    resolveScopeKey: () => JSON.stringify([scope.applicationId, scope.workspaceId])
-});
-
 function openVisits(kind: RoomVisitKind) {
-    return data.open<number>(kind + '-visits', {
+    return tableData.open<number>(kind + '-visits', {
         scope: 'app',
         sync: true,
         hydrate: 'eager',
@@ -87,8 +81,4 @@ export async function forgetRoomVisit(kind: RoomVisitKind, groupId: string) {
     catch {
         // A stale shortcut still requires a valid guest grant before a room opens.
     }
-}
-
-if (import.meta.hot) {
-    import.meta.hot.dispose(() => data.closeScope('app'));
 }

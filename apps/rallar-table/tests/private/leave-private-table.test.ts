@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
 import { catalogue } from '../../src/catalogue.ts';
@@ -8,6 +9,20 @@ import { leavePrivateTable } from '../../src/private/leave-private-table.ts';
 import type { TableRoom } from '../../src/table-room.ts';
 
 afterEach(() => vi.restoreAllMocks());
+
+it('takes the way back from a browser whose player closed the table', async () => {
+    const roomRef = { applicationId: 'rallar-table', workspaceId: 'default', groupId: 'private' };
+    const snapshot = createGroupSnapshotFixture({ ...roomRef, sessionIds: ['host'] });
+    vi.spyOn(rallar.rooms, 'update').mockResolvedValue(snapshot);
+    vi.spyOn(rallar, 'disconnect').mockResolvedValue(undefined as Awaited<ReturnType<typeof rallar.disconnect>>);
+    let hasSeat = true;
+    vi.spyOn(GuestEventTransfer.prototype, 'forget').mockImplementation(async () => {
+        hasSeat = false;
+    });
+    const room: Partial<TableRoom['room']> = { roomRef };
+    await leavePrivateTable({ game: catalogue[0], room: room as TableRoom['room'], count: 2, creator: true });
+    expect(hasSeat).toBe(false);
+});
 
 it('ends the seats of all friends although one removal fails', async () => {
     const roomRef = { applicationId: 'rallar-table', workspaceId: 'default', groupId: 'private' };

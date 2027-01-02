@@ -592,6 +592,23 @@ li::marker {
     margin-left: 10px;
 }
 
+
+.turn-alerts {
+    margin: 14px 0;
+}
+
+.turn-alerts p {
+    margin: 0 0 8px;
+}
+
+.turn-alerts p:empty {
+    display: none;
+}
+
+.connection .turn-alerts button {
+    margin-left: 0;
+}
+
 @media(max-width:820px) {
     .connection {
         order: -1;
