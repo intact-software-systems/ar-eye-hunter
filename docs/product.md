@@ -351,8 +351,7 @@ the same answer. Everything else a turn needs comes with the match:
 - `match.play(value)` sends this player's move after the moves shown now. Without an answer it goes out again by itself, with the same
   request ID, so it counts once. A move that another one overtook is not sent again: the view says so in `refusal`.
 - `match.playAnywhere(value)` sends a move that stays right after any other. No other move overtakes it, and seats that send at the
-  same moment all count at once. It can also arrive after the match is over, where it removes the reports. So the rules skip it there,
-  and the ranks stay the same. Each page then reports once more.
+  same moment all count at once. It can also arrive after the match is over. The pages then report again.
 - A game that deals hidden values gives `findDeal(moves)`, a pure function that returns the number of the deal in play, or `null`.
   `match.deal({ values, pass })` and `match.pass(deal, values)` go out like a move, and `match.play(value, proof)` adds a proof. When
   two players deal at once the second deal is dropped without a word. The view's `share` is what this player's seat holds after the

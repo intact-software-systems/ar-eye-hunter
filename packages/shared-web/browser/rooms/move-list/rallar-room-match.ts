@@ -110,8 +110,7 @@ export class RallarRoomMatch {
 
     /**
      * Plays this player's move after the moves shown now. `proof` says what it claims about this player's own share, and
-     * the server refuses a false one. Like the methods
-     * below, it does nothing while an earlier one is on its way.
+     * the server refuses a false one. Like the methods below, it does nothing while an earlier one is on its way.
      */
     play(value: ApiJsonValue, proof?: RoomShareProof): void {
         this.send((list) => ({

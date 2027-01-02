@@ -28,7 +28,7 @@ export interface AskedQuestion {
     readonly answers: readonly (Letter | null)[];
     /**
      * Whether the moves close the question: every seat answered, or one of them came at `endsFrom` or later, so that a page
-     * whose clock is slow sees it too. Nobody sees the right answer while it is open.
+     * whose clock is slow sees it too. The page does not show the right answer while it is open.
      */
     readonly isClosed: boolean;
 }
