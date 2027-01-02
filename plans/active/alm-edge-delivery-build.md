@@ -409,6 +409,15 @@ No run had a missed or doubled message, or a wrong `acknowledged` or `failed`. C
 - **Four messages ended `expired` though every player had them**, all on the mobile-like network. The cause is not known. Today's way had 29, #1612 6 and M2+ 1.
 - No page was slow in these rounds, so the known weakness below is not in them.
 
+To trace the four, as that session told it (not run here): merge `4e5b622a8` into `main` `3393a5016`, take the bench of `claude/alm-large-room-today` at `ab8680c00`
+(`tests/playwright/alm/edge-reliable-rtc/room-bench/main.ts`). One seed gives the same run again, in about 4 minutes.
+
+```sh
+--arm today-fallback --edge-delivery '<the default policy as JSON>' --condition mobile-like --pages 30 --churn 10000 --seconds 90 --drain 32 --record p<n>,...
+# two cases:       --round 40007 --interval 1000 --senders first-page
+# one case each:   --round 40017 (and 40018) --interval 30000 --senders every-page
+```
+
 **What it repairs that today's way does not.** Over `rtc` alone today's resend stops at a relay that has finished, a stated limit
 (D1215). In a chain of four pages a copy lost past the second relay ended the message undelivered after three resends. This way
 it arrived after 0.6 s.
