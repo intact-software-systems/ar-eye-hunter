@@ -64,13 +64,22 @@ export class RallarRoomViewing extends AuthenticatedResource<RoomViewing.Member,
     /**
      * Agrees for this player that whoever has the link may view the subject, for example the match that the page shows
      * now. The viewing opens once every player of the room has agreed to that subject; another one starts from nothing.
-     * While there is no view, this only reads it: nobody can agree to what they have not seen.
+     * While there is no view, this only reads it: nobody can agree to what they have not seen. It takes the place of a
+     * change whose answer was lost, and does nothing while one is on its way.
      */
-    agree(subjectId: string): Promise<void> {
-        const { view } = this.getState();
-        return view === null
-            ? this.refresh()
-            : this.act({ action: 'agree', subjectId, replaces: view.subjectId, choiceToken: view.choiceToken });
+    async agree(subjectId: string): Promise<void> {
+        const { view, busy } = this.getState();
+        if (view === null) {
+            await this.refresh();
+        }
+        else if (!busy) {
+            await this.supersede({
+                action: 'agree',
+                subjectId,
+                replaces: view.subjectId,
+                choiceToken: view.choiceToken
+            });
+        }
     }
 
     /**

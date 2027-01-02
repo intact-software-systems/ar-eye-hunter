@@ -158,6 +158,17 @@ it('only reads when it has no view yet', async () => {
     expect(viewing.getState()).toMatchObject({ view: { agreed: false }, error: null });
 });
 
+it.each(['agree', 'withdraw'])('agrees again after the answer to %s was lost', async (lost) => {
+    stored.beforeAnswer = () => Promise.reject(new TypeError('connection lost'));
+    await (lost === 'agree' ? viewing.agree('match-1') : viewing.withdraw());
+    stored.beforeAnswer = async () => undefined;
+    notify(room.groupId);
+    await settle();
+    await viewing.agree('match-1');
+    expect(stored.readChanges().at(-1)).toMatchObject({ action: 'agree', choiceToken: `token-${stored.withdrawalCount}` });
+    expect(viewing.getState()).toMatchObject({ view: { agreed: true }, retryPending: false, error: null });
+});
+
 describe('a withdrawal while an agreement is not settled', () => {
     const agreement = { action: 'agree', subjectId: 'match-1', replaces: 'match-1', choiceToken: 'token-0' };
 
