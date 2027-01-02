@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { Temporal } from '@js-temporal/polyfill';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage, type ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend, type ALAdmissionMemoryState } from '@shared/alm/al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
@@ -27,6 +26,7 @@ import { readWsQueueBoxServerIngressAdmission } from '@shared/services/ws-queue-
 import { toWsQueueBoxServerEndedReceiptControlId } from '@shared/services/ws-queue-box-server/receipt/to-ws-queue-box-server-receipt-control.ts';
 import type { WsQueueBoxServerReceiptObservation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import type { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 import {
     connect,
@@ -1036,7 +1036,7 @@ async function readStateRowCount(state: ALAdmissionMemoryState): Promise<number>
 }
 
 function readNackReasons(socket: SimulatedWebSocket): readonly string[] {
-    return socket.sent.map(decodePersistedALMessage).flatMap((sent) => {
+    return socket.sent.map(decodeSentALMessage).flatMap((sent) => {
         const control = parseALControlMessage(sent);
         return control?.type === 'nack' ? [control.payload.reason] : [];
     });

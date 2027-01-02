@@ -15,7 +15,6 @@ import {
     newALRoute,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
@@ -36,6 +35,7 @@ import {
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 import { createRecordingLiveWsPublication } from './recording-live-ws-publication.ts';
@@ -322,7 +322,7 @@ describe('a keyed server publication without a sequence', () => {
         const result = await fixture.router.publish({ message, fanout: 'live-only' });
 
         expect(result).toMatchObject({ fanout: 'live-only', status: 'sent-live', sentCount: 1 });
-        expect(fixture.receiver.sent.map((sent) => decodePersistedALMessage(sent).ordering)).toEqual([message.ordering]);
+        expect(fixture.receiver.sent.map((sent) => decodeSentALMessage(sent).ordering)).toEqual([message.ordering]);
     });
 });
 
@@ -429,5 +429,5 @@ function roomSession(sessionId: string): GroupPresenceSession {
 }
 
 function readReceivedMsgIds(socket: TestWebSocket): readonly string[] {
-    return socket.sent.map((sent) => decodePersistedALMessage(sent).id.msgId);
+    return socket.sent.map((sent) => decodeSentALMessage(sent).id.msgId);
 }

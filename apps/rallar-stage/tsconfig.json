@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "ES2024",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "types": ["vite/client", "node"],
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "paths": {
+      "@shared/*": ["../../packages/shared/*"],
+      "@shared-web/*": ["../../packages/shared-web/*"],
+      "@shared-graph/*": ["../../packages/shared-graph/*"]
+    }
+  },
+  "include": ["src", "scripts", "browser", "*.config.ts"]
+}

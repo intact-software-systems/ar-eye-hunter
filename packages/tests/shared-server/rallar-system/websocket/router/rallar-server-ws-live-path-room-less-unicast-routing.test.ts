@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import {
     advanceLiveRoomClock,
@@ -151,5 +151,5 @@ function defineTopic(instances: readonly LiveRoomInstance[], topicId: string, fa
 
 /** The payload type of every frame the socket was written, controls included. */
 function readFrameTypeIds(socket: SimulatedWebSocket): readonly string[] {
-    return socket.sent.map((frame) => decodePersistedALMessage(frame).payload.typeId);
+    return socket.sent.map((frame) => decodeSentALMessage(frame).payload.typeId);
 }

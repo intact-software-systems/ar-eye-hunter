@@ -60,7 +60,7 @@ describe('the receipt timeout of a copy an RTC relay forwarded', () => {
             endpoint.connect(remote);
         }
         // The director never answers, so every receipt along the path reaches its deadline.
-        vi.spyOn(relay.peers.get('director')!.channel, 'sendJson').mockReturnValue({ status: 'sent', bufferedAmount: 0 });
+        vi.spyOn(relay.peers.get('director')!.channel, 'sendMessage').mockReturnValue({ status: 'sent', bufferedAmount: 0 });
         const originCommits = recordCommits(origin);
         const relayCommits = recordCommits(relay);
 

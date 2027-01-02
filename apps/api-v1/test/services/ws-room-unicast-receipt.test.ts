@@ -6,10 +6,11 @@ import {
     newALUnicastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { createGroupSnapshot } from '../../../../packages/tests/shared-server/rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
+import { decodeSentALMessage } from '../../../../packages/tests/shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     createLiveRoomRuntime,
     letRoomSendsRun,
@@ -39,7 +40,7 @@ test('a receiver room unicast reaches only its addressee and its receipt names t
 
         assert.deepEqual(roomSends(runtime.sent), [{
             sessionId: 'session-2',
-            encoded: JSON.stringify(message)
+            encoded: toALWireText(message)
         }]);
         assert.deepEqual(
             readOriginReceipts(runtime.sent).map((
@@ -99,5 +100,5 @@ function roomUnicast(groupRef: GroupRef, resourceId: string, toPeerId: string): 
 }
 
 function roomSends(sent: readonly RoomLiveSend[]): readonly RoomLiveSend[] {
-    return sent.filter((send) => decodePersistedALMessage(send.encoded).route.topicId === 'room.chat');
+    return sent.filter((send) => decodeSentALMessage(send.encoded).route.topicId === 'room.chat');
 }

@@ -256,7 +256,7 @@ export interface RallarServerWsRouterOptions {
     readonly grantedTopics: WsGrantedTopicSet;
     readonly wakeOutbox?: () => void;
     readonly nowEpochMs?: () => number;
-    /** Delivers what pages send as fast. */
+    /** Delivers what pages send as fast, and their live values. */
     readonly fastMessages: Pick<DirectMessageDelivery, 'accept'>;
     readonly livePublication?: {
         readonly transport: LiveWsNoticeTransport;

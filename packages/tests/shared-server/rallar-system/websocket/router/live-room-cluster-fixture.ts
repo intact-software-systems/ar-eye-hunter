@@ -14,7 +14,6 @@ import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/rou
 import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend, type ALAdmissionMemoryState } from '@shared/alm/al-admission-backend.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores, createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
@@ -33,6 +32,7 @@ import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import {
     connect,
@@ -255,7 +255,7 @@ export async function connectLiveRoomSession(
     const send = socket.send.bind(socket);
     let lost = 0;
     socket.send = (frame) => {
-        if (lost < loss.copies && decodePersistedALMessage(String(frame)).id.msgId === loss.msgId) {
+        if (lost < loss.copies && decodeSentALMessage(String(frame)).id.msgId === loss.msgId) {
             lost += 1;
             return String(frame).length;
         }
@@ -350,7 +350,7 @@ export async function advanceLiveRoomClock(
 /** The msgIds of the message frames a socket was written, in order; controls (receipts, ACKs, NACKs) are left out. */
 export function readMessageCopies(socket: SimulatedWebSocket): readonly string[] {
     return socket.sent
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((message) => !isALControlTypeId(message.payload.typeId))
         .map((message) => message.id.msgId);
 }

@@ -359,7 +359,7 @@ describe('the RTC leg of a group-leader room send', () => {
                 }
             }
         }
-        vi.spyOn(bySession.get('director')!.peers.get('silent')!.channel, 'sendJson')
+        vi.spyOn(bySession.get('director')!.peers.get('silent')!.channel, 'sendMessage')
             .mockReturnValue({ status: 'sent', bufferedAmount: 0 });
 
         const origin = bySession.get('origin')!;

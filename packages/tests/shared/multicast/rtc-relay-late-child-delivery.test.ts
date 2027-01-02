@@ -199,7 +199,7 @@ function failSubmissionsOf(name: string): () => void {
 
 /** The lane to `d` queues its next submission and holds it until its owner cancels it. */
 function stallNextSend(relay: RtcRelayOverlayFixture): void {
-    vi.spyOn(relay.readLane('d'), 'sendJson').mockImplementationOnce((_message, options) => {
+    vi.spyOn(relay.readLane('d'), 'sendMessage').mockImplementationOnce((_message, options) => {
         const queued = { status: 'queued', reason: undefined, key: undefined, bufferedAmount: 0 } as const;
         options?.signal?.addEventListener('abort', () => options.onSettled?.({ ...queued, status: 'cancelled', submissionAttempted: false }));
         return queued;
@@ -215,7 +215,7 @@ function failNextSubmission(): void {
 
 /** The lane to `d` queues its next submission and drops it 20 ms later. */
 function dropNextQueuedSend(relay: RtcRelayOverlayFixture): void {
-    vi.spyOn(relay.readLane('d'), 'sendJson').mockImplementationOnce((_message, options) => {
+    vi.spyOn(relay.readLane('d'), 'sendMessage').mockImplementationOnce((_message, options) => {
         const dropped = { status: 'dropped', submissionAttempted: false, reason: 'queue cleared', key: undefined, bufferedAmount: 0 } as const;
         setTimeout(() => options?.onSettled?.(dropped), 20);
         return { ...dropped, status: 'queued' };

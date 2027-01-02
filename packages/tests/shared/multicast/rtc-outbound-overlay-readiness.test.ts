@@ -38,6 +38,7 @@ import { createPassThroughTransportFaultPort } from '@shared/transport-faults/tr
 
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 import { advanceUntil } from '../advance-until.ts';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { commitCompetingOutboundMessageCommit, loseOutboundCommitAttempts } from '../alm/outbound-runtime-test-fixture.ts';
 import { installNativeRtcRuntime, type NativeRtcRuntime } from '../native-rtc-connection-fixture.ts';
 import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY } from '../signature/publication-crypto-fixtures.ts';
@@ -120,7 +121,7 @@ describe('RTC durable accepted-overlay readiness', () => {
         expect(completed.audit.expiryTs.epochMilliseconds).toBe(6_000);
         const sent = native.createdConnections[0].channels[0].sent;
         expect(sent).toHaveLength(1);
-        expect(JSON.parse(String(sent[0]))).toMatchObject({
+        expect(decodeSentALMessage(String(sent[0]))).toMatchObject({
             id: message.id,
             constraints: { expiresAtMs: 6_000 },
             forwarding: { nextHopPeerIds: ['peer-1'] }
@@ -409,7 +410,7 @@ describe('RTC durable accepted-overlay readiness', () => {
         const result = await fixture.manager.enqueueIfAbsent(listed);
         expect(result.verdict.kind).toBe('admitted');
         await vi.advanceTimersByTimeAsync(0);
-        const sent = native.createdConnections[0].channels[0].sent.map((value) => JSON.parse(String(value)));
+        const sent = native.createdConnections[0].channels[0].sent.map((value) => decodeSentALMessage(String(value)));
         expect(sent.map((message) => message.targets)).toEqual([toOriginFrozenTargets(['peer-1'], 1)]);
     });
 
@@ -555,7 +556,7 @@ describe('RTC durable accepted-overlay readiness', () => {
 
             expect(native.createdConnections[0].channels[0].sent).toEqual([]);
             expect(native.createdConnections[1].channels[0].sent).toHaveLength(1);
-            expect(JSON.parse(String(native.createdConnections[1].channels[0].sent[0]))).toMatchObject({
+            expect(decodeSentALMessage(String(native.createdConnections[1].channels[0].sent[0]))).toMatchObject({
                 id: message.id,
                 constraints: { expiresAtMs: 6_000 },
                 forwarding: { nextHopPeerIds: ['peer-2'] }
@@ -612,7 +613,7 @@ describe('RTC durable accepted-overlay readiness', () => {
         await vi.advanceTimersByTimeAsync(100);
         fixture.overlays.accept(overlayId, createOverlay(['peer-1']));
         await vi.advanceTimersByTimeAsync(100);
-        const sent = native.createdConnections[0].channels[0].sent.map((value) => JSON.parse(String(value)));
+        const sent = native.createdConnections[0].channels[0].sent.map((value) => decodeSentALMessage(String(value)));
         expect(sent).toHaveLength(1);
         expect(sent[0]).toMatchObject({ id: second.id, ordering: second.ordering });
         expect(await fixture.resources.workQueue.getItem(oldAdmission.entries[0].key)).toMatchObject({ status: EntityStatus.COMPLETED });

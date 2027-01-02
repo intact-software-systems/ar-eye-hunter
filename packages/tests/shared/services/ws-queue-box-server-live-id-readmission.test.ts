@@ -6,7 +6,6 @@ import {
 } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALDedupAlgo, ALDedupOptions, ALEffectiveAlgorithm } from '@shared/al-contracts/al-policy.ts';
 import {
     createInMemoryALAdmissionState,
@@ -24,6 +23,7 @@ import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue
 import type { WsServerInboundAuthorization } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 import {
@@ -494,7 +494,7 @@ function readRetryDueAtMs(workQueue: InMemoryQueueBox): readonly number[] {
 
 function readRecipientPayloads(recipient: SimulatedWebSocket): readonly string[] {
     return recipient.sent
-        .map((frame) => decodePersistedALMessage(String(frame)))
+        .map((frame) => decodeSentALMessage(String(frame)))
         .filter((message) => message.id.msgId === MESSAGE_ID && message.payload.typeId === 'message.v1')
         .map((message) => message.payload.resource);
 }

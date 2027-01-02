@@ -2016,6 +2016,15 @@ displaced ending `superseded`; a staged value heavier than the new
 earlier of the scheduled one and one new cadence after the last, never a
 second admission at once. No staged value's deadline is renewed.
 
+Over `ws`, and on the WS leg of `rtc-with-ws-fallback`, the server passes a live
+value on at once and stores it nowhere, on every topic and with no entry in the
+topic policy (D1521). A value is stored first, as other messages are, only where
+the server has something to do before it may go on: the topic has a `validate` or
+an `authorize`, a proxy rule, publication grants or no fanout, the value is
+addressed to the server or names no room, or the send asks for more than the
+newest value, such as a fanout limit or a retry. Who is in the room is up to 1 second old,
+as for a fast message, and a value the room refuses is dropped without an answer.
+
 A volatile, best-effort, latest-wins publication, which every live send is, is
 refused on a topic whose effective fanout is `outbox` (the topic's own, or a
 matching proxy rule's). The page refuses it at the origin, on `ws`, `rtc` and
@@ -3844,8 +3853,8 @@ requires `id.traceId`; an envelope of any other version is refused `unsupported`
 
 #### The Text Of A Message On The Wire
 
-On both carriers a message is one text frame, the envelope as JSON. A receiver also reads a slim form of it, which no
-Rallar sender writes yet (RW30):
+On both carriers a message is one text frame. Every page and server writes it in this slim form, which leaves out what the receiver
+can restore (RW30, RW31). A receiver also reads the envelope as JSON.
 
 ```text
 al5{"id":{"random":"<uuid>","ts":1700000000000,"senderId":"session-a"},"route":{"topicId":"room.notes"},"targets":{"mode":"multicast","groupRef":{"applicationId":"app","workspaceId":"main","groupId":"room-1"}},"constraints":{"expiresAtMs":1700000030000},"qos":{}}
@@ -3877,9 +3886,14 @@ A slim text names its message id and its payload once: `id.random` excludes `id.
 excludes a text after it. A payload with a lone surrogate, which no text frame carries unescaped, is written in
 `payload.resource`, and nothing follows the line's break.
 
-The receiver restores the envelope and then decodes it as it decodes the JSON form, so every size limit binds the restored
-message, and a text it cannot read is treated as text that is no JSON. The reader is
-[`parseALWireText`](../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts).
+The receiver restores the envelope and then decodes it as it decodes the JSON form, so the payload and envelope limits bind
+the restored message, and a text it cannot read is treated as text that is no JSON. What a frame itself may measure, and what
+a socket or data channel holds unsent, counts the text that was sent. The reader is
+[`parseALWireText`](../packages/shared/al-contracts/wire-form/parse-al-wire-text.ts), the writer
+[`toALWireText`](../packages/shared/al-contracts/wire-form/to-al-wire-text.ts).
+
+Only messages have a slim form. Clock requests, heartbeats, route needs and application JSON (`rallar.realtime`) go out as
+they are. Stored rows and the links between servers hold a message as JSON.
 
 ### RTC Status And Readiness
 
@@ -4854,7 +4868,7 @@ Read routes:
   for a read of its room or behind another signal of its pair: how many `messages`, and the memory they take in `bytes`.
   `lateRoomReads` counts the room reads whose answer came a second or more after they were sent to the database, so that
   it let no message pass; fast messages share those reads.
-  `fastMessages.counts` is the same for the messages applications sent as fast (`reliability: 'fast'`): one message goes to
+  `fastMessages.counts` is the same for the messages applications sent as fast (`reliability: 'fast'`) and for live values over `ws` (D1521): one message goes to
   many recipients, so `written`, `notHere`, `lease-not-valid`, `not-written` and `recipient-not-here` count recipients, and
   `accepted`, `received`, `not-members`, `process-full`, `invalid` and `failed` count messages. `expired` counts a message that waited
   for a read of its room until its own deadline, or for a second, or a recipient here when the deadline passed on a link. `link-full` starts at half of what signals have. There is no
@@ -5090,7 +5104,9 @@ The server application exposes:
   `'members'` topic with `scope: 'room'`, has a `validate` or an `authorize`, has
   another fan-out than `live-only`, or is met by a proxy rule, whichever of the two is
   declared first. A `ws.on` listener hears a fast message after that write, outside
-  AppInbox, and nobody waits for it: hand work that must last to AppInbox. Defining
+  AppInbox, and nobody waits for it: hand work that must last to AppInbox. The same holds for a
+  `live` value on a topic without a `validate` or an `authorize` (D1521): its runs can overlap,
+  and a message that arrives again with the same id reaches the listener again. Defining
   one `topicId` with two participations, an id that starts with `room.granted.` and
   another participation than `'granted'`, a granted topic without a room scope,
   a server topic that is not a reserved live room topic, or a `maxPayloadBytes`

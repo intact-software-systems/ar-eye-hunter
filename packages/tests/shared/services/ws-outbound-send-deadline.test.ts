@@ -1,5 +1,4 @@
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -12,6 +11,7 @@ import {
     onTestFinished,
     vi
 } from 'vitest';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 describe('WS outbound callback deadline', () => {
@@ -85,7 +85,7 @@ describe('WS outbound callback deadline', () => {
         expect(result.message.constraints?.expiresAtMs).toBe(2_000);
         expect(msg.constraints?.expiresAtMs).toBe(2_000);
         if (native.sent[0]) {
-            expect(decodePersistedALMessage(native.sent[0]).constraints?.expiresAtMs).toBe(2_000);
+            expect(decodeSentALMessage(native.sent[0]).constraints?.expiresAtMs).toBe(2_000);
         }
     });
 });

@@ -58,6 +58,7 @@ import { KEYLESS_PUBLICATION_VERIFIER } from './rtc-publication-proof-verifier-f
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { createAgreeingRtcSendClocks } from '../webrtc/rtc-send-clocks-fixture.ts';
 
 interface RtcTransportManagerOptions {
@@ -126,8 +127,8 @@ describe('RTC outbound transport results', () => {
         await runOutboundWorkTask(ws);
         expect(fallback.entry?.key).toEqual(first.entry?.key);
         expect(fallback.message).toEqual(first.message);
-        expect(JSON.parse(nativeWs.sent[0])).toEqual(JSON.parse(JSON.stringify(first.message)));
-        expect(JSON.parse(String(native.sent[0])).constraints.expiresAtMs).toBe(Date.now() + 500);
+        expect(decodeSentALMessage(nativeWs.sent[0])).toEqual(JSON.parse(JSON.stringify(first.message)));
+        expect(decodeSentALMessage(String(native.sent[0])).constraints?.expiresAtMs).toBe(Date.now() + 500);
         const rows = await Promise.all((await backend.workQueue.getAllKeys()).map((key) => backend.workQueue.getItem(key)));
         expect(rows.filter((row) => row?.resource.includes('hello'))).toHaveLength(1);
         for (
@@ -154,7 +155,7 @@ describe('RTC outbound transport results', () => {
         await native.open();
         await vi.advanceTimersByTimeAsync(50);
         expect(native.sent).toHaveLength(1);
-        expect(JSON.parse(String(native.sent[0]))).toMatchObject({ id: message.id, constraints: message.constraints });
+        expect(decodeSentALMessage(String(native.sent[0]))).toMatchObject({ id: message.id, constraints: message.constraints });
         expect(await peekOutboundWorkReadyAt(resources.workQueue, resources.admissionStore.namespace)).toBeUndefined();
     });
     it('retains queued send work until submission without blocking an available peer', async () => {
@@ -179,7 +180,7 @@ describe('RTC outbound transport results', () => {
         blockedNative.bufferedAmount = 0;
         await blockedNative.drain();
         await released;
-        expect(JSON.parse(String(blockedNative.sent[0]))).toMatchObject({ id: queuedMessage.id });
+        expect(decodeSentALMessage(String(blockedNative.sent[0]))).toMatchObject({ id: queuedMessage.id });
         expect(await peekOutboundWorkReadyAt(resources.workQueue, resources.admissionStore.namespace)).toBeUndefined();
     });
 
@@ -204,7 +205,7 @@ describe('RTC outbound transport results', () => {
 
         expect(native.sent).toEqual([]);
         expect(replacement.sent).toHaveLength(1);
-        expect(JSON.parse(String(replacement.sent[0]))).toMatchObject({ id: message.id });
+        expect(decodeSentALMessage(String(replacement.sent[0]))).toMatchObject({ id: message.id });
         expect(await peekOutboundWorkReadyAt(resources.workQueue, resources.admissionStore.namespace)).toBeUndefined();
     });
 
@@ -231,7 +232,7 @@ describe('RTC outbound transport results', () => {
         await engine.stop();
 
         expect(native.sent).toHaveLength(1);
-        expect(JSON.parse(String(native.sent[0]))).toMatchObject({ id: message.id, constraints: message.constraints });
+        expect(decodeSentALMessage(String(native.sent[0]))).toMatchObject({ id: message.id, constraints: message.constraints });
         expect(await peekOutboundWorkReadyAt(resources.workQueue, resources.admissionStore.namespace)).toBeUndefined();
     });
 
@@ -308,7 +309,7 @@ describe('RTC outbound transport results', () => {
         native.bufferedAmount = 0;
         await vi.advanceTimersByTimeAsync(50);
         expect(native.sent).toHaveLength(1);
-        expect(JSON.parse(String(native.sent[0]))).toMatchObject({ id: message.id });
+        expect(decodeSentALMessage(String(native.sent[0]))).toMatchObject({ id: message.id });
         expect(await peekOutboundWorkReadyAt(resources.workQueue, resources.admissionStore.namespace))
             .toBeUndefined();
     });
@@ -384,7 +385,7 @@ describe('RTC outbound transport results', () => {
                 willRetry: true
             });
             expect(attemptSettlements()).toEqual([failedAttempt]);
-            expect(attempted.map((frame) => JSON.parse(frame))).toEqual([
+            expect(attempted.map((frame) => decodeSentALMessage(frame))).toEqual([
                 expect.objectContaining({ id: message.id, constraints: message.constraints })
             ]);
             await released;
@@ -395,7 +396,7 @@ describe('RTC outbound transport results', () => {
             vi.setSystemTime(retryAtMs!);
             await runOutboundWorkTask(manager);
 
-            expect(native.sent.map((frame) => JSON.parse(String(frame)))).toEqual([
+            expect(native.sent.map((frame) => decodeSentALMessage(String(frame)))).toEqual([
                 expect.objectContaining({ id: message.id, constraints: message.constraints })
             ]);
             expect(attemptSettlements()).toMatchObject([
@@ -434,7 +435,7 @@ describe('RTC outbound transport results', () => {
         vi.setSystemTime(retryAtMs!);
         await runOutboundWorkTask(manager);
 
-        expect(native.sent.map((frame) => JSON.parse(String(frame)))).toEqual([
+        expect(native.sent.map((frame) => decodeSentALMessage(String(frame)))).toEqual([
             expect.objectContaining({ id: message.id, constraints: message.constraints })
         ]);
         expect(attemptSettlements()).toMatchObject([
@@ -549,7 +550,7 @@ describe('RTC outbound transport results', () => {
         await enqueueRtcAndDrain(manager, createAck('once-dropped'));
         expect(native.sent).toEqual([]);
         await vi.advanceTimersByTimeAsync(50);
-        expect(native.sent.map((frame) => JSON.parse(String(frame)).id.msgId)).toEqual(['once-dropped']);
+        expect(native.sent.map((frame) => decodeSentALMessage(String(frame)).id.msgId)).toEqual(['once-dropped']);
 
         faults.inject({ ...dropAck, action: 'drop', remaining: 'until-cleared' });
         await enqueueRtcAndDrain(manager, createAck('held'));
@@ -557,7 +558,7 @@ describe('RTC outbound transport results', () => {
         expect(native.sent).toHaveLength(1);
         faults.inject({ ...dropAck, action: 'drop', remaining: 0 });
         await vi.advanceTimersByTimeAsync(50);
-        expect(native.sent.map((frame) => JSON.parse(String(frame)).id.msgId)).toEqual(['once-dropped', 'held']);
+        expect(native.sent.map((frame) => decodeSentALMessage(String(frame)).id.msgId)).toEqual(['once-dropped', 'held']);
     });
 
     it('reports admission without claiming a transport send while the channel is closed', async () => {

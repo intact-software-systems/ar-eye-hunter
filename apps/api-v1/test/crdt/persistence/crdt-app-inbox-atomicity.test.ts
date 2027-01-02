@@ -53,6 +53,7 @@ import {
     JsonWebSocketServer
 } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../../../../../packages/tests/shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { attachTestWebSocket } from '../../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../../packages/tests/shared/websocket/test-web-socket.ts';
 import type { PGliteSql } from '../../../src/db/pglite-sql-adapter.ts';
@@ -390,7 +391,7 @@ function assertFanoutDelivery(
     for (const { native } of recipients) {
         assert.ok(native.sent.length <= 1);
         if (native.sent[0] !== undefined) {
-            const sent = decodePersistedALMessage(native.sent[0]);
+            const sent = decodeSentALMessage(native.sent[0]);
             assert.equal(sent.id.msgId, 'crdt:fanout-command:fanout');
             assert.equal(sent.payload.typeId, 'rallar.crdt.update.v1');
             assert.equal(JSON.parse(sent.payload.resource).updateId, 'fanout-update');

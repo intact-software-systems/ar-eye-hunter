@@ -2,7 +2,7 @@ import { onTestFinished, vi } from 'vitest';
 
 import { startBrowserRtcDeadLinkReporter } from '@shared-web/browser/rtc/dead-link/start-browser-rtc-dead-link-reporter.ts';
 import { newALUntargetedMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { SLIM_FORM_MARKER } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 import {
     createDefaultInMemoryALInboundRuntimeStores,
     createDefaultInMemoryALOutboundRuntimeStores
@@ -23,6 +23,7 @@ import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { decodeSentALMessage } from '../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     createNativeRtcConnectionFixture,
     installNativeRtcRuntime,
@@ -292,8 +293,8 @@ export class DeadLinkReporterFixture {
 
     messages(): readonly ALMessage[] {
         return this.#sockets.flatMap((socket) => socket.sent)
-            .filter((frame) => frame.startsWith('{'))
-            .map((frame) => decodePersistedALMessage(frame))
+            .filter((frame) => frame.startsWith(SLIM_FORM_MARKER))
+            .map((frame) => decodeSentALMessage(frame))
             .filter((message) => message.route.topicId === AppTopics.rtcDeadLink);
     }
 

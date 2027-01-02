@@ -46,6 +46,7 @@ import { ConnectionContext, DROPPED_FRAME, JsonWebSocketServer } from '@shared/w
 
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { createTestGroup } from '../../../../packages/tests/create-test-group.ts';
+import { decodeSentALMessage } from '../../../../packages/tests/shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { signPublication } from '../../../../packages/tests/shared/multicast/rtc-publication-proof-fixtures.ts';
 import {
     createAvailablePublicationCryptoFixture,
@@ -194,7 +195,7 @@ test('WS verifies the signed publication and delivers a server copy with the ori
         const signed = await signPublication(ROOM_PUBLICATION_CRYPTO, feedMessage({ senderId: 'alice', msgId: 'signed-fallback' }));
         assert.equal((await harness.service.acceptIncomingMessage(signed, 'alice')).right?.kind, 'admitted');
         await waitFor(() => readDelivered(frames.bob, signed) === 1);
-        const copy = frames.bob.map(decodePersistedALMessage).find((frame) => frame.id.msgId === signed.id.msgId);
+        const copy = frames.bob.map(decodeSentALMessage).find((frame) => frame.id.msgId === signed.id.msgId);
         assert.ok(copy);
         assert.deepEqual(copy.id, signed.id);
         assert.equal(copy.constraints?.expiresAtMs, signed.constraints?.expiresAtMs);
@@ -347,7 +348,7 @@ test('two held granted rows for one session reach it in admission order however 
         const bob = openLateConnection(harness.server, 'bob');
         await waitFor(() => readDelivered(bob, first) > 0 && readDelivered(bob, second) > 0);
 
-        const order = bob.map((frame) => decodePersistedALMessage(frame).id.msgId).filter((msgId) => msgId.startsWith('held-'));
+        const order = bob.map((frame) => decodeSentALMessage(frame).id.msgId).filter((msgId) => msgId.startsWith('held-'));
         assert.deepEqual(order, ['held-first', 'held-second']);
     });
 });
@@ -1546,12 +1547,12 @@ function readDelivered(frames: readonly string[], message: ALMessage): number {
 }
 
 function readCopies(frames: readonly string[], message: ALMessage): readonly ALMessage[] {
-    return frames.map((frame) => decodePersistedALMessage(frame))
+    return frames.map((frame) => decodeSentALMessage(frame))
         .filter((frame) => frame.route.topicId === message.route.topicId && frame.id.msgId === message.id.msgId);
 }
 
 function readNackReasons(frames: readonly string[], message: ALMessage): readonly string[] {
-    return frames.map((frame) => decodePersistedALMessage(frame))
+    return frames.map((frame) => decodeSentALMessage(frame))
         .filter((frame) => frame.payload.typeId === AL_CONTROL_NACK_TYPE_ID)
         .map((frame) => decodeALNackPayload(JSON.parse(frame.payload.resource)))
         .filter((nack) => nack.msgId === message.id.msgId)
@@ -1560,7 +1561,7 @@ function readNackReasons(frames: readonly string[], message: ALMessage): readonl
 
 function readReceipts(frames: readonly string[]): readonly ALReceiptPayload[] {
     return frames
-        .map((frame) => decodePersistedALMessage(frame))
+        .map((frame) => decodeSentALMessage(frame))
         .filter((frame) => frame.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID)
         .map((frame) => decodeALReceiptPayload(JSON.parse(frame.payload.resource)));
 }

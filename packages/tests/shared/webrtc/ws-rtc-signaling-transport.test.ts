@@ -13,7 +13,6 @@ import {
     newALUnicastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { AL_WS_SIGNAL_HIGH_WATERMARK_BYTES } from '@shared/services/ws-queue-box-client-service.ts';
@@ -28,6 +27,7 @@ import {
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 import { createSignalingQueueBox, openSignalingConnection } from './ws-rtc-signaling-fixture.ts';
 
@@ -129,7 +129,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
 
         expect(socket.sent).toHaveLength(1);
         await sending;
-        const sent = decodePersistedALMessage(socket.sent[0]);
+        const sent = decodeSentALMessage(socket.sent[0]);
         expect(sent.payload.typeId).toBe('rtc');
         expect(sent.id.senderId).toBe(payload.fromId);
         expect(sent.constraints).toEqual({ expiresAtMs: 1_030_000 });
@@ -268,7 +268,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
 
         await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
         expect(asked).toEqual(['peer-2']);
-        expect(decodePersistedALMessage(socket.sent[0]!).targets).toEqual({ mode: 'unicast', toPeerId: 'peer-2', groupRef: room });
+        expect(decodeSentALMessage(socket.sent[0]!).targets).toEqual({ mode: 'unicast', toPeerId: 'peer-2', groupRef: room });
     });
 
     it('sends no signal for a peer none of its rooms allows dialing, as a signal that was never admitted', async () => {
@@ -287,7 +287,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
 });
 
 function readSentPayload(frame: string): QRtcSignalingMessage {
-    return JSON.parse(decodePersistedALMessage(frame).payload.resource);
+    return JSON.parse(decodeSentALMessage(frame).payload.resource);
 }
 
 function createSignalingObservations(): SignalingObservations {
