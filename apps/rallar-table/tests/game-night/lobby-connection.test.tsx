@@ -165,8 +165,8 @@ async function openLobby(shown: RoomEvent.View, read: GuestLobbyPage['read'] = '
     };
 }
 
-async function openRound() {
-    const open = await openLobby(view);
+async function openRound(shown = view) {
+    const open = await openLobby(shown);
     await open.press('Resume seat');
     await passTime(1_000);
     expect(open.read()).toContain('Your turn');
@@ -288,6 +288,45 @@ it('says that it could not return to the lobby yet when the host releases the ta
     await passTime(20_000);
     expect(page.joins).toEqual([lobby]);
     expect(read()).not.toContain('Could not return to the lobby');
+});
+
+/** The host releases the own table: the server does so, its answer is lost, and the platform ends the host's seat. */
+async function loseReleaseAnswer() {
+    const hosted = { ...view, isOrganizer: true };
+    const open = await openRound(hosted);
+    const { page, press } = open;
+    page.change = 'unreachable';
+    await press('Release table');
+    await press('Confirm release');
+    await cutNetwork(page);
+    page.restoreNetwork();
+    page.view = { ...hosted, revision: 2, courts: [{ ...view.courts[0], availableSeats: 2 }], offer: null };
+    await act(async () => page.endSeat());
+    await passTime(10_000);
+    return open;
+}
+
+it('asks the host for the press that an unconfirmed release needs, and does not claim to go on by itself', async () => {
+    const { page, press, readNotices, findButton } = await loseReleaseAnswer();
+    expect(readNotices()).toContain('The server has not confirmed releasing the table yet.');
+    expect(readNotices().join()).not.toMatch(/by itself|Still trying/);
+    expect(findButton('Retry releasing the table')?.disabled).toBe(false);
+    await press('Retry releasing the table');
+    await passTime(1_000);
+    expect(page.joins).toEqual([lobby]);
+    expect(findButton('Play next')?.disabled).toBe(false);
+    expect(readNotices().join()).not.toMatch(/confirm|return to the lobby/i);
+});
+
+it('does not say that the server refused a release whose first answer was lost', async () => {
+    const { page, press, read, findButton } = await loseReleaseAnswer();
+    page.change = 403;
+    await press('Retry releasing the table');
+    await passTime(1_000);
+    expect(read()).toContain('Could not confirm releasing the table.');
+    expect(read()).not.toContain('did not accept');
+    expect(page.joins).toEqual([lobby]);
+    expect(findButton('Play next')?.disabled).toBe(false);
 });
 
 it('goes to the lobby once when the table was released while the tab was hidden', async () => {

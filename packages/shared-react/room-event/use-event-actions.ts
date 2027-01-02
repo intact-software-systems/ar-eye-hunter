@@ -28,20 +28,17 @@ export function useEventActions(event: RallarRoomEvent, connection: GuestLobbyCo
         setPending({ description, action });
     }
 
-    async function settle(action: PendingAction) {
-        reportAction(await readActionFailure(event, action));
-    }
-
     async function act(description: string, command: RallarRoomEvent.Action) {
         begin(description, command.action);
         await event.act(command);
-        await settle({ description, action: command.action });
+        reportAction(await readActionFailure(event, { description, action: command.action }));
     }
 
+    /** The first answer was lost, so a refusal now does not tell whether the action was done. */
     async function retry() {
         await event.retry();
-        if (pending) {
-            await settle(pending);
+        if (pending && await readActionFailure(event, pending)) {
+            reportAction('Could not confirm ' + pending.description + '. Check the lobby before trying again.');
         }
     }
 

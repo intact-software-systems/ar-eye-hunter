@@ -118,35 +118,41 @@ export class GuestLobbyConnection {
         if (!room) {
             throw new Error('The guest has no room to return to.');
         }
-        if (await this.readPlaceIn(room, signal)) {
-            await this.joinRoom(room, signal);
-        }
-        else {
-            await this.leaveTable();
-        }
+        const isPresent = await this.readPlaceIn(room, signal)
+            ? await this.joinRoom(room, signal)
+            : await this.leaveTable();
         signal.throwIfAborted();
-        this.confirmPresence();
+        if (isPresent) {
+            this.confirmPresence();
+        }
     }
 
-    private async joinRoom(room: GroupRef, signal: AbortSignal): Promise<void> {
+    private async joinRoom(room: GroupRef, signal: AbortSignal): Promise<boolean> {
         const { browser } = this.input;
         try {
             await browser.connect({ signal });
             signal.throwIfAborted();
             await browser.rooms.join(room, { signal, presenceOnly: true, preserveCurrentMembership: true });
+            return true;
         }
         catch (error) {
             // The host can release the table between the look at the lobby and the entry.
             if (!isAccessEnded(toError(error)) || await this.readPlaceIn(room, signal)) {
                 throw error;
             }
-            await this.leaveTable();
+            return await this.leaveTable();
         }
     }
 
-    private async leaveTable(): Promise<void> {
+    /** Answers whether the guest is in the lobby; an unconfirmed action comes first, and only its guest can settle it. */
+    private async leaveTable(): Promise<boolean> {
+        const { event } = this.input;
+        if (event.getState().retryPending) {
+            return false;
+        }
         try {
-            await this.input.event.returnToLobby();
+            await event.returnToLobby();
+            return true;
         }
         catch (error) {
             this.hasMissedLobby = true;
