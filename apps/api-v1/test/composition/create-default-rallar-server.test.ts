@@ -1,10 +1,11 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { test } from 'bun:test';
+import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
-import { AppTopics } from '@shared/api/api-config.ts';
+import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { ROOM_MOVE_LIST_HOST_TOPIC } from '@shared/api/room-move-lists/room-move-list-host-topic.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
@@ -121,7 +122,8 @@ test('/api/config states the WS topic policy as declared when the request is ans
 test('default server sends every group-state delta from its WS service peer, receiver-receipted', async () => {
     const server = await createPGliteTracedRallarServer();
     try {
-        const deltas = await writeGroupWithPresence(server);
+        await writeGroupWithPresence(server);
+        const deltas = await waitFor('the group and its presence to write group-state deltas', () => readGroupDeltaRows(server.sql));
 
         assert.deepEqual(
             deltas.filter((row) => row.senderId !== server.rallar.runtime.wsQBoxServerService.name || row.ack !== 'receiver'),
@@ -129,6 +131,41 @@ test('default server sends every group-state delta from its WS service peer, rec
         );
     }
     finally {
+        await server.stop();
+    }
+});
+
+test('default server rolls the dice of a room move from the cryptographic random source', async () => {
+    const server = await createPGliteTracedRallarServer();
+    const words = [5, 0, 99];
+    const getRandomValues = crypto.getRandomValues.bind(crypto);
+    const randomSource = spyOn(crypto, 'getRandomValues').mockImplementation(<Target extends ArrayBufferView | null>(array: Target): Target => {
+        if (array instanceof Uint32Array && words.length > 0) {
+            array[0] = words.shift()!;
+            return array;
+        }
+        return getRandomValues(array);
+    });
+    try {
+        const player = await writeGroupWithPresence(server);
+        const change = async (requestId: string, body: RoomMoveListChange): Promise<RoomMoveListChange.Outcome> => {
+            const response = await server.app.request(`${DELTA_GROUP_PATH}/${DELTA_GROUP_REF.groupId}/move-list/requests/${requestId}`, {
+                method: 'POST',
+                headers: { authorization: `Bearer ${player.accessToken}`, 'x-client-id': player.clientId },
+                body: JSON.stringify(body)
+            });
+            return await response.json();
+        };
+        await change('composed-roll-open-0001', { action: 'open', listId: 'list-1', rulesId: 'rules@1' });
+
+        const roll = { dice: 3, sides: 100 };
+        const outcome = await change('composed-roll-append-0001', { action: 'append', listId: 'list-1', expectedNumber: 1, value: 'go', roll });
+
+        assert.ok(outcome.status === 'appended');
+        assert.deepEqual(outcome.move.rolled, [6, 1, 100]);
+    }
+    finally {
+        randomSource.mockRestore();
         await server.stop();
     }
 });
@@ -206,7 +243,7 @@ function createSingleAttemptResilience(): ResourceInboxResilience {
     });
 }
 
-async function writeGroupWithPresence(server: PGliteTracedRallarServer): Promise<readonly GroupDeltaRow[]> {
+async function writeGroupWithPresence(server: PGliteTracedRallarServer): Promise<AuthSession> {
     const owner = await issueTracedTestSession(server.rallar.runtime, 'owner');
     await writeTracedRequest(server.app, owner, {
         path: `${DELTA_GROUP_PATH}/requests/delta-sender-group-create`,
@@ -231,7 +268,7 @@ async function writeGroupWithPresence(server: PGliteTracedRallarServer): Promise
             publicationKey: null
         }
     });
-    return await waitFor('the group and its presence to write group-state deltas', () => readGroupDeltaRows(server.sql));
+    return owner;
 }
 
 async function readGroupDeltaRows(sql: PGliteSql): Promise<readonly GroupDeltaRow[] | undefined> {

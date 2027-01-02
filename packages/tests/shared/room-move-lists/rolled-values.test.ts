@@ -80,25 +80,20 @@ describe('a move that asks for a roll', () => {
         expect(computeRolled({ change: { expectedNumber: 2 } })).toEqual(refused('number-conflict'));
     });
 
-    it('fits its limits or not whatever was drawn, so a refusal never tells a low roll from a high one', () => {
-        const roll = { dice: ROOM_MOVE_LIST_LIMITS.rollDice, sides: ROOM_MOVE_LIST_LIMITS.rollSides };
-        const [low, high] = [1, roll.sides].map((face) => Array<number>(roll.dice).fill(face));
-        const statuses = (length: number, listBytes = 0) =>
-            [low, high].map((rolled) =>
-                computeRolled({
-                    change: { value: 'x'.repeat(length), roll },
-                    hidden: { rolled },
-                    record: { ...list, listBytes }
-                }).outcome.status
-            );
-        const { moveBytes, listBytes } = ROOM_MOVE_LIST_LIMITS;
-        const lengths = Array.from({ length: 200 }, (_, index) => moveBytes - index);
-        const byLength = lengths.map((length) => statuses(length));
-        const byListSize = lengths.map((_, index) => statuses(1, listBytes - index));
-        for (const answers of [byLength, byListSize]) {
-            expect(answers.every(([lowAnswer, highAnswer]) => lowAnswer === highAnswer)).toBe(true);
-            expect(new Set(answers.flat())).toEqual(new Set(['refused', 'appended']));
-        }
+    it.each([1, 100])('counts toward the limits with its longest values, also when every die shows %i', (face) => {
+        const roll = { dice: 20, sides: 100 };
+        const fill = (length: number, listBytes = 0) =>
+            computeRolled({
+                change: { value: 'x'.repeat(length), roll },
+                hidden: { rolled: Array<number>(roll.dice).fill(face) },
+                record: { ...list, listBytes }
+            });
+        // A quoted text of 3,980 characters is 3,982 bytes, and the roll with twenty times 100 is 114: together 4,096.
+        expect(fill(3_980).outcome.status).toBe('appended');
+        expect(fill(3_981)).toEqual(refused('move-too-large'));
+        // A text of one character makes the same move 117 bytes, and the list holds 1,048,576.
+        expect(fill(1, 1_048_459).outcome.status).toBe('appended');
+        expect(fill(1, 1_048_460)).toEqual(refused('list-too-large'));
     });
 });
 
@@ -121,6 +116,14 @@ describe('what a player asks for', () => {
         [2, 6]
     ])('may not be %j', (roll) => {
         expect(() => decodeRoomMoveListChange({ ...append, roll })).toThrow(/roll/i);
+    });
+
+    it.each([
+        { action: 'deal', listId: 'list-1', expectedNumber: 1, values: ['a', 'b'], pass: null },
+        { action: 'pass', listId: 'list-1', deal: 1, values: ['a'] }
+    ])('is not part of a $action', (change) => {
+        expect(decodeRoomMoveListChange(change)).toStrictEqual(change);
+        expect(() => decodeRoomMoveListChange({ ...change, roll: TWO_DICE })).toThrow();
     });
 
     it('never includes the values', () => {

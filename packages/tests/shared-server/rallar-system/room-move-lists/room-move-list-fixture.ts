@@ -37,7 +37,7 @@ export class RoomMoveListFixture {
     readonly turnAlerts: RoomTurnAlertRepository;
     readonly queue: SqlServerAppInboxTestRuntime;
     readonly service: RoomMoveListService;
-    /** Every draw of a shuffle. */
+    /** Every draw, of a shuffle and of dice. */
     readonly draws: number[] = [];
     private requests = 0;
 
