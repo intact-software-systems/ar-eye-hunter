@@ -1,6 +1,7 @@
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { GroupRef } from '../group-types.ts';
 import { computeRoomMoveListResult } from './compute-room-move-list-result.ts';
+import type { RoomDeal, RoomPass, RoomShareProof } from './room-deal.ts';
 import type { RoomMoveList } from './room-move-list.ts';
 
 /** What the one who runs a list keeps of it beside the moves: the server in one row, a host in its browser. */
@@ -11,7 +12,7 @@ export interface RoomMoveListRecord {
     readonly seats: readonly RoomMoveList.Seat[];
     readonly openedAtEpochMs: number;
     readonly lastNumber: number;
-    /** The summed size of the list's move values, which bounds what a replacement or the room's deletion removes. */
+    /** The summed size of the list's moves, which bounds what a replacement or the room's deletion removes. */
     readonly listBytes: number;
     /** Reports at `lastNumber` only: an accepted move removes them. */
     readonly reports: readonly RoomMoveList.Report[];
@@ -22,7 +23,7 @@ export function addRoomMove(list: RoomMoveListRecord, move: RoomMoveList.Move): 
     return {
         ...list,
         lastNumber: move.number,
-        listBytes: list.listBytes + computeRoomMoveListValueBytes(move.value),
+        listBytes: list.listBytes + computeRoomMoveBytes(move),
         reports: []
     };
 }
@@ -31,7 +32,16 @@ export function addRoomReport(list: RoomMoveListRecord, report: RoomMoveList.Rep
     return { ...list, reports: [...list.reports, report] };
 }
 
-export function computeRoomMoveListValueBytes(value: RoomMoveList.Move['value']): number {
+/** The size of what a player put into a move: its value, and what makes it a deal, a pass or a move with a proof. */
+export function computeRoomMoveBytes({ value, dealt, passed, proof }: RoomMoveList.Move): number {
+    const shareFact = dealt ?? passed ?? proof;
+    return computeRoomMoveListValueBytes(value) +
+        (shareFact === undefined ? 0 : computeRoomMoveListValueBytes(shareFact));
+}
+
+export function computeRoomMoveListValueBytes(
+    value: RoomMoveList.Move['value'] | RoomDeal | RoomPass | RoomShareProof
+): number {
     return computeUtf8ByteLength(JSON.stringify(value));
 }
 

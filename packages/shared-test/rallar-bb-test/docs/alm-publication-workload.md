@@ -30,6 +30,7 @@ the groups.
 | `minReceiveRatio`          | A share above 0 and at most 1.                                                                                                                                                 |
 | `minSendSuccessRatio`      | A share above 0 and at most 1: the share of its frames each publisher's publication stage must hand to a carrier.                                                              |
 | `readyTimeoutMs`           | A positive whole number of milliseconds: the setup's allowance.                                                                                                                |
+| `arrival`                  | `{ kind: 'together' }`, or `{ kind: 'waves', size, intervalMs, roomJoinAttempts }`, three positive whole numbers: when the subscribers connect (below).                        |
 | `loss`                     | `{ kind: 'none' }`, or `{ kind: 'seeded', ratio, seed }`: a ratio and a seed the platform's seeded loss accepts, the ratio below 1.                                            |
 | `churn`                    | `{ kind: 'none' }`, or `{ kind: 'cycles', of, churnersPerRoom, cycleCount, presentMs, absentMs }`: the subscribers that leave and return, `of` `membership` or `subscription`. |
 | `topic`                    | `{ kind: 'room' }`, or `{ kind: 'granted', unsubscribedHolderCount, nonHolderCount }`: the topic the publishers send on.                                                       |
@@ -108,6 +109,13 @@ the room topic counts every other member. Its issues:
 inbound admission row and no other ALM row, which is all the verdict needs to prove a frame overtaken ("The
 verdict"). It is also load on the pages whose ages the point measures. Any other value is
 `invalid-subscriber-alm-diagnostics` at `$.subscriberAlmDiagnostics`.
+
+`arrival` says when a room's subscribers connect once its group exists. Under `together` all do at once, and each asks
+for its room join once. Under `waves` they connect `size` at a time, each wave `intervalMs` after the one before it, and
+each request of a join may be asked `roomJoinAttempts` times while the server answers 503 (`rallar.roomJoinAttempts` in
+`schema-and-capabilities.md`). Each wave is a role of its own, `...-subscriber-wave-<n>`, and its recipe waits before the
+connect. The `connected` barrier's timeout grows by the last wave's delay and nothing else changes, so the window and its
+gates are the same. Churners are in no wave. A bad value is `invalid-arrival` at its field.
 
 A point states its lateness the same way: `{ kind: 'not-measured' }`, never an absent field, and a
 point with it builds byte for byte the commands it built before the field existed.
@@ -1557,10 +1565,13 @@ the run: nothing was measured.
   A second publisher logs no admissions unless the point measures its lateness, and the judge reads none of a member a granted topic excludes, so a subscriber's missing frame counts as a loss wherever such an agent has an edge to that subscriber, above or below it, unless the subscriber's own page logged the skip; manifests 25 to 34 have one publisher a room, and 25 alone excludes members.
 - **What is reported for the clocks:** each agent's offset, and the drift between its two readings beside
   their joint uncertainty. A subscriber with `zeroedSamples` above 0 has `percentilesUsable` `false`, and
-  `lowestAgeWithinUncertainty` says whether the two agents' uncertainties explain its lowest age. Neither
-  ages nor memory gate anything.
+  `lowestAgeWithinUncertainty` says whether the two agents' uncertainties explain its lowest age. The
+  `.md` states the range 95 % of all frames arrived in and names each subscriber whose own range passes 1 s, for a point
+  whose ages are on the API's clock. Neither ages nor memory gate anything.
 - **What is recorded and never judged (`recordings`, D1307):** each agent's connect time and the highest counters its page
-  held, and how the browsers of each pair reached each other. A pair's `path` is the last one known of it: `direct`,
+  held, how the pages got into their room (`roomEntries`: how many agents stated a join, the joins, how many answers were 503, how often a join was asked
+  again, the longest join and how often a page came back, with each agent that was answered 503 or came back), and how the
+  browsers of each pair reached each other. A pair's `path` is the last one known of it: `direct`,
   `relayed`, `failed` (never connected), `not-finished` or `not-recorded`; `relayedAtSomeTime` stands beside it. The pairs
   that could not connect directly are the relayed and the failed. The relayed bytes are a lower bound. What no artifact
   holds is `not recorded`, and `recordings` is `null` or absent where the artifacts cannot be read.
@@ -1876,7 +1887,7 @@ With these limits:
   fifth's. The materializer names the rooms after the run's group, `<group id>-2` to `<group id>-5`, and writes them into
   `metadata.furtherRooms`.
 - A hosted run of `35-`, `36-` and `37-publication-workload-ws-...-agent-5m-2hz.json` (extended, never on a `main`
-  push): the point of 27 in one room of 50, 75 and 100. The API's defaults plan a mesh at these sizes, which the owner
+  push): the point of 27 in one room of 50, 75 and 100, whose subscribers connect in waves of 15, 12 s apart. The API's defaults plan a mesh at these sizes, which the owner
   checks.
 - Hosted manifests of any other point.
 - A hosted measurement of a clock offset: what the round trips to a hosted API leave uncertain is known

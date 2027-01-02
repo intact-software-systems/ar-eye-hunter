@@ -9,7 +9,7 @@ import {
     readApiV1Configuration,
     type ReadApiV1ConfigurationInput
 } from '../configuration/read-api-v1-configuration.ts';
-import { gameNight, gameOrigins, hostedGames, type HostedGame } from './hosted-games.ts';
+import { gameNight, gameOrigins, hostedGames, hostedRooms, type HostedGame } from './hosted-games.ts';
 
 interface HostedApi {
     readonly configuration: ApiV1Configuration;
@@ -21,10 +21,7 @@ export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise
         return { configuration: await readApiV1Configuration(input), games: [] };
     }
     const bindings = [...defaults.group.roomOwnedAppDataBindings, ...hostedGames.map((game) => game.binding)];
-    const rooms = { ...defaults.group.temporaryRoomPoliciesByApplication };
-    for (const game of hostedGames) {
-        Object.assign(rooms, { [game.binding.applicationId]: game.room });
-    }
+    const rooms = { ...defaults.group.temporaryRoomPoliciesByApplication, ...hostedRooms };
     const events = { ...defaults.group.guestEventPoliciesByApplication, 'rallar-game-night': gameNight };
     const configuration = await readApiV1Configuration({
         ...input,
@@ -44,10 +41,12 @@ export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise
             throw new Error('Missing game Worker origin for ' + origin);
         }
     }
-    for (const { binding, room } of hostedGames) {
+    for (const { binding } of hostedGames) {
         requireRoomOwnedAppDataBinding(group.roomOwnedAppDataBindings, binding);
-        if (!matchesPolicy(group.temporaryRoomPoliciesByApplication[binding.applicationId], room, http.replicaCount)) {
-            throw new Error('Hosted room policy does not match ' + binding.applicationId);
+    }
+    for (const [applicationId, room] of Object.entries(hostedRooms)) {
+        if (!matchesPolicy(group.temporaryRoomPoliciesByApplication[applicationId], room, http.replicaCount)) {
+            throw new Error('Hosted room policy does not match ' + applicationId);
         }
     }
     if (!matchesPolicy(group.guestEventPoliciesByApplication['rallar-game-night'], gameNight, http.replicaCount)) {

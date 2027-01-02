@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
-import { useRoomMatch, type PlayedRoomMatch } from '@shared-react/room-match/use-room-match.ts';
+import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/room-match/room-match-notices.tsx';
+import { useRoomMatch, type RoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import type { PrincipalId } from '@shared/api/group-types.ts';
@@ -18,7 +19,6 @@ import { reconnectTable, type TableRoom } from '../table-room.ts';
 import { CheckersBoard } from './checkers-board.tsx';
 import { CheckersHelp } from './checkers-game.tsx';
 import { colours } from './checkers.ts';
-import { MatchNotices } from './match-notices.tsx';
 import {
     replayFriendCheckers,
     resolveAlertSeats,
@@ -29,6 +29,12 @@ import {
 
 /** One list holds every game of the table, so it never gets a result, which would close it. */
 const listOptions = { rulesId: 'checkers-friends.v1', computeRanks: () => null };
+
+const words: RoomMatchWords = {
+    away: 'Your friend is away. The game waits for them, and your own move still counts.',
+    tooLong: 'this table has reached its longest length. End the game and open a new table.',
+    endings: {}
+};
 
 const endingStatus: Readonly<Record<TableEnd, string>> = {
     'friend-left': 'Your friend ended the game. The table has closed.',
@@ -80,13 +86,14 @@ function useFriendList({ room }: TableRoom) {
         roomRef: room.roomRef,
         sessionId: rallar.session()?.sessionId,
         matchId: room.roomRef.groupId,
-        rejoin: (signal: AbortSignal) => reconnectTable(room, signal)
+        rejoin: (signal: AbortSignal) => reconnectTable(room, signal),
+        seatEnd: null
     }), [room]);
     return useRoomMatch(place, listOptions);
 }
 
 interface BeforeGameProps extends Pick<KeptTableProps, 'table' | 'leave' | 'endTable'> {
-    readonly played: PlayedRoomMatch | undefined;
+    readonly played: RoomMatch | undefined;
 }
 
 function BeforeGame({ table, leave, endTable, played }: BeforeGameProps) {
@@ -133,19 +140,19 @@ function toOpeningStatus(view: RoomMatchView | undefined, isCreator: boolean): s
 }
 
 interface FriendBoardProps extends KeptTableProps {
-    readonly played: PlayedRoomMatch;
+    readonly played: RoomMatch;
     readonly game: FriendCheckers;
     readonly seat: number;
 }
 
 function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoardProps) {
-    const { view, play, reconnect } = played;
+    const { view, play, reconnect, seatEnd } = played;
     const { match, rematchFrom } = game;
     const side = toSide(game, seat);
     const isMyTurn = match.position.side === side;
     const canPlay = view.isConnected && view.ownMove === null;
     function submit(move: FriendCheckersMove) {
-        play(move, resolveAlertSeats(game, seat, move));
+        play(move, { alertSeats: resolveAlertSeats(game, seat, move) });
     }
     const leaving = useLeaveAfterMove(view, leave);
     const askForRematch = useRematch(played, game, () => submit({ rematch: true }));
@@ -169,12 +176,12 @@ function FriendBoard({ table, leave, endTable, played, game, seat }: FriendBoard
             }
             controls={
                 <div className="connection">
-                    <MatchNotices
-                        view={view}
+                    {/* The browser's own words for a failed request mean nothing to a player. */}
+                    <RoomMatchNotices
+                        view={{ ...view, error: null }}
                         reconnect={reconnect}
-                        error={null}
-                        tooLong="this table has reached its longest length. End the game and open a new table."
-                        away="Your friend is away. The game waits for them, and your own move still counts."
+                        seatEnd={seatEnd}
+                        words={words}
                     />
                     {view.isConnected && view.isFull && '● Your friend is here'}
                     {rematchFrom !== null && <p role="status">{toOfferStatus(rematchFrom === seat)}</p>}
@@ -217,7 +224,7 @@ function MoveUnderway({ leave, stay }: { leave(): void; stay(): void; }) {
 }
 
 /** When both players ask at the same moment, the later one meets the friend's offer and takes it without a second press. */
-function useRematch({ view }: PlayedRoomMatch, { game, rematchFrom }: FriendCheckers, send: () => void) {
+function useRematch({ view }: RoomMatch, { game, rematchFrom }: FriendCheckers, send: () => void) {
     const [askedIn, setAskedIn] = useState(0);
     const meetsOffer = askedIn === game && view.refusal === 'number-conflict' && rematchFrom !== null &&
         rematchFrom !== view.seat;

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import type { PlayedRoomMatch } from '@shared-react/room-match/use-room-match.ts';
+import type { RoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
@@ -18,28 +18,34 @@ import type { TableRoom } from '../../src/table-room.ts';
 const roomRef = { applicationId: 'rallar-table', workspaceId: 'default', groupId: 'table' };
 const fixture = createGroupSnapshotFixture({ ...roomRef, sessionIds: ['ada', 'ben'] });
 const both: GroupSnapshot = { ...fixture, group: { ...fixture.group, joinMode: 'code' } };
-const page = vi.hoisted((): { view: RoomMatchView; played: Parameters<PlayedRoomMatch['play']>[]; } => ({
+const page = vi.hoisted((): { view: RoomMatchView; played: Parameters<RoomMatch['play']>[]; } => ({
     view: {} as RoomMatchView,
     played: []
 }));
 vi.mock('@shared-react/room-match/use-room-match.ts', () => ({
-    useRoomMatch: (): PlayedRoomMatch => ({
+    useRoomMatch: (): RoomMatch => ({
         view: page.view,
-        play: (value, alertSeats) => page.played.push([value, alertSeats]),
-        reconnect: null
+        play: (value, facts) => page.played.push([value, facts]),
+        deal: () => {},
+        pass: () => {},
+        playAgain: () => {},
+        reconnect: null,
+        seatEnd: null
     })
 }));
 
 const playing: RoomMatchView = {
     status: 'playing',
     isConnected: true,
+    hasRead: true,
     error: null,
     isFull: true,
     seat: 1,
     players: ['ada', 'ben'],
     moves: [],
     ownMove: null,
-    refusal: null
+    refusal: null,
+    share: null
 };
 let root: Root;
 let container: HTMLElement;
@@ -301,7 +307,7 @@ it('says whose turn it is and sends a turn for an away friend, whose seat it nam
     expect(container.textContent).toContain('Your friend is away. The game waits for them, and your own move still counts.');
     await press('a3 ');
     await press('b4 ');
-    expect(page.played).toEqual([[{ path: ['a3', 'b4'] }, [2]]]);
+    expect(page.played).toEqual([[{ path: ['a3', 'b4'] }, { alertSeats: [2] }]]);
     await show({}, { moves: [[1, { path: ['a3', 'b4'] }]] });
     expect(container.textContent).toContain('Friend’s turn');
 });
@@ -311,7 +317,7 @@ it('offers a rematch in the same list and swaps the colours once the friend agre
     await show({}, { moves: [resigned] });
     expect(container.textContent).toContain('You won');
     await press('Rematch');
-    expect(page.played).toEqual([[{ rematch: true }, [2]]]);
+    expect(page.played).toEqual([[{ rematch: true }, { alertSeats: [2] }]]);
     await show({}, { moves: [resigned, [1, { rematch: true }]] });
     expect(container.textContent).toContain('You asked for a rematch. It starts when your friend agrees.');
     await show({}, { moves: [resigned, [2, { rematch: true }]] });
@@ -326,7 +332,7 @@ it('takes the offer that came first when both players ask for a rematch at the s
     await show({}, { moves: [resigned] });
     await press('Rematch');
     await show({ refusal: 'number-conflict' }, { moves: [resigned, [2, { rematch: true }]] });
-    expect(page.played).toEqual([[{ rematch: true }, [2]], [{ rematch: true }, [2]]]);
+    expect(page.played).toEqual(Array(2).fill([{ rematch: true }, { alertSeats: [2] }]));
 });
 
 it('says what to do when the table reached its longest length', async () => {

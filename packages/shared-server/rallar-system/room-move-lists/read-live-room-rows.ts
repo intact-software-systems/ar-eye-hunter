@@ -6,10 +6,17 @@ import type { JsonWireValue } from '../protocol/json-wire-identity.ts';
 
 export type RoomRowReader = Pick<RuntimeStateRepositoryLike, 'readRuntimeStateBatch'>;
 
+export interface LiveRoomRow extends RuntimeStateEntryValue<JsonWireValue> {
+    readonly namespace: string;
+}
+
+/** What one statement finds, in the order of the selectors and without rows that have expired. */
 export async function readLiveRoomRows(
     runtime: RoomRowReader,
     selectors: readonly RuntimeStateReadBatchSelector[]
-): Promise<readonly RuntimeStateEntryValue<JsonWireValue>[]> {
+): Promise<readonly LiveRoomRow[]> {
     const selections = await runtime.readRuntimeStateBatch(selectors);
-    return toGroupStateReadBatchLiveSelections(selectors, selections, Date.now()).flatMap(({ entries }) => entries);
+    return toGroupStateReadBatchLiveSelections(selectors, selections, Date.now()).flatMap(({ entries }, index) =>
+        entries.map((row) => ({ ...row, namespace: selectors[index].namespace }))
+    );
 }

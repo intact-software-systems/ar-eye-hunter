@@ -173,7 +173,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 638750
+            "timeoutMs": 686750
           },
           {
             "kind": "wait",
@@ -396,11 +396,11 @@
       "variables": {}
     },
     {
-      "recipeId": "publication-workload-room-1-subscriber",
+      "recipeId": "publication-workload-room-1-subscriber-wave-1",
       "recipe": {
         "schemaVersion": 1,
-        "recipeId": "publication-workload-room-1-subscriber",
-        "name": "Publication workload room 1 subscriber",
+        "recipeId": "publication-workload-room-1-subscriber-wave-1",
+        "name": "Publication workload room 1 subscriber wave 1",
         "continueOnFailure": false,
         "eventHistory": {
           "mode": "full"
@@ -461,6 +461,7 @@
               "restoreSession": true,
               "almDiagnostics": "admissions",
               "timeoutMs": 180000,
+              "roomJoinAttempts": 4,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
             }
@@ -469,7 +470,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 638750
+            "timeoutMs": 686750
           },
           {
             "kind": "wait",
@@ -617,7 +618,955 @@
           }
         ]
       },
-      "role": "publication-workload-room-1-subscriber",
+      "role": "publication-workload-room-1-subscriber-wave-1",
+      "profile": "alm",
+      "variables": {}
+    },
+    {
+      "recipeId": "publication-workload-room-1-subscriber-wave-2",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "publication-workload-room-1-subscriber-wave-2",
+        "name": "Publication workload room 1 subscriber wave 2",
+        "continueOnFailure": false,
+        "eventHistory": {
+          "mode": "full"
+        },
+        "commands": [
+          {
+            "kind": "clock.offset",
+            "commandId": "publication-workload-subscriber-clock",
+            "timeoutMs": 15000
+          },
+          {
+            "kind": "http.request",
+            "commandId": "publication-workload-subscriber-sign-in",
+            "metadata": {
+              "purpose": "Sign in under the setup allowance: a cohort registers serially on the API, so the lazy sign-in must not spend the group requests' allowance. Under strict state reads the read is the session's own client snapshot, one point read."
+            },
+            "request": {
+              "method": "GET",
+              "path": "/api/state/apps/rallar-server/workspaces/default/clients"
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200
+              ]
+            },
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-group-created",
+            "barrierId": "publication-workload-group-created",
+            "timeoutMs": 631250
+          },
+          {
+            "kind": "wait",
+            "commandId": "publication-workload-subscriber-arrival",
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.black-box.alm.pause"
+            },
+            "absent": true,
+            "timeoutMs": 12000
+          },
+          {
+            "kind": "rtc.connect",
+            "commandId": "publication-workload-subscriber-connect",
+            "connection": "publication-workload-subscriber",
+            "actor": "{auth.clientId}",
+            "roomId": "hetzner-headless-room",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "messages.rtc",
+            "timeoutMs": 365000,
+            "readiness": {
+              "minReadyPeers": 1,
+              "timeoutMs": 273750,
+              "intervalMs": 100
+            },
+            "rallar": {
+              "username": "{auth.username}",
+              "password": "",
+              "restoreSession": true,
+              "almDiagnostics": "admissions",
+              "timeoutMs": 180000,
+              "roomJoinAttempts": 4,
+              "typeId": "room.publication-workload.frame.v1",
+              "topicId": "room.publication-workload"
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-connected",
+            "barrierId": "publication-workload-connected",
+            "timeoutMs": 686750
+          },
+          {
+            "kind": "wait",
+            "commandId": "publication-workload-subscriber-audience-ready",
+            "timeoutMs": 45000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.formation.changed",
+              "payloadFields": {
+                "data.roomRef.applicationId": "rallar-server",
+                "data.roomRef.workspaceId": "default",
+                "data.roomRef.groupId": "hetzner-headless-room",
+                "data.activeSessionCount": 75
+              }
+            }
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-layout-accepted",
+            "count": 50,
+            "intervalMs": 500,
+            "timeoutMs": 29750,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "publication-workload-subscriber-layout-accepted-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-layout-accepted",
+                "operator": "exists",
+                "source": "resultCache.publication-workload-subscriber-layout-accepted:i{loop.iteration}:c1:publication-workload-subscriber-layout-accepted-readiness.value.acceptedHeldSinceEpochMs"
+              }
+            ]
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-layout-stable",
+            "count": 210,
+            "intervalMs": 500,
+            "timeoutMs": 105000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "publication-workload-subscriber-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-setup-complete",
+            "barrierId": "publication-workload-setup-complete",
+            "timeoutMs": 105000
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-complete",
+            "barrierId": "publication-workload-complete",
+            "timeoutMs": 631850
+          },
+          {
+            "kind": "messages.received",
+            "commandId": "publication-workload-subscriber-received",
+            "connection": "publication-workload-subscriber",
+            "typeId": "room.publication-workload.frame.v1",
+            "count": 570,
+            "ageFrom": "sentAtEpochMs",
+            "clockFrom": "publication-workload-subscriber-clock",
+            "windowMs": 5000,
+            "timeoutMs": 6000
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-clock-after",
+            "count": 1,
+            "continueOnFailure": true,
+            "commands": [
+              {
+                "kind": "clock.offset",
+                "commandId": "publication-workload-subscriber-clock-again",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-every-copy-aged",
+            "source": "resultCache.publication-workload-subscriber-received.value.sampleAge.unrecordedSamples",
+            "operator": "equals",
+            "expected": 0
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-ages-cover-copies",
+            "source": "resultCache.publication-workload-subscriber-received.value.sampleAge.ageMs.count",
+            "operator": "equals",
+            "comparisonSource": "resultCache.publication-workload-subscriber-received.value.observed"
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-copies-within-frames",
+            "source": "resultCache.publication-workload-subscriber-received.value.observed",
+            "operator": "lte",
+            "expected": 600
+          },
+          {
+            "kind": "stats",
+            "commandId": "publication-workload-subscriber-stats",
+            "timeoutMs": 3000
+          }
+        ]
+      },
+      "role": "publication-workload-room-1-subscriber-wave-2",
+      "profile": "alm",
+      "variables": {}
+    },
+    {
+      "recipeId": "publication-workload-room-1-subscriber-wave-3",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "publication-workload-room-1-subscriber-wave-3",
+        "name": "Publication workload room 1 subscriber wave 3",
+        "continueOnFailure": false,
+        "eventHistory": {
+          "mode": "full"
+        },
+        "commands": [
+          {
+            "kind": "clock.offset",
+            "commandId": "publication-workload-subscriber-clock",
+            "timeoutMs": 15000
+          },
+          {
+            "kind": "http.request",
+            "commandId": "publication-workload-subscriber-sign-in",
+            "metadata": {
+              "purpose": "Sign in under the setup allowance: a cohort registers serially on the API, so the lazy sign-in must not spend the group requests' allowance. Under strict state reads the read is the session's own client snapshot, one point read."
+            },
+            "request": {
+              "method": "GET",
+              "path": "/api/state/apps/rallar-server/workspaces/default/clients"
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200
+              ]
+            },
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-group-created",
+            "barrierId": "publication-workload-group-created",
+            "timeoutMs": 631250
+          },
+          {
+            "kind": "wait",
+            "commandId": "publication-workload-subscriber-arrival",
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.black-box.alm.pause"
+            },
+            "absent": true,
+            "timeoutMs": 24000
+          },
+          {
+            "kind": "rtc.connect",
+            "commandId": "publication-workload-subscriber-connect",
+            "connection": "publication-workload-subscriber",
+            "actor": "{auth.clientId}",
+            "roomId": "hetzner-headless-room",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "messages.rtc",
+            "timeoutMs": 365000,
+            "readiness": {
+              "minReadyPeers": 1,
+              "timeoutMs": 273750,
+              "intervalMs": 100
+            },
+            "rallar": {
+              "username": "{auth.username}",
+              "password": "",
+              "restoreSession": true,
+              "almDiagnostics": "admissions",
+              "timeoutMs": 180000,
+              "roomJoinAttempts": 4,
+              "typeId": "room.publication-workload.frame.v1",
+              "topicId": "room.publication-workload"
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-connected",
+            "barrierId": "publication-workload-connected",
+            "timeoutMs": 686750
+          },
+          {
+            "kind": "wait",
+            "commandId": "publication-workload-subscriber-audience-ready",
+            "timeoutMs": 45000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.formation.changed",
+              "payloadFields": {
+                "data.roomRef.applicationId": "rallar-server",
+                "data.roomRef.workspaceId": "default",
+                "data.roomRef.groupId": "hetzner-headless-room",
+                "data.activeSessionCount": 75
+              }
+            }
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-layout-accepted",
+            "count": 50,
+            "intervalMs": 500,
+            "timeoutMs": 29750,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "publication-workload-subscriber-layout-accepted-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-layout-accepted",
+                "operator": "exists",
+                "source": "resultCache.publication-workload-subscriber-layout-accepted:i{loop.iteration}:c1:publication-workload-subscriber-layout-accepted-readiness.value.acceptedHeldSinceEpochMs"
+              }
+            ]
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-layout-stable",
+            "count": 210,
+            "intervalMs": 500,
+            "timeoutMs": 105000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "publication-workload-subscriber-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-setup-complete",
+            "barrierId": "publication-workload-setup-complete",
+            "timeoutMs": 105000
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-complete",
+            "barrierId": "publication-workload-complete",
+            "timeoutMs": 631850
+          },
+          {
+            "kind": "messages.received",
+            "commandId": "publication-workload-subscriber-received",
+            "connection": "publication-workload-subscriber",
+            "typeId": "room.publication-workload.frame.v1",
+            "count": 570,
+            "ageFrom": "sentAtEpochMs",
+            "clockFrom": "publication-workload-subscriber-clock",
+            "windowMs": 5000,
+            "timeoutMs": 6000
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-clock-after",
+            "count": 1,
+            "continueOnFailure": true,
+            "commands": [
+              {
+                "kind": "clock.offset",
+                "commandId": "publication-workload-subscriber-clock-again",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-every-copy-aged",
+            "source": "resultCache.publication-workload-subscriber-received.value.sampleAge.unrecordedSamples",
+            "operator": "equals",
+            "expected": 0
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-ages-cover-copies",
+            "source": "resultCache.publication-workload-subscriber-received.value.sampleAge.ageMs.count",
+            "operator": "equals",
+            "comparisonSource": "resultCache.publication-workload-subscriber-received.value.observed"
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-copies-within-frames",
+            "source": "resultCache.publication-workload-subscriber-received.value.observed",
+            "operator": "lte",
+            "expected": 600
+          },
+          {
+            "kind": "stats",
+            "commandId": "publication-workload-subscriber-stats",
+            "timeoutMs": 3000
+          }
+        ]
+      },
+      "role": "publication-workload-room-1-subscriber-wave-3",
+      "profile": "alm",
+      "variables": {}
+    },
+    {
+      "recipeId": "publication-workload-room-1-subscriber-wave-4",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "publication-workload-room-1-subscriber-wave-4",
+        "name": "Publication workload room 1 subscriber wave 4",
+        "continueOnFailure": false,
+        "eventHistory": {
+          "mode": "full"
+        },
+        "commands": [
+          {
+            "kind": "clock.offset",
+            "commandId": "publication-workload-subscriber-clock",
+            "timeoutMs": 15000
+          },
+          {
+            "kind": "http.request",
+            "commandId": "publication-workload-subscriber-sign-in",
+            "metadata": {
+              "purpose": "Sign in under the setup allowance: a cohort registers serially on the API, so the lazy sign-in must not spend the group requests' allowance. Under strict state reads the read is the session's own client snapshot, one point read."
+            },
+            "request": {
+              "method": "GET",
+              "path": "/api/state/apps/rallar-server/workspaces/default/clients"
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200
+              ]
+            },
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-group-created",
+            "barrierId": "publication-workload-group-created",
+            "timeoutMs": 631250
+          },
+          {
+            "kind": "wait",
+            "commandId": "publication-workload-subscriber-arrival",
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.black-box.alm.pause"
+            },
+            "absent": true,
+            "timeoutMs": 36000
+          },
+          {
+            "kind": "rtc.connect",
+            "commandId": "publication-workload-subscriber-connect",
+            "connection": "publication-workload-subscriber",
+            "actor": "{auth.clientId}",
+            "roomId": "hetzner-headless-room",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "messages.rtc",
+            "timeoutMs": 365000,
+            "readiness": {
+              "minReadyPeers": 1,
+              "timeoutMs": 273750,
+              "intervalMs": 100
+            },
+            "rallar": {
+              "username": "{auth.username}",
+              "password": "",
+              "restoreSession": true,
+              "almDiagnostics": "admissions",
+              "timeoutMs": 180000,
+              "roomJoinAttempts": 4,
+              "typeId": "room.publication-workload.frame.v1",
+              "topicId": "room.publication-workload"
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-connected",
+            "barrierId": "publication-workload-connected",
+            "timeoutMs": 686750
+          },
+          {
+            "kind": "wait",
+            "commandId": "publication-workload-subscriber-audience-ready",
+            "timeoutMs": 45000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.formation.changed",
+              "payloadFields": {
+                "data.roomRef.applicationId": "rallar-server",
+                "data.roomRef.workspaceId": "default",
+                "data.roomRef.groupId": "hetzner-headless-room",
+                "data.activeSessionCount": 75
+              }
+            }
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-layout-accepted",
+            "count": 50,
+            "intervalMs": 500,
+            "timeoutMs": 29750,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "publication-workload-subscriber-layout-accepted-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-layout-accepted",
+                "operator": "exists",
+                "source": "resultCache.publication-workload-subscriber-layout-accepted:i{loop.iteration}:c1:publication-workload-subscriber-layout-accepted-readiness.value.acceptedHeldSinceEpochMs"
+              }
+            ]
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-layout-stable",
+            "count": 210,
+            "intervalMs": 500,
+            "timeoutMs": 105000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "publication-workload-subscriber-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-setup-complete",
+            "barrierId": "publication-workload-setup-complete",
+            "timeoutMs": 105000
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-complete",
+            "barrierId": "publication-workload-complete",
+            "timeoutMs": 631850
+          },
+          {
+            "kind": "messages.received",
+            "commandId": "publication-workload-subscriber-received",
+            "connection": "publication-workload-subscriber",
+            "typeId": "room.publication-workload.frame.v1",
+            "count": 570,
+            "ageFrom": "sentAtEpochMs",
+            "clockFrom": "publication-workload-subscriber-clock",
+            "windowMs": 5000,
+            "timeoutMs": 6000
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-clock-after",
+            "count": 1,
+            "continueOnFailure": true,
+            "commands": [
+              {
+                "kind": "clock.offset",
+                "commandId": "publication-workload-subscriber-clock-again",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-every-copy-aged",
+            "source": "resultCache.publication-workload-subscriber-received.value.sampleAge.unrecordedSamples",
+            "operator": "equals",
+            "expected": 0
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-ages-cover-copies",
+            "source": "resultCache.publication-workload-subscriber-received.value.sampleAge.ageMs.count",
+            "operator": "equals",
+            "comparisonSource": "resultCache.publication-workload-subscriber-received.value.observed"
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-copies-within-frames",
+            "source": "resultCache.publication-workload-subscriber-received.value.observed",
+            "operator": "lte",
+            "expected": 600
+          },
+          {
+            "kind": "stats",
+            "commandId": "publication-workload-subscriber-stats",
+            "timeoutMs": 3000
+          }
+        ]
+      },
+      "role": "publication-workload-room-1-subscriber-wave-4",
+      "profile": "alm",
+      "variables": {}
+    },
+    {
+      "recipeId": "publication-workload-room-1-subscriber-wave-5",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "publication-workload-room-1-subscriber-wave-5",
+        "name": "Publication workload room 1 subscriber wave 5",
+        "continueOnFailure": false,
+        "eventHistory": {
+          "mode": "full"
+        },
+        "commands": [
+          {
+            "kind": "clock.offset",
+            "commandId": "publication-workload-subscriber-clock",
+            "timeoutMs": 15000
+          },
+          {
+            "kind": "http.request",
+            "commandId": "publication-workload-subscriber-sign-in",
+            "metadata": {
+              "purpose": "Sign in under the setup allowance: a cohort registers serially on the API, so the lazy sign-in must not spend the group requests' allowance. Under strict state reads the read is the session's own client snapshot, one point read."
+            },
+            "request": {
+              "method": "GET",
+              "path": "/api/state/apps/rallar-server/workspaces/default/clients"
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200
+              ]
+            },
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-group-created",
+            "barrierId": "publication-workload-group-created",
+            "timeoutMs": 631250
+          },
+          {
+            "kind": "wait",
+            "commandId": "publication-workload-subscriber-arrival",
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.black-box.alm.pause"
+            },
+            "absent": true,
+            "timeoutMs": 48000
+          },
+          {
+            "kind": "rtc.connect",
+            "commandId": "publication-workload-subscriber-connect",
+            "connection": "publication-workload-subscriber",
+            "actor": "{auth.clientId}",
+            "roomId": "hetzner-headless-room",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "messages.rtc",
+            "timeoutMs": 365000,
+            "readiness": {
+              "minReadyPeers": 1,
+              "timeoutMs": 273750,
+              "intervalMs": 100
+            },
+            "rallar": {
+              "username": "{auth.username}",
+              "password": "",
+              "restoreSession": true,
+              "almDiagnostics": "admissions",
+              "timeoutMs": 180000,
+              "roomJoinAttempts": 4,
+              "typeId": "room.publication-workload.frame.v1",
+              "topicId": "room.publication-workload"
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-connected",
+            "barrierId": "publication-workload-connected",
+            "timeoutMs": 686750
+          },
+          {
+            "kind": "wait",
+            "commandId": "publication-workload-subscriber-audience-ready",
+            "timeoutMs": 45000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.formation.changed",
+              "payloadFields": {
+                "data.roomRef.applicationId": "rallar-server",
+                "data.roomRef.workspaceId": "default",
+                "data.roomRef.groupId": "hetzner-headless-room",
+                "data.activeSessionCount": 75
+              }
+            }
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-layout-accepted",
+            "count": 50,
+            "intervalMs": 500,
+            "timeoutMs": 29750,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "publication-workload-subscriber-layout-accepted-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-layout-accepted",
+                "operator": "exists",
+                "source": "resultCache.publication-workload-subscriber-layout-accepted:i{loop.iteration}:c1:publication-workload-subscriber-layout-accepted-readiness.value.acceptedHeldSinceEpochMs"
+              }
+            ]
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-layout-stable",
+            "count": 210,
+            "intervalMs": 500,
+            "timeoutMs": 105000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "publication-workload-subscriber-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "publication-workload-subscriber-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.publication-workload-subscriber-layout-stable:i{loop.iteration}:c1:publication-workload-subscriber-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-setup-complete",
+            "barrierId": "publication-workload-setup-complete",
+            "timeoutMs": 105000
+          },
+          {
+            "kind": "barrier",
+            "commandId": "publication-workload-subscriber-complete",
+            "barrierId": "publication-workload-complete",
+            "timeoutMs": 631850
+          },
+          {
+            "kind": "messages.received",
+            "commandId": "publication-workload-subscriber-received",
+            "connection": "publication-workload-subscriber",
+            "typeId": "room.publication-workload.frame.v1",
+            "count": 570,
+            "ageFrom": "sentAtEpochMs",
+            "clockFrom": "publication-workload-subscriber-clock",
+            "windowMs": 5000,
+            "timeoutMs": 6000
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-clock-after",
+            "count": 1,
+            "continueOnFailure": true,
+            "commands": [
+              {
+                "kind": "clock.offset",
+                "commandId": "publication-workload-subscriber-clock-again",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-every-copy-aged",
+            "source": "resultCache.publication-workload-subscriber-received.value.sampleAge.unrecordedSamples",
+            "operator": "equals",
+            "expected": 0
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-ages-cover-copies",
+            "source": "resultCache.publication-workload-subscriber-received.value.sampleAge.ageMs.count",
+            "operator": "equals",
+            "comparisonSource": "resultCache.publication-workload-subscriber-received.value.observed"
+          },
+          {
+            "kind": "assert",
+            "commandId": "publication-workload-subscriber-assert-copies-within-frames",
+            "source": "resultCache.publication-workload-subscriber-received.value.observed",
+            "operator": "lte",
+            "expected": 600
+          },
+          {
+            "kind": "stats",
+            "commandId": "publication-workload-subscriber-stats",
+            "timeoutMs": 3000
+          }
+        ]
+      },
+      "role": "publication-workload-room-1-subscriber-wave-5",
       "profile": "alm",
       "variables": {}
     }
@@ -628,7 +1577,7 @@
       "publication-workload-room-1-publisher": [
         "controller-01"
       ],
-      "publication-workload-room-1-subscriber": [
+      "publication-workload-room-1-subscriber-wave-1": [
         "controller-02",
         "controller-03",
         "controller-04",
@@ -643,7 +1592,9 @@
         "controller-13",
         "controller-14",
         "controller-15",
-        "controller-16",
+        "controller-16"
+      ],
+      "publication-workload-room-1-subscriber-wave-2": [
         "controller-17",
         "controller-18",
         "controller-19",
@@ -658,7 +1609,9 @@
         "controller-28",
         "controller-29",
         "controller-30",
-        "controller-31",
+        "controller-31"
+      ],
+      "publication-workload-room-1-subscriber-wave-3": [
         "controller-32",
         "controller-33",
         "controller-34",
@@ -673,7 +1626,9 @@
         "controller-43",
         "controller-44",
         "controller-45",
-        "controller-46",
+        "controller-46"
+      ],
+      "publication-workload-room-1-subscriber-wave-4": [
         "controller-47",
         "controller-48",
         "controller-49",
@@ -688,7 +1643,9 @@
         "controller-58",
         "controller-59",
         "controller-60",
-        "controller-61",
+        "controller-61"
+      ],
+      "publication-workload-room-1-subscriber-wave-5": [
         "controller-62",
         "controller-63",
         "controller-64",
@@ -724,7 +1681,7 @@
     "expectedFailure": false,
     "family": "publication-workload",
     "point": "large-room-75-ws",
-    "recommendedTerminalTimeoutSeconds": 3555
+    "recommendedTerminalTimeoutSeconds": 3603
   },
-  "description": "One room of 75 on ws, in steady state, on the API's default topology, which its owner checks before the first frame."
+  "description": "One room of 75 on ws, in steady state, on the API's default topology, which its owner checks before the first frame. Its subscribers connect 15 at a time, 12 s apart, and the wait for all to be connected is 48 s longer for it. Each request of a room join that the server answers 503 is asked again with the same request id, 4 times in all at most; the verdict states every 503."
 }

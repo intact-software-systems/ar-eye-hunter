@@ -62,7 +62,9 @@ const result = createRallarServerValidatedMatchResult({
 });
 const noMoveList = { findList: async () => null };
 
-function saved(results: readonly object[], state: object = { id: 'match', groupId: room.groupId, results }) {
+const finished = { roomRef: room, matchId: 'match', result, courtOccurrence: 1 };
+
+function saved(state: object) {
     const data = new RoomOwnedAppData({
         findEntry: async (key) => ({
             ...key,
@@ -77,7 +79,7 @@ function saved(results: readonly object[], state: object = { id: 'match', groupI
 }
 
 it('uses the native ranks including ties and returns only host identities plus a stable receipt', async () => {
-    const receipt = await collectReceipt(saved([result]), launch, policy);
+    const receipt = await collectReceipt(saved(finished), launch, policy);
     expect(receipt).toEqual({
         destination,
         trust: 'server-validated',
@@ -87,14 +89,14 @@ it('uses the native ranks including ties and returns only host identities plus a
             points: 0
         }]
     });
-    expect(await collectReceipt(saved([result]), launch, policy)).toEqual(receipt);
+    expect(await collectReceipt(saved(finished), launch, policy)).toEqual(receipt);
 });
-it('rejects unfinished, ambiguous or unbound saves', async () => {
-    for (const results of [[], [result, result]]) {
-        await expect(collectReceipt(saved(results), launch, policy)).rejects.toThrow();
+it('rejects unfinished or unbound saves', async () => {
+    for (const change of [{ result: null }, { matchId: 'old' }, { courtOccurrence: 2 }, { roomRef: { ...room, workspaceId: 'other' } }]) {
+        await expect(collectReceipt(saved({ ...finished, ...change }), launch, policy)).rejects.toThrow();
     }
-    await expect(collectReceipt(saved([result]), launch, { ...policy, result: { ...roomSave, storeName: 'other' } })).rejects.toThrow();
-    await expect(collectReceipt(saved([result]), { ...launch, grants: grants.slice(1) }, policy)).rejects.toThrow();
+    await expect(collectReceipt(saved(finished), launch, { ...policy, result: { ...roomSave, storeName: 'other' } })).rejects.toThrow();
+    await expect(collectReceipt(saved(finished), { ...launch, grants: grants.slice(1) }, policy)).rejects.toThrow();
 });
 it('rejects a substituted identity, authority, room, result or standing', async () => {
     for (
@@ -111,34 +113,25 @@ it('rejects a substituted identity, authority, room, result or standing', async 
             }))
         ]
     ) {
-        await expect(collectReceipt(saved([{ ...result, ...patch }]), launch, policy)).rejects.toThrow();
+        await expect(collectReceipt(saved({ ...finished, result: { ...result, ...patch } }), launch, policy)).rejects.toThrow();
     }
 });
 
 it('rejects a match that finished before it started, and tie groups that do not follow the ranks', async () => {
     const reversed = { ...result, startedAtEpochMs: result.finishedAtEpochMs + 1 };
-    await expect(collectReceipt(saved([reversed]), launch, policy)).rejects.toThrow('Unbound native result');
+    await expect(collectReceipt(saved({ ...finished, result: reversed }), launch, policy)).rejects.toThrow('Unbound native result');
     // The tied second and the next rank each in a wrong group.
     for (const [index, tieGroup] of [[1, 2], [2, 3]]) {
         const rows = standings.map((row, at) => at === index ? { ...row, tieGroup } : row);
-        await expect(collectReceipt(saved([{ ...result, standings: rows }]), launch, policy)).rejects.toThrow('Invalid native tie group');
+        await expect(collectReceipt(saved({ ...finished, result: { ...result, standings: rows } }), launch, policy)).rejects.toThrow(
+            'Invalid native tie group'
+        );
     }
 });
 
 it('collects only for the game and the app that the deployment names', async () => {
     for (const wrong of [{ activity: 'trivia' }, { destination: { ...scope, workspaceId: 'other' } }]) {
-        await expect(collectReceipt(saved([result]), launch, { ...policy, ...wrong })).rejects.toThrow('Wrong court deployment');
-    }
-});
-
-it('binds a single native result to the exact room and occurrence without accepting ambiguous saves', async () => {
-    const state = { roomRef: room, matchId: 'match', result, courtOccurrence: 1 };
-    const receipt = await collectReceipt(saved([], state), launch, policy);
-    expect(receipt).toEqual(await collectReceipt(saved([result]), launch, policy));
-    for (
-        const change of [{ matchId: 'old' }, { courtOccurrence: 2 }, { roomRef: { ...room, workspaceId: 'other' } }, { result: null }, { results: [result] }]
-    ) {
-        await expect(collectReceipt(saved([], { ...state, ...change }), launch, policy)).rejects.toThrow();
+        await expect(collectReceipt(saved(finished), launch, { ...policy, ...wrong })).rejects.toThrow('Wrong court deployment');
     }
 });
 
@@ -156,18 +149,21 @@ describe('a court that plays with two to six', () => {
         { ...grants[0]!, principalId: 'nor-did-this-one', clientId: 'guest-nor', sessionId: null }
     ];
     const played = (count: number) =>
-        saved([{
-            ...result,
-            standings: deriveRallarMatchStandings({
-                rows: seated.slice(0, count).map(({ clientId, sessionId }, i) => ({
-                    principalId: clientId,
-                    participantId: sessionId,
-                    sessionIds: [sessionId],
-                    metrics: { points: i }
-                })),
-                compare: (a, b) => a.metrics.points - b.metrics.points
-            })
-        }]);
+        saved({
+            ...finished,
+            result: {
+                ...result,
+                standings: deriveRallarMatchStandings({
+                    rows: seated.slice(0, count).map(({ clientId, sessionId }, i) => ({
+                        principalId: clientId,
+                        participantId: sessionId,
+                        sessionIds: [sessionId],
+                        metrics: { points: i }
+                    })),
+                    compare: (a, b) => a.metrics.points - b.metrics.points
+                })
+            }
+        });
 
     it.each([
         { count: 2, others: idle, points: [1, 0] },
@@ -210,7 +206,7 @@ describe('a result the players agree on', () => {
 
     function recorded(change: Partial<RoomMoveListRecord>) {
         const moveLists = { findList: async () => ({ entry, value: { ...record, ...change } }) };
-        return { ...saved([]), moveLists };
+        return { ...saved({}), moveLists };
     }
 
     function reportedByAll(standings: ApiJsonValue) {
@@ -255,7 +251,7 @@ describe('a result the players agree on', () => {
             await expect(collectReceipt(recorded(change), launch, agreement)).rejects.toThrow();
         }
         await expect(collectReceipt(recorded({}), { ...launch, grants: grants.slice(1) }, agreement)).rejects.toThrow();
-        await expect(collectReceipt({ ...saved([]), moveLists: noMoveList }, launch, agreement)).rejects.toThrow();
+        await expect(collectReceipt({ ...saved({}), moveLists: noMoveList }, launch, agreement)).rejects.toThrow();
     });
 
     it('refuses standings that do not rank exactly the seated players', async () => {
@@ -282,10 +278,10 @@ describe('a result the players agree on', () => {
     });
 
     it('reads the source that the settings name, whatever the other one holds', async () => {
-        const both = { data: saved([result]).data, moveLists: recorded({}).moveLists };
+        const both = { data: saved(finished).data, moveLists: recorded({}).moveLists };
         expect((await collectReceipt(both, launch, policy)).trust).toBe('server-validated');
         expect((await collectReceipt(both, launch, agreement)).trust).toBe('player-agreed');
         await expect(collectReceipt(recorded({}), launch, policy)).rejects.toThrow();
-        await expect(collectReceipt(saved([result]), launch, agreement)).rejects.toThrow();
+        await expect(collectReceipt(saved(finished), launch, agreement)).rejects.toThrow();
     });
 });

@@ -6,6 +6,7 @@ import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts
 import { hasOwnRoomReport } from '../has-own-room-report.ts';
 import {
     isRoomMatchConnected,
+    resolveRoomMatchListId,
     resolveRoomMatchSeat,
     type RoomMatchRules,
     type RoomMatchState
@@ -13,13 +14,14 @@ import {
 
 /** The one change that the list still needs from this page, or null. */
 export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRules): RoomMoveListChange | null {
-    const { principalId, fullRoomPlayerCount, list, moves, ownMove } = state;
-    const { matchId: listId, rulesId } = rules;
+    const { principalId, isPlayer, fullRoomPlayerCount, list, moves, ownChange } = state;
+    const { rulesId } = rules;
+    const listId = resolveRoomMatchListId(state, rules);
     if (!isRoomMatchConnected(state) || principalId === undefined) {
         return null;
     }
     if (list?.listId !== listId) {
-        return fullRoomPlayerCount === null
+        return fullRoomPlayerCount === null || !isPlayer
             ? null
             : { action: 'open', listId, rulesId, playerCount: fullRoomPlayerCount };
     }
@@ -32,11 +34,7 @@ export function resolveRoomMatchChange(state: RoomMatchState, rules: RoomMatchRu
             ? null
             : { action: 'report', listId, lastNumber: list.lastNumber, value: report };
     }
-    if (ownMove === null) {
-        return null;
-    }
-    const { expectedNumber, value, alertSeats } = ownMove;
-    return { action: 'append', listId, expectedNumber, value, alertSeats };
+    return ownChange && ownChange.request;
 }
 
 /** What this page reports: each seated player's rank, in seat order. Null while the match goes on. */

@@ -29,9 +29,6 @@
       ],
       "@shared-graph/*": [
         "../../packages/shared-graph/*"
-      ],
-      "@shared-server/*": [
-        "../../packages/shared-server/*"
       ]
     }
   },

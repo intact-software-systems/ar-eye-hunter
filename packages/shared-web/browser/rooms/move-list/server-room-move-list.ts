@@ -2,11 +2,12 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import type { RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
 
 import type { SubscribeViewRecovery } from '../../api/subscribe-view-recovery.ts';
 import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
 import { captureRoomSession } from '../room-session-fence.ts';
-import { changeRoomMoveList, readRoomMoveListPage } from './room-move-list-http-api.ts';
+import { changeRoomMoveList, readOwnRoomShare, readRoomMoveListPage } from './room-move-list-http-api.ts';
 import type { RoomMoveListPlace } from './room-move-list-place.ts';
 import { watchRoomMoveList, type RoomMoveListAnswer } from './watch-room-move-list.ts';
 
@@ -46,6 +47,13 @@ export class ServerRoomMoveList implements RoomMoveListPlace {
         const page = await readRoomMoveListPage({ room: this.room, fromNumber, session: fence.session, signal });
         fence.assertCurrent();
         return page;
+    }
+
+    async readShare(deal: number, signal: AbortSignal | undefined): Promise<RoomShare> {
+        const fence = captureRoomSession(() => this.requireSession(), signal);
+        const share = await readOwnRoomShare({ room: this.room, deal, session: fence.session, signal });
+        fence.assertCurrent();
+        return share;
     }
 
     watch(listener: (update: RoomMoveListPlace.Update) => void): () => void {

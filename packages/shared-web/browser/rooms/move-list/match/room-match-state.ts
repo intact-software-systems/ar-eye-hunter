@@ -1,15 +1,23 @@
-import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { PrincipalId } from '@shared/api/group-types.ts';
+import type { RoomMoveRequest } from '@shared/api/room-move-lists/compute-requested-room-move.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { resolveRoomMoveListSeat, type RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
+import type { RoomShare } from '@shared/api/room-move-lists/room-shares.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
+import { isSameRoomMoveList } from '../is-same-room-move-list.ts';
 import type { RoomMoveListPlace } from '../room-move-list-place.ts';
+
+/** The id of the first list in a room that plays one match after another. */
+const FIRST_LIST_ID = 'match-first';
 
 /** What the app gives a match. Nothing else here knows the game. */
 export interface RoomMatchRules {
-    /** The id of the match's list. In an event's court room it is the court's `matchId`. */
-    readonly matchId: string;
+    /**
+     * The id of the match's list. In an event's court room it is the court's `matchId`. Null in a room that plays one
+     * match after another: the match then follows the room's list.
+     */
+    readonly matchId: string | null;
     /** Names the rules and their version. */
     readonly rulesId: string;
     /**
@@ -17,44 +25,66 @@ export interface RoomMatchRules {
      * moves, so it skips a move that the rules do not allow.
      */
     readonly computeRanks: (moves: readonly RoomMoveList.Move[]) => readonly number[] | null;
+    /**
+     * Pure: the number of the deal in play, whose share this player's page reads, or null while there is none. Absent
+     * in a game that deals nothing.
+     */
+    readonly findDeal?: (moves: readonly RoomMoveList.Move[]) => number | null;
 }
 
-/** A move of this page's player that the list does not show yet. */
-export interface OwnRoomMove {
-    readonly value: ApiJsonValue;
-    /** Kept with the move, because a retry that names other seats is another request. */
-    readonly alertSeats: readonly RoomMoveList.Seat['seat'][];
-    readonly expectedNumber: number;
+/** A change of this page's player that the list does not show yet. */
+export interface OwnRoomChange {
+    readonly request: RoomMoveRequest;
     readonly isUnanswered: boolean;
+}
+
+/** One deal of one list, before or after the passing. A share differs between the two. */
+export interface RoomShareVersion {
+    readonly listId: string;
+    readonly openedAtEpochMs: number;
+    readonly deal: number;
+    readonly isPassed: boolean;
 }
 
 /** What a page knows of its match. */
 export interface RoomMatchState {
     readonly principalId: PrincipalId | undefined;
+    /** Whether this page's player has one of the room's seats, so it may open the list. */
+    readonly isPlayer: boolean;
     /** How many players the room holds while all of them are present, else null. */
     readonly fullRoomPlayerCount: number | null;
     readonly isSocketOpen: boolean;
     /** Whether the last read of the list succeeded; what was read before stays. */
     readonly isCurrent: boolean;
+    /** Whether a read of the list ever succeeded. */
+    readonly hasRead: boolean;
     /** Why the last read failed, as `RoomMatchView.error`. */
     readonly error: string | null;
     readonly list: RoomMoveList | null;
     readonly moves: readonly RoomMoveList.Move[];
-    readonly ownMove: OwnRoomMove | null;
+    readonly ownChange: OwnRoomChange | null;
     /** Why the player's last move does not count. */
     readonly refusal: RoomMoveListChange.Refusal | null;
+    /** The last share this page read, which can belong to an earlier deal. */
+    readonly held: { readonly share: RoomShare; readonly version: RoomShareVersion; } | null;
+    /** The list that the player asked for after a finished match, until the room has another list. */
+    readonly nextListId: string | null;
 }
 
 export const NO_ROOM_MATCH_STATE: RoomMatchState = {
     principalId: undefined,
+    isPlayer: false,
     fullRoomPlayerCount: null,
     isSocketOpen: false,
     isCurrent: false,
+    hasRead: false,
     error: null,
     list: null,
     moves: [],
-    ownMove: null,
-    refusal: null
+    ownChange: null,
+    refusal: null,
+    held: null,
+    nextListId: null
 };
 
 /** The state after the list told this page something new. */
@@ -62,14 +92,12 @@ export function toRoomMatchState(state: RoomMatchState, update: RoomMoveListPlac
     if (update.status !== 'current') {
         return { ...state, isCurrent: false, error: update.status === 'stale' ? update.error : null };
     }
-    const seen = (update.list?.lastNumber ?? 0) - update.moves.length;
-    return resolveOwnMove({
-        ...state,
-        isCurrent: true,
-        error: null,
-        list: update.list,
-        moves: [...state.moves.slice(0, seen), ...update.moves]
-    });
+    const { list } = update;
+    const seen = (list?.lastNumber ?? 0) - update.moves.length;
+    const current = { ...state, isCurrent: true, hasRead: true, error: null, list };
+    return state.list !== null && list !== null && !isSameRoomMoveList(state.list, list)
+        ? { ...current, moves: update.moves, ownChange: null, refusal: null, nextListId: null }
+        : resolveOwnChange({ ...current, moves: [...state.moves.slice(0, seen), ...update.moves] });
 }
 
 /** Whether this page hears of new moves. Until then it sends nothing either. */
@@ -81,13 +109,59 @@ export function resolveRoomMatchSeat({ list, principalId }: RoomMatchState): num
     return (list && resolveRoomMoveListSeat(list, principalId)) ?? null;
 }
 
-/** Once the list has the number that this page asked for, it tells whether this page's move took it. */
-function resolveOwnMove(state: RoomMatchState): RoomMatchState {
-    const { ownMove, moves } = state;
-    const taken = ownMove && moves[ownMove.expectedNumber - 1];
-    if (!taken) {
+/** The id of the list that this page plays or wants opened. */
+export function resolveRoomMatchListId({ list, nextListId }: RoomMatchState, { matchId }: RoomMatchRules): string {
+    return matchId ?? nextListId ?? list?.listId ?? FIRST_LIST_ID;
+}
+
+/** Every page gets the same id for the list after this one, so two players who ask for it open one list. */
+export function toNextRoomMatchListId({ openedAtEpochMs }: RoomMoveList): string {
+    return `match-after-${openedAtEpochMs}`;
+}
+
+/** The share that belongs to the moves shown now; null for a page without a seat and while no deal is in play. */
+export function resolveRoomShareVersion(
+    state: RoomMatchState,
+    { findDeal }: RoomMatchRules
+): RoomShareVersion | null {
+    const { list, moves } = state;
+    const deal = findDeal?.(moves) ?? null;
+    if (list === null || deal === null || resolveRoomMatchSeat(state) === null) {
+        return null;
+    }
+    const rule = moves[deal - 1].dealt?.pass ?? null;
+    const passes = moves.filter(({ passed }) => passed?.deal === deal).length;
+    return {
+        listId: list.listId,
+        openedAtEpochMs: list.openedAtEpochMs,
+        deal,
+        isPassed: rule === null || passes === list.seats.length
+    };
+}
+
+/** The version of the share that this page lacks and can read now. */
+export function resolveDueShare(state: RoomMatchState, rules: RoomMatchRules): RoomShareVersion | null {
+    const version = resolveRoomShareVersion(state, rules);
+    return isRoomMatchConnected(state) && !jsonEquals(version, state.held?.version) ? version : null;
+}
+
+/** Once the list answers what became of this page's change, the page waits for it no longer. */
+function resolveOwnChange(state: RoomMatchState): RoomMatchState {
+    const request = state.ownChange?.request;
+    if (request === undefined) {
         return state;
     }
-    const isOwn = taken.seat === resolveRoomMatchSeat(state) && jsonEquals(taken.value, ownMove.value);
-    return { ...state, ownMove: null, refusal: isOwn ? null : 'number-conflict' };
+    const seat = resolveRoomMatchSeat(state);
+    if (request.action === 'pass') {
+        const isPassed = state.moves.some((move) => move.seat === seat && move.passed?.deal === request.deal);
+        return isPassed ? { ...state, ownChange: null } : state;
+    }
+    const taken = state.moves[request.expectedNumber - 1];
+    if (taken === undefined) {
+        return state;
+    }
+    const isOwn = request.action === 'append' && taken.seat === seat && jsonEquals(taken.value, request.value) &&
+        jsonEquals(taken.proof, request.proof);
+    // Whoever deals first deals for everyone, so a player whose deal came second has lost nothing.
+    return { ...state, ownChange: null, refusal: isOwn || request.action === 'deal' ? null : 'number-conflict' };
 }

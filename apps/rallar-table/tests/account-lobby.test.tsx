@@ -3,7 +3,7 @@ import { act, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import type { PlayedRoomMatch } from '@shared-react/room-match/use-room-match.ts';
+import type { RoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import {
     rallar,
@@ -23,7 +23,15 @@ import { checkers, scope, tableOf } from './kept-table/table-fixture.ts';
 
 const list = vi.hoisted((): { view: RoomMatchView; } => ({ view: {} as RoomMatchView }));
 vi.mock('@shared-react/room-match/use-room-match.ts', () => ({
-    useRoomMatch: (): PlayedRoomMatch => ({ view: list.view, play: () => {}, reconnect: null })
+    useRoomMatch: (): RoomMatch => ({
+        view: list.view,
+        play: () => {},
+        deal: () => {},
+        pass: () => {},
+        playAgain: () => {},
+        reconnect: null,
+        seatEnd: null
+    })
 }));
 vi.mock('@shared-web/browser/state-read/state-snapshot-http-api.ts', () => ({ listStateGroups: async () => [] }));
 
@@ -36,13 +44,15 @@ const link = toRoomEntryUrl(location.origin + '/', {
 const waiting: RoomMatchView = {
     status: 'waiting-for-players',
     isConnected: true,
+    hasRead: true,
     error: null,
     isFull: false,
     seat: null,
     players: [],
     moves: [],
     ownMove: null,
-    refusal: null
+    refusal: null,
+    share: null
 };
 let root: Root;
 let container: HTMLElement;

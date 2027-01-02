@@ -94,7 +94,7 @@ it('names the seats that wait next, and keeps them when it sends the move again'
         expect(change).toMatchObject({ value: 'first', alertSeats: [2] });
     }
     await court.play('ben', 'second');
-    expect(court.sentBy('ben', 'append')[0].change).toMatchObject({ value: 'second', alertSeats: [] });
+    expect(court.sentBy('ben', 'append')[0].change).not.toHaveProperty('alertSeats');
 });
 
 it('waits without a request while the connection is lost, and goes on by itself', async () => {
@@ -207,7 +207,7 @@ it('starts the waits over for another change, and drops the wait of the earlier 
     await court.play('ada', 'next');
     await court.advance(800);
     const sentNext = () => court.sentBy('ada', 'append').slice(3).map(({ change }) => change);
-    const next = { action: 'append', listId: COURT_MATCH_ID, expectedNumber: 2, value: 'next', alertSeats: [] };
+    const next = { action: 'append', listId: COURT_MATCH_ID, expectedNumber: 2, value: 'next' };
     expect(sentNext()).toEqual([next]);
     ada.connection = 'answers';
     await court.advance(300);
@@ -222,6 +222,15 @@ it('takes no move after the match is over', async () => {
     await court.play('ada', 'late');
     expect(court.view('ada')).toMatchObject({ status: 'agreed', ownMove: null });
     expect(valuesOf('ada')).toEqual(['won']);
+});
+
+it('tells a page that has not read the list yet from one that lost its connection', async () => {
+    const ada = court.open('ada');
+    expect(court.view('ada')).toMatchObject({ hasRead: false, isConnected: false });
+    await court.advance(1_000);
+    expect(court.view('ada')).toMatchObject({ hasRead: true, isConnected: true });
+    ada.setSocketOpen(false);
+    expect(court.view('ada')).toMatchObject({ hasRead: true, isConnected: false });
 });
 
 it('says why the list cannot be read until it can again', async () => {
@@ -266,7 +275,7 @@ it('shows a missing report until the other player comes back, and reports again 
 
 it('shows different reports', async () => {
     court.open('ada');
-    court.open('ben', (moves) => rankWinner(moves) && [1, 1]);
+    court.open('ben', { computeRanks: (moves) => rankWinner(moves) && [1, 1] });
     await court.advance(1_000);
     await court.play('ada', 'won');
     await court.advance(1_000);

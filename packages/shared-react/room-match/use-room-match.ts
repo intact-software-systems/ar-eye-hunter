@@ -14,41 +14,44 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 export interface RoomMatchPlace {
     readonly roomRef: GroupRef;
     readonly sessionId: string | undefined;
-    readonly matchId: string;
+    /** Null where the match follows the room's list, one match after another. */
+    readonly matchId: string | null;
     /** Connects and enters the room again after a lost connection. */
     readonly rejoin: (signal: AbortSignal) => Promise<void>;
+    /** What the player reads once this page's sign-in ended; null where the page leaves by itself then. */
+    readonly seatEnd: string | null;
 }
 
-export interface PlayedRoomMatch {
+type RoomMatchActions = Pick<RallarRoomMatch, 'play' | 'deal' | 'pass' | 'playAgain'>;
+
+export interface RoomMatch extends RoomMatchActions {
     readonly view: RoomMatchView;
-    readonly play: RallarRoomMatch['play'];
     /**
      * Takes the connection back once the page no longer does so by itself: another tab took it, or it gave up. Null also
      * once the sign-in of the seat ended, because nothing takes that back.
      */
     readonly reconnect: (() => void) | null;
+    /** The place's `seatEnd` once the sign-in ended, and null until then. */
+    readonly seatEnd: string | null;
 }
 
 interface OpenedMatch {
-    readonly match: RallarRoomMatch;
+    readonly actions: RoomMatchActions;
     readonly wayBack: RejoinAfterSuspension;
 }
 
 /**
  * Plays the room's match from its list on the server. A page that was hidden or offline returns to its place by itself.
- * Undefined until the page mounted, and without a place. `place` and `options` stay the same objects.
+ * Undefined until the page mounted. `place` and `options` stay the same objects.
  */
 export function useRoomMatch(
-    place: RoomMatchPlace | undefined,
+    place: RoomMatchPlace,
     options: Omit<RallarRoomMatch.Options, 'matchId' | 'place'>
-): PlayedRoomMatch | undefined {
+): RoomMatch | undefined {
     const [opened, setOpened] = useState<OpenedMatch>();
     const [view, setView] = useState<RoomMatchView>();
     const [isStranded, setStranded] = useState(false);
     useEffect(() => {
-        if (!place) {
-            return;
-        }
         const match = createRallarRoomMatch(rallar, place.roomRef, {
             ...options,
             place: 'server',
@@ -57,18 +60,26 @@ export function useRoomMatch(
         match.onChange(setView);
         setView(match.getView());
         const wayBack = startPlaceReturn(place, setStranded);
-        setOpened({ match, wayBack });
+        setOpened({
+            actions: {
+                play: (value, facts) => match.play(value, facts),
+                deal: (deal) => match.deal(deal),
+                pass: (deal, values) => match.pass(deal, values),
+                playAgain: () => match.playAgain()
+            },
+            wayBack
+        });
         return () => {
             wayBack.stop();
             match.close();
         };
     }, [place, options]);
+    const hasSeat = rallar.session()?.sessionId === place.sessionId;
     return opened && view && {
         view,
-        play: (value, alertSeats) => opened.match.play(value, alertSeats),
-        reconnect: isStranded && rallar.session()?.sessionId === place?.sessionId
-            ? () => opened.wayBack.resume()
-            : null
+        ...opened.actions,
+        reconnect: isStranded && hasSeat ? () => opened.wayBack.resume() : null,
+        seatEnd: hasSeat ? null : place.seatEnd
     };
 }
 

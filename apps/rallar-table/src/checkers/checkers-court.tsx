@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 
-import type { PlayedRoomMatch } from '@shared-react/room-match/use-room-match.ts';
+import { RoomMatchNotices, type RoomMatchWords } from '@shared-react/room-match/room-match-notices.tsx';
+import { useRoomMatch, type RoomMatch } from '@shared-react/room-match/use-room-match.ts';
 import { readSavedRoom, SeatedGame, useTemporaryGameNavigation } from '@shared-react/temporary-game/temporary-game.tsx';
-import { useCourtMatch } from '@shared-react/temporary-game/use-court-match.ts';
+import { toTemporaryGamePlace } from '@shared-react/temporary-game/to-temporary-game-place.ts';
 import type { RoomMatchView } from '@shared-web/browser/rooms/move-list/match/compute-room-match-view.ts';
 import {
     readTemporaryGameCourt,
@@ -17,16 +18,19 @@ import { CheckersBoard } from './checkers-board.tsx';
 import { CheckersHelp } from './checkers-game.tsx';
 import type { CheckersMove } from './checkers-move.ts';
 import { colours, type Position } from './checkers.ts';
-import { MatchNotices } from './match-notices.tsx';
 import { computeCheckersRanks, replayCheckersCourt } from './replay-checkers-court.ts';
 
 const courtOptions = { rulesId: checkersRulesId, computeRanks: computeCheckersRanks };
 
-const endings: Partial<Record<RoomMatchView.Status, string>> = {
-    reporting: 'Saving the result…',
-    'report-missing': 'Waiting for your opponent’s page to confirm the result.',
-    agreed: 'Both players confirmed the result.',
-    disputed: 'You and your opponent have different results, so this game gives no points.'
+const words: RoomMatchWords = {
+    away: 'Your opponent is away. The game waits for them, and your own move still counts.',
+    tooLong: 'this game has reached its longest length.',
+    endings: {
+        reporting: 'Saving the result…',
+        'report-missing': 'Waiting for your opponent’s page to confirm the result.',
+        agreed: 'Both players confirmed the result.',
+        disputed: 'You and your opponent have different results, so this game gives no points.'
+    }
 };
 
 export function CheckersCourt() {
@@ -49,12 +53,15 @@ export function CheckersCourt() {
 }
 
 function CourtTable({ seat }: { readonly seat: TemporaryGameSeat; }) {
-    const court = useCourtMatch(seat, courtOptions);
+    const place = useMemo(() => toTemporaryGamePlace(seat), [seat]);
+    const court = useRoomMatch(place, courtOptions);
     return court ? <CourtBoard {...court} /> : <p role="status">Checking your seat…</p>;
 }
 
 /** The board with what this player may do and what the page waits for. */
-export function CourtBoard({ view, play, reconnect }: PlayedRoomMatch) {
+export function CourtBoard(
+    { view, play, reconnect, seatEnd }: Pick<RoomMatch, 'view' | 'play' | 'reconnect' | 'seatEnd'>
+) {
     const [confirm, setConfirm] = useState(false);
     const match = useMemo(() => replayCheckersCourt(view.moves), [view.moves]);
     const { position, result } = match;
@@ -76,15 +83,8 @@ export function CourtBoard({ view, play, reconnect }: PlayedRoomMatch) {
                 <div className="table-head">
                     <h1>Checkers</h1>
                 </div>
-                <p role="status">{toTurnLabel(view, match, seat)}</p>
-                {endings[view.status] && <p role="status">{endings[view.status]}</p>}
-                <MatchNotices
-                    view={view}
-                    reconnect={reconnect}
-                    error={view.error}
-                    tooLong="this game has reached its longest length."
-                    away="Your opponent is away. The game waits for them, and your own move still counts."
-                />
+                {(result || !seatEnd) && <p role="status">{toTurnLabel(view, match, seat)}</p>}
+                <RoomMatchNotices view={view} reconnect={reconnect} seatEnd={seatEnd} words={words} />
                 {seat !== null && <p>You play {colours[seat]}</p>}
                 <CheckersHelp />
                 {result

@@ -106,6 +106,10 @@ export class HostedRoomMoveList implements RoomMoveListPlace {
         return { list: log && toRoomMoveList(log.list), moves };
     }
 
+    readShare(): Promise<never> {
+        return Promise.reject(new Error('A room move list in a browser deals no values.'));
+    }
+
     watch(listener: (update: RoomMoveListPlace.Update) => void): () => void {
         this.participate();
         const watcher: Watcher = { listener, delivery: NO_HOSTED_ROOM_MOVE_LIST_DELIVERY };

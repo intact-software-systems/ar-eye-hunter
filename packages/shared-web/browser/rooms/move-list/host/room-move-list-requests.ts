@@ -75,7 +75,10 @@ export class RoomMoveListRequests {
                     this.answer(requestId, accepted);
                 }
             }
-            else if (isCurrent && log?.list.listId === change.listId && log.list.rulesId === change.rulesId) {
+            else if (
+                change.action === 'open' && isCurrent &&
+                log?.list.listId === change.listId && log.list.rulesId === change.rulesId
+            ) {
                 this.answer(requestId, { status: 'opened', list: toRoomMoveList(log.list) });
             }
         }
