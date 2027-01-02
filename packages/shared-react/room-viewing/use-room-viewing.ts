@@ -1,13 +1,14 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 
-import { readPresenceEpochMs } from '@shared-web/browser/rooms/viewing/read-presence-epoch-ms.ts';
 import {
     createRoomViewSender,
     type RallarRoomViewSender
 } from '@shared-web/browser/rooms/viewing/rallar-room-view-sender.ts';
 import { RallarRoomViewing } from '@shared-web/browser/rooms/viewing/rallar-room-viewing.ts';
+import { readPresenceEpochMs } from '@shared-web/browser/rooms/viewing/read-presence-epoch-ms.ts';
 import { computeRoomPlayers } from '@shared/api/group-presence/present-room-players.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RoomViewingChange } from '@shared/api/room-viewing/room-viewing-change.ts';
 import type { RoomViewing } from '@shared/api/room-viewing/room-viewing.ts';
 
 /** What the hook needs of the browser object; the `rallar` object fits. */
@@ -25,7 +26,10 @@ interface UseRoomViewingInput<State> extends Pick<RallarRoomViewSender.Input<Sta
 export interface RoomViewingControls {
     /** Null until it is read. */
     readonly view: RoomViewing.Member | null;
-    readonly busy: boolean;
+    /** The player's own change that is on its way. */
+    readonly underWay: RoomViewingChange['action'] | null;
+    /** The player's own change whose answer was lost, so nobody knows here whether the server got it. */
+    readonly unanswered: RoomViewingChange['action'] | null;
     readonly error: string | null;
     /** What the page shows now; the players may have agreed to something else. */
     readonly subjectId: string;
@@ -34,6 +38,8 @@ export interface RoomViewingControls {
     readonly agree: () => void;
     readonly withdraw: () => void;
 }
+
+type KnownViewing = ReturnType<RallarRoomViewing['getState']> & Pick<RoomViewingControls, 'isPlayer'>;
 
 interface OpenedViewing<State> {
     readonly viewing: RallarRoomViewing;
@@ -50,8 +56,9 @@ export function useRoomViewing<State>(
     const { applicationId, workspaceId, groupId } = room;
     const toNewestView = useEffectEvent(toView);
     const [opened, setOpened] = useState<OpenedViewing<State>>();
-    const [known, setKnown] = useState<Pick<RoomViewingControls, 'view' | 'busy' | 'error' | 'isPlayer'>>(
-        { view: null, busy: false, error: null, isPlayer: false }
+    const [decision, setDecision] = useState<RoomViewingChange['action'] | null>(null);
+    const [{ busy, retryPending, ...known }, setKnown] = useState<KnownViewing>(
+        { view: null, busy: false, retryPending: false, error: null, isPlayer: false }
     );
     useEffect(() => {
         const roomRef = { applicationId, workspaceId, groupId };
@@ -62,8 +69,8 @@ export function useRoomViewing<State>(
             viewing,
             toView: (shown) => toNewestView(shown)
         });
-        const stopListening = viewing.onChange(({ view, busy, error }) =>
-            setKnown({ view, busy, error, isPlayer: isRoomPlayer(browser, roomRef) })
+        const stopListening = viewing.onChange((state) =>
+            setKnown({ ...state, isPlayer: isRoomPlayer(browser, roomRef) })
         );
         setOpened({ viewing, sender });
         void viewing.start();
@@ -74,11 +81,17 @@ export function useRoomViewing<State>(
         };
     }, [browser, applicationId, workspaceId, groupId]);
     useEffect(() => opened?.sender.show(subjectId, state), [opened, subjectId, state]);
+    function decide(action: RoomViewingChange['action']): void {
+        setDecision(action);
+        void (action === 'agree' ? opened?.viewing.agree(subjectId) : opened?.viewing.withdraw());
+    }
     return {
         ...known,
+        underWay: busy ? decision : null,
+        unanswered: retryPending ? decision : null,
         subjectId,
-        agree: () => void opened?.viewing.agree(subjectId),
-        withdraw: () => void opened?.viewing.withdraw()
+        agree: () => decide('agree'),
+        withdraw: () => decide('withdraw')
     };
 }
 

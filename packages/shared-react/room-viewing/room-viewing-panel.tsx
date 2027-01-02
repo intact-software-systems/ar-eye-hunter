@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import type { RoomViewingChange } from '@shared/api/room-viewing/room-viewing-change.ts';
 import type { RoomViewing } from '@shared/api/room-viewing/room-viewing.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
@@ -13,6 +14,11 @@ interface RoomViewingPanelProps {
     /** The app's page with `RoomViewer`, as an address or a path. Its query is not part of the link. */
     readonly viewerPage: string;
 }
+
+const UNKNOWN_STATE: Readonly<Record<RoomViewingChange['action'], string>> = {
+    agree: 'We do not know whether your agreement arrived.',
+    withdraw: 'We do not know whether you took your agreement back. Press the button again.'
+};
 
 /** Where a player agrees that people outside the room may watch, sees how far that is, and stops it. */
 export function RoomViewingPanel({ viewing, whatViewersSee, viewerPage }: RoomViewingPanelProps) {
@@ -34,10 +40,12 @@ interface RoomViewingChoiceProps extends Pick<RoomViewingPanelProps, 'viewing' |
 }
 
 function RoomViewingChoice({ viewing, view, viewerPage }: RoomViewingChoiceProps) {
-    const { subjectId, isPlayer, busy, agree, withdraw } = viewing;
+    const { subjectId, isPlayer, underWay, unanswered, agree, withdraw } = viewing;
     const isForThis = view.subjectId === subjectId;
     const isOpen = isForThis && view.open;
-    const needsChoice = isPlayer && !(isForThis && view.agreed);
+    const hasAgreed = isForThis && view.agreed;
+    const needsChoice = isPlayer && !hasAgreed;
+    const unknown = unanswered === 'agree' && hasAgreed ? null : unanswered;
     const link = isOpen && view.viewingId !== null
         ? toRoomViewingLink(new URL(viewerPage, location.href).href, view.viewingId)
         : undefined;
@@ -51,14 +59,16 @@ function RoomViewingChoice({ viewing, view, viewerPage }: RoomViewingChoiceProps
                 </p>
             )}
             <p role="status">
-                Players who agreed: {isForThis ? view.agreedCount : 0} of {view.playerCount}.{' '}
-                {toOwnState({ view, isForThis, isPlayer })}{' '}
-                {isOpen ? 'Anyone with the link can watch now.' : 'Nobody outside can watch this now.'}
+                Players who agreed: {isForThis ? view.agreedCount : 0} of {view.playerCount}. {unknown
+                    ? UNKNOWN_STATE[unknown]
+                    : `${toOwnState({ view, isForThis, isPlayer })} ${
+                        isOpen ? 'Anyone with the link can watch now.' : 'Nobody outside can watch this now.'
+                    }`}
             </p>
             {link && <RoomViewingLink key={link} link={link} />}
-            {needsChoice && <button type="button" disabled={busy} onClick={agree}>I agree</button>}
-            {view.agreed && (
-                <button type="button" disabled={busy} onClick={withdraw}>
+            {needsChoice && <button type="button" disabled={underWay !== null} onClick={agree}>I agree</button>}
+            {(view.agreed || underWay || unknown) && (
+                <button type="button" disabled={underWay === 'withdraw'} onClick={withdraw}>
                     {isOpen ? 'Stop the viewing' : 'Take back my agreement'}
                 </button>
             )}

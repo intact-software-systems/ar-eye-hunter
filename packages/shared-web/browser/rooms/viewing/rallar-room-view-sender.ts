@@ -29,8 +29,8 @@ import { explicitRoomRef } from '../../state-read/observed-room.ts';
 import { toObservedRoomPresence } from '../../state-read/to-observed-room-presence.ts';
 import type { RallarRoomSession } from '../rallar-room-contracts.ts';
 import type { GroupSnapshot } from '../room-group-state-translation.ts';
-import { readPresenceEpochMs } from './read-presence-epoch-ms.ts';
 import type { RallarRoomViewing } from './rallar-room-viewing.ts';
+import { readPresenceEpochMs } from './read-presence-epoch-ms.ts';
 
 /** The least time between two views, however often the game changes. The newest one wins. */
 const VIEW_INTERVAL_MS = 250;

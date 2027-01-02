@@ -70,14 +70,57 @@ describe('agreeing', () => {
         expect([page.link(), page.buttons()]).toEqual([undefined, ['I agree']]);
     });
 
-    it('takes no second press while the first is on its way', async () => {
+    it('takes no second press while the first is on its way, but lets the player take it back', async () => {
         await page.show();
-        const answer = Promise.withResolvers<void>();
-        page.beforeAnswer = () => answer.promise;
+        page.beforeAnswer = () => new Promise(() => {});
         await page.press('I agree');
         expect(page.button('I agree')!.disabled).toBe(true);
+        const answer = Promise.withResolvers<void>();
+        page.beforeAnswer = () => answer.promise;
+        await page.press('Take back my agreement');
+        expect(page.changes.map(({ action }) => action)).toEqual(['agree', 'withdraw']);
+        await page.press('Take back my agreement');
+        await page.press('I agree');
+        expect(page.changes).toHaveLength(2);
         await act(async () => answer.resolve());
-        expect(page.button('Take back my agreement')!.disabled).toBe(false);
+        expect(page.text('status')).toContain('You have not agreed.');
+        expect([page.buttons(), page.button('I agree')!.disabled]).toEqual([['I agree'], false]);
+    });
+
+    it('says that an agreement may have arrived when its answer was lost, and lets the player take it back', async () => {
+        await page.show();
+        page.beforeAnswer = () => Promise.reject(new TypeError('connection lost'));
+        await page.press('I agree');
+        expect(page.text('status')).toContain('We do not know whether your agreement arrived.');
+        expect(page.text('status')).not.toMatch(/You have not agreed|Nobody outside can watch/u);
+        expect(page.buttons()).toEqual(['I agree', 'Take back my agreement']);
+        page.beforeAnswer = async () => undefined;
+        await page.press('Take back my agreement');
+        expect(page.changes.at(-1)).toEqual({ room: 'one', action: 'withdraw' });
+        expect(page.text('status')).toContain('You have not agreed. Nobody outside can watch');
+        expect(page.buttons()).toEqual(['I agree']);
+    });
+
+    it('says that the player agreed once a read shows it, though the answer was lost', async () => {
+        await page.show();
+        page.beforeAnswer = () => Promise.reject(new TypeError('connection lost'));
+        await page.press('I agree');
+        await page.change({ subjectId: 'match-1', agreed: ['ada'] });
+        expect(page.text('status')).toContain('1 of 2. You agreed. Nobody outside can watch');
+        expect(page.buttons()).toEqual(['Take back my agreement']);
+    });
+
+    it('keeps the way to take it back open when the answer to that was lost too', async () => {
+        await page.show();
+        page.beforeAnswer = () => new Promise(() => {});
+        await page.press('I agree');
+        page.beforeAnswer = () => Promise.reject(new TypeError('connection lost'));
+        await page.press('Take back my agreement');
+        expect(page.text('status')).toContain('We do not know whether you took your agreement back.');
+        page.beforeAnswer = async () => undefined;
+        await page.press('Take back my agreement');
+        expect(page.changes.map(({ action }) => action)).toEqual(['agree', 'withdraw', 'withdraw']);
+        expect([page.text('status'), page.buttons()]).toEqual([expect.stringContaining('You have not agreed.'), ['I agree']]);
     });
 
     it('tells why the server refused', async () => {

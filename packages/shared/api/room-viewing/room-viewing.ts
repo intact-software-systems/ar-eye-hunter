@@ -106,7 +106,7 @@ export function decodeMemberRoomViewing(value: unknown): RoomViewing.Member {
     const subjectId = viewing.subjectId === null ? null : decodeAppChosenId(viewing.subjectId, 'Room viewing subject');
     const { agreed, agreedCount, playerCount, open, viewingId, choiceToken } = viewing;
     requireEpoch(agreedCount, 'Agreed room players');
-    requireEpoch(playerCount, 'Present room players');
+    requireEpoch(playerCount, 'Room players');
     requireString(choiceToken, 'Room viewing choice token');
     if (typeof agreed !== 'boolean' || typeof open !== 'boolean') {
         throw new TypeError('Room viewing needs to say who agreed and whether it is open');

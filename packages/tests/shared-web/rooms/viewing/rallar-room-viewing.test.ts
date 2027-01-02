@@ -38,7 +38,7 @@ class StoredViewing {
         this.agreed = change.action === 'agree';
         this.withdrawalCount += change.action === 'withdraw' ? 1 : 0;
         this.subjectId = change.subjectId ?? this.subjectId;
-        await this.beforeAnswer();
+        await Promise.race([this.beforeAnswer(), rejectOnAbort(init.signal!)]);
         return Response.json({ status: change.action === 'agree' ? 'agreed' : 'withdrawn' });
     };
 
@@ -63,6 +63,11 @@ class StoredViewing {
     countReads(): number {
         return this.requests.filter(({ body }) => body === null).length;
     }
+}
+
+/** As the browser does with a request that its page gives up. */
+function rejectOnAbort(signal: AbortSignal): Promise<never> {
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
 }
 
 let stored: StoredViewing;
@@ -91,6 +96,7 @@ beforeEach(async () => {
 afterEach(() => {
     viewing.stop();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
 });
 
 function notify(groupId: string): void {
@@ -193,17 +199,13 @@ describe('a withdrawal while an agreement is not settled', () => {
         expect(viewing.getState()).toMatchObject({ view: { agreed: false }, retryPending: false, error: null });
     });
 
-    it('is sent after the agreement that is still on its way', async () => {
-        const answer = Promise.withResolvers<void>();
-        stored.beforeAnswer = () => answer.promise;
+    it('is sent at once while the agreement is still on its way', async () => {
+        stored.beforeAnswer = () => new Promise(() => {});
         const agreeing = viewing.agree('match-1');
-        const withdrawing = viewing.withdraw();
-        await settle();
-        expect(stored.readChanges()).toEqual([agreement]);
-        answer.resolve();
-        await Promise.all([agreeing, withdrawing]);
+        stored.beforeAnswer = async () => undefined;
+        await Promise.all([agreeing, viewing.withdraw()]);
         expect(stored.readChanges()).toEqual([agreement, { action: 'withdraw' }]);
-        expect(viewing.getState()).toMatchObject({ view: { agreed: false }, busy: false, error: null });
+        expect(viewing.getState()).toMatchObject({ view: { agreed: false }, busy: false, retryPending: false, error: null });
     });
 
     it('can be tried again when its own answer is lost', async () => {
@@ -216,16 +218,25 @@ describe('a withdrawal while an agreement is not settled', () => {
         expect(viewing.getState()).toMatchObject({ retryPending: false, error: null });
     });
 
-    it('says that it was not sent when the page leaves the room first', async () => {
-        const answer = Promise.withResolvers<void>();
-        stored.beforeAnswer = () => answer.promise;
+    it('says that it was not sent when the page has left the room', async () => {
+        stored.beforeAnswer = () => new Promise(() => {});
         void viewing.agree('match-1');
-        const withdrawing = viewing.withdraw();
         viewing.stop();
-        answer.resolve();
-        await withdrawing;
+        await viewing.withdraw();
+        expect(stored.readChanges()).toEqual([agreement]);
         expect(viewing.getState().error).toContain('not withdrawn');
     });
+});
+
+it.each(['agree', 'withdraw'] as const)('gives up waiting for an answer to %s after ten seconds', async (action) => {
+    vi.useFakeTimers();
+    stored.beforeAnswer = () => new Promise(() => {});
+    const deciding = action === 'agree' ? viewing.agree('match-1') : viewing.withdraw();
+    await vi.advanceTimersByTimeAsync(9_900);
+    expect(viewing.getState()).toMatchObject({ busy: true, retryPending: false });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(viewing.getState()).toMatchObject({ busy: false, retryPending: true, error: expect.any(String) });
+    await deciding;
 });
 
 it('reads again on a notice of its own room and after a reconnect', async () => {

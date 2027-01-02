@@ -3,6 +3,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import { decodeRoomViewingOutcome, type RoomViewingChange } from '@shared/api/room-viewing/room-viewing-change.ts';
 import { decodeMemberRoomViewing, type RoomViewing } from '@shared/api/room-viewing/room-viewing.ts';
+import { Command } from '@shared/cache/Command.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
@@ -28,6 +29,9 @@ export namespace RallarRoomViewing {
         };
     }
 }
+
+/** How long the page waits for the server, for a read with its repetitions as for a change. */
+const ANSWER_WAIT_MS = 10_000;
 
 const REFUSAL_MESSAGES: Readonly<Record<RoomViewingChange.Refusal, string>> = {
     'not-present-player': 'Only a player who is in the room can agree.',
@@ -83,8 +87,9 @@ export class RallarRoomViewing extends AuthenticatedResource<RoomViewing.Member,
     }
 
     /**
-     * Takes this player's agreement back. A link shared before never works again, whoever else still agrees. It also
-     * ends an agreement that is still on its way or whose answer was lost: the server refuses that one when it comes later.
+     * Takes this player's agreement back. A link shared before never works again, whoever else still agrees. It does not
+     * wait for an agreement that is still on its way or whose answer was lost: when that one comes later, the server
+     * refuses it for its old `choiceToken`.
      */
     async withdraw(): Promise<void> {
         if (!await this.supersede({ action: 'withdraw' })) {
@@ -103,7 +108,7 @@ async function readRoomViewing(
             path: toViewingPath(room),
             session,
             signal,
-            timeoutMs: 10_000
+            timeoutMs: ANSWER_WAIT_MS
         })
     );
 }
@@ -113,13 +118,14 @@ async function changeRoomViewing(
     { session, signal, request, requestId }: AuthenticatedResource.ChangeInput<RoomViewingChange>
 ): Promise<string | null> {
     const outcome = decodeRoomViewingOutcome(
-        await sendApiHttpRequest<RoomViewingChange, ApiJsonValue>({
-            baseUrl: readApiBaseUrl(),
-            path: toApiMutationRequestPath(toViewingPath(room), requestId),
-            method: 'POST',
-            body: request,
-            options: { authSession: session, signal }
-        })
+        await new Command((attemptSignal) =>
+            sendApiHttpRequest<RoomViewingChange, ApiJsonValue>({
+                baseUrl: readApiBaseUrl(),
+                path: toApiMutationRequestPath(toViewingPath(room), requestId),
+                method: 'POST',
+                body: request,
+                options: { authSession: session, signal: attemptSignal }
+            }), { signal, timeoutMs: ANSWER_WAIT_MS }).run()
     );
     return outcome.status === 'refused' ? REFUSAL_MESSAGES[outcome.code] : null;
 }

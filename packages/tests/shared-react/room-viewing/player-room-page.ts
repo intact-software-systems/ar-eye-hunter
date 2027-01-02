@@ -115,7 +115,7 @@ export class PlayerRoomPage {
         }
         const { action, subjectId } = JSON.parse(String(init.body));
         this.changes.push({ room, action, ...(subjectId ? { subjectId } : {}) });
-        await this.beforeAnswer();
+        await Promise.race([this.beforeAnswer(), rejectOnAbort(init.signal!)]);
         if (this.refusal) {
             return Response.json({ status: 'refused', code: this.refusal });
         }
@@ -147,7 +147,9 @@ export class PlayerRoomPage {
         const snapshot = createGroupSnapshotFixture({ ...room, workspaceId: room.workspaceId!, sessionIds: ['ada', 'ben'] });
         return {
             ...snapshot,
-            members: snapshot.members.map((member) => member.principalId === 'ada' ? { ...member, role: this.role, guestLease: this.guestLease } as GroupMember : member),
+            members: snapshot.members.map((member) =>
+                member.principalId === 'ada' ? { ...member, role: this.role, guestLease: this.guestLease } as GroupMember : member
+            ),
             activeSessions: snapshot.activeSessions.map((session) => ({ ...session, expiresAtEpochMs: FAR_EPOCH_MS }))
         };
     }
@@ -161,6 +163,11 @@ export class PlayerRoomPage {
             }
         };
     }
+}
+
+/** As the browser does with a request that its page gives up. */
+function rejectOnAbort(signal: AbortSignal): Promise<never> {
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
 }
 
 interface PageProps {

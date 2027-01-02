@@ -156,9 +156,8 @@ export class AuthenticatedResource<View, Request> {
     }
 
     private readLatest(): Promise<void> {
-        const attempt = this.attempt();
         const revision = this.revision;
-        if (attempt === null) {
+        if (this.attempt() === null) {
             return Promise.resolve();
         }
         if (this.reads === null || this.readRevision !== revision) {
@@ -197,24 +196,16 @@ export class AuthenticatedResource<View, Request> {
     }
 
     /**
-     * Sends a request that may not be dropped: after the running operation, and in the place of one that awaits a retry.
-     * False when nothing could be sent, because the resource stopped or the sign-in changed.
+     * Sends a request that may not wait or be dropped. It gives up the operation that runs and takes the place of one that
+     * awaits a retry. The server may still get that other one, also later, so it has to refuse it or make it harmless.
+     * False when nothing could be sent, because the resource stopped or nobody is signed in.
      */
     protected async supersede(request: Request): Promise<boolean> {
-        const key = this.authKey();
-        while (this.state.busy) {
-            await new Promise<void>((resolve) => {
-                const subscription = this.notifications.subscribe(() => {
-                    subscription.unsubscribe();
-                    resolve();
-                });
-            });
-        }
-        if (this.attempt() === null || this.authKey() !== key) {
+        if (this.attempt() === null) {
             return false;
         }
-        this.pending = null;
-        await this.act(request);
+        this.abortRequests();
+        await this.send({ request, requestId: this.dependencies.createId() });
         return true;
     }
 
@@ -396,13 +387,18 @@ export class AuthenticatedResource<View, Request> {
     private invalidate(): void {
         this.updateReadRecovery(false);
         this.revision++;
-        this.controller.abort();
-        this.controller = new AbortController();
+        this.abortRequests();
         const reads = this.reads;
         this.reads = null;
         void reads?.stop();
         this.pending = null;
         this.publishEmpty();
+    }
+
+    /** What they still answer is not taken, and they say nothing about having been given up. */
+    private abortRequests(): void {
+        this.controller.abort();
+        this.controller = new AbortController();
     }
 
     /** The session's end stands as a read's error, which a requested refresh does not dismiss. */
