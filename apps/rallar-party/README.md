@@ -1,6 +1,6 @@
 # Rallar Party
 
-Trivia, Sketch and Beacon Dash use temporary accounts for private games. No registration is required. Reload in the same browser to recover an active seat. Publishing a Trivia game in Arena requires separate consent.
+Trivia, Sketch and Beacon Dash use temporary accounts for private games. No registration is required. Reload in the same browser to recover an active seat.
 
 Start a private Trivia game from the repository root with Node 26 and Bun. Run
 `npm --workspace rallar-party run dev:api` and `npm --workspace rallar-party run dev`
@@ -10,14 +10,15 @@ profile is for loopback testing. A phone needs a trusted origin reachable from
 that device.
 
 Choose **Host Trivia**, then **Invite players**. Other players open the QR link
-or paste it into **Private invitation** and choose **Join game**. The host starts
-with two to six players. Each question lasts twenty seconds. The first accepted
-choice counts, one point for correct and zero for wrong or absent. The host
-advances after each reveal. Once the fifth question closes, each returning
-player confirms **Play again** before the host starts a rematch.
-While the host is away, any seated player can start, advance and begin the
-rematch. If everyone from an unfinished game has left, the people in the room
-can start a new one.
+or paste it into **Private invitation** and choose **Join game**. Any player can
+start with two to six players. A page takes answers for twenty seconds. The first
+choice counts, one point for correct and zero for wrong or absent. The right
+answer shows once everyone answered, or 24 seconds after the question opened, so
+that an answer given in the last second still arrives. Then any player goes on to
+the next question. A locked phone or a player who leaves counts as no answer and
+holds nothing up. Who joins after the start waits for the next game. After the
+fifth question the players' pages confirm the result, and any player can choose
+**Play again**.
 
 ## Beacon Dash
 
@@ -87,7 +88,7 @@ place between their rank and the number of people who played. A seat
 that did not play gets none and holds nothing up. Closing the evening
 ends access immediately.
 
-This match has no separate invitations, rematches or public audience.
+This match has no separate invitations or rematches.
 The paired Game Night TV stays in the lobby. Standalone Trivia remains
 available when the evening has no Trivia court.
 
@@ -108,22 +109,22 @@ and watch links. Players already in the game can keep playing.
 
 ## Ownership
 
-- [Party](src/party.tsx) renders the lobby and phone views. The shared
+- [Party](src/party.tsx) renders the entry page. The shared
   [guest entry](../../packages/shared-web/game/temporary-game-seat.ts) owns
-  admission and recovery. The [game feed](../../packages/shared-web/game/temporary-game-feed.ts)
-  rereads private state before offering a retry with the same request ID.
-- [Server startup](server/api.ts) installs the shared
-  [guest routes](../api-v1/src/game/serve-temporary-game.ts) and
-  [AppInbox turn service](../../packages/shared-server/game/temporary-game.ts).
-  It verifies room and guest authority, checks the roster and runs
-  [Trivia decisions](server/trivia-game.ts). The group guard, save, opening
-  deadline and acknowledgement commit together. A conflict returns to AppInbox.
-- [Scheduled delivery](../../packages/shared-server/game/temporary-game-deadline.ts)
-  enqueues a separate server command. The current occurrence and cutoff must
-  still match. [Question closure](server/trivia-state.ts) projects scores and
-  the final validated result. Browsers receive only their own accepted answer,
-  current question and permitted reveal. Neither a browser clock nor a host
-  command closes a question.
+  admission and recovery.
+- A quiz is the room's [move list](../../packages/shared-web/browser/rooms/move-list/rallar-room-match.ts)
+  on Rallar Server, which numbers and stamps the moves and knows no rule of Trivia.
+  Each page [replays the moves](src/replay-trivia.ts) with the
+  [questions](src/trivia-pack.ts) it ships. A question opens and closes by the
+  server's stamps, so a wrong clock on a device changes nothing. Nobody hosts a
+  quiz, and a page reads only after a notice of a new move.
+- A page [sends its player's move again](src/use-due-move.ts) when another move
+  came first. The last question ends by itself when an answer stays away.
+- `triviaRulesId` in the [public description](public-description.ts) names the
+  rules and the questions. A change of either needs a new version.
+- The [former quiz on the server](server/trivia-game.ts) stays until Game Night
+  takes the result of a Trivia court from the players' pages. Until then
+  a court plays the quiz, and its result cannot be collected.
 
 Run `npm --workspace rallar-party test`, `npm --workspace rallar-party run build`
 and `npm --workspace rallar-party run test:browser`. The Chromium journey starts
@@ -132,20 +133,6 @@ before running it. For a standalone persistent API run `bun server/api.ts`
 from this directory with strict read authorization, both room data bindings,
 stable credentials, a persistent database and queue workers. The local clock
 comparison assumes calibration and decision on the same node.
-
-## Public Trivia
-
-Standalone games start private.
-After the game starts, each player can open **Arena audience** and
-sign in with a distinct account registered on this server. Each must
-agree to this match. A searchable alias is optional. Only then can the
-host publish and independently enable Watch or Arena TV.
-
-These broadcasts take no private screen spot. They show the current
-question and choices, with the solution only after closure. They omit
-individual answers, names, invitations and future prompts. Any player
-can withdraw to hide the match without ending play. A new game needs
-fresh consent. Signing out alone keeps the existing decision.
 
 ## Sketch
 
@@ -163,7 +150,7 @@ and outcome. The watcher never receives the word or guesses. Choose
 **Exit game** and host another room to play again.
 
 [Sketch](server/sketch-game.ts) uses the same temporary rooms, guest roles,
-AppInbox actions, deadline service and browser timer as Trivia. A single
+AppInbox actions, deadline service and browser timer as the former Trivia server. A single
 artist submits one picture, so there are no concurrent edits for a CRDT to
 merge. Guesses require an authoritative score and must stay out of room
 messages. The save contains the submitted picture, prompt and outcome.

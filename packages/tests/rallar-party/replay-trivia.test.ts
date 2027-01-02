@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+
 import { triviaRulesId } from '../../../apps/rallar-party/public-description.ts';
 import { computeTriviaRanks, replayTrivia } from '../../../apps/rallar-party/src/replay-trivia.ts';
 import { triviaPack } from '../../../apps/rallar-party/src/trivia-pack.ts';
@@ -68,22 +70,19 @@ describe('a question', () => {
         const before = quiz.replay();
         quiz.answer(2, 100, 'BB');
         quiz.add(3, 100, { kind: 'answer', question: 1, letter: 'B' });
-        for (
-            const value of [
-                null,
-                'B',
-                [],
-                {},
-                { kind: 'answer', question: 1 },
-                { kind: 'answer', question: 1, letter: 'E' },
-                { kind: 'answer', question: '1', letter: 'B' },
-                { kind: 'answer', question: 1, letter: 'B', points: 5 },
-                { kind: 'skip', question: 1 },
-                { kind: 'next', question: 1, letter: 'B' }
-            ]
-        ) {
-            quiz.add(1, 24_000, value);
-        }
+        const unknownMoves: readonly ApiJsonValue[] = [
+            null,
+            'B',
+            [],
+            {},
+            { kind: 'answer', question: 1 },
+            { kind: 'answer', question: 1, letter: 'E' },
+            { kind: 'answer', question: '1', letter: 'B' },
+            { kind: 'answer', question: 1, letter: 'B', points: 5 },
+            { kind: 'skip', question: 1 },
+            { kind: 'next', question: 1, letter: 'B' }
+        ];
+        unknownMoves.forEach((value) => quiz.add(1, 24_000, value));
         expect(quiz.replay()).toEqual(before);
     });
 });

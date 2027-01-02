@@ -3,7 +3,6 @@ import {
     type ApiJsonObject,
     type ApiJsonValue
 } from '@shared/api/api-json-value.ts';
-import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 
 import { publicDescription } from './public-description.ts';
 
@@ -73,19 +72,6 @@ export interface TriviaScreen extends PublicTriviaView {
     readonly opens: number;
     readonly closes: number;
     readonly standings: readonly TriviaStanding[];
-}
-
-export function isPublicTriviaView(value: unknown): value is PublicTriviaView {
-    if (!isApiJsonObject(value) || !hasExactKeys(value, ['position', 'question', 'reveal'])) {
-        return false;
-    }
-    const { question, reveal, position } = value;
-    return typeof position === 'number' && Number.isSafeInteger(position) && position > 0 &&
-        position <= questionCount &&
-        isApiJsonObject(question) && hasExactKeys(question, ['prompt', 'choices']) &&
-        isApiJsonObject(question.choices) && hasExactKeys(question.choices, letters) &&
-        (reveal === null || isApiJsonObject(reveal) && hasExactKeys(reveal, ['correct', 'explanation'])) &&
-        validQuestion(question, reveal);
 }
 
 export function decodeTriviaView(value: ApiJsonValue): TriviaView {

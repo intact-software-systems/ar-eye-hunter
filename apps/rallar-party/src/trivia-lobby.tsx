@@ -1,0 +1,43 @@
+import type { RoomPeople } from '@shared-react/temporary-game/use-room-people.ts';
+
+import { publicDescription } from '../public-description.ts';
+import { capacity, minimumPlayers, playerNames } from '../trivia.ts';
+import type { TriviaRoomProps } from './trivia-room.tsx';
+
+/** Before a quiz: who is here, and the start. */
+export function TriviaLobby({ view, start, people, isCourt }: TriviaRoomProps) {
+    const players = people?.playerIds ?? [];
+    return (
+        <main>
+            <h1>{publicDescription.name}</h1>
+            <p>
+                {isCourt
+                    ? 'Game Night · ' + minimumPlayers + ' to ' + capacity + ' players'
+                    : 'Private · Invitation only · Up to ' + capacity + ' players'}
+            </p>
+            <p>{publicDescription.objective}</p>
+            <p>Five questions · 20 seconds each</p>
+            <h2>Players ({players.length})</h2>
+            <ul>{players.map((id, index) => <li key={id}>{playerNames[index]}</li>)}</ul>
+            <p role="status">{toStartNotice(view.status === 'opening', players, isCourt)}</p>
+            {view.refusal && view.status === 'waiting-for-start' && (
+                <p role="alert">The quiz did not start. Try again.</p>
+            )}
+            {!people?.isWatching && (
+                <button className="confirm" disabled={!view.canStart} onClick={start}>Start game</button>
+            )}
+        </main>
+    );
+}
+
+function toStartNotice(isOpening: boolean, players: RoomPeople['playerIds'], isCourt: boolean): string {
+    const playersNeeded = minimumPlayers - players.length;
+    if (isOpening) {
+        return 'Starting the quiz…';
+    }
+    if (playersNeeded > 0) {
+        return playersNeeded + ' more ' + (playersNeeded === 1 ? 'player' : 'players') + ' must ' +
+            (isCourt ? 'open Trivia' : 'join') + ' before the quiz can start.';
+    }
+    return isCourt ? 'Anyone here can start. Nobody can join after the quiz starts.' : 'Any player here can start.';
+}

@@ -1,11 +1,9 @@
-import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 
 import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 
 import { triviaGame } from '../../../apps/rallar-party/server/trivia-game.ts';
 import { closeQuestion, decodeTriviaState } from '../../../apps/rallar-party/server/trivia-state.ts';
-import { renderPublicTrivia } from '../../../apps/rallar-party/src/trivia-round.tsx';
 import { triviaScope } from '../../../apps/rallar-party/trivia.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
@@ -259,15 +257,4 @@ it('publishes the current question only and releases its solution only on author
         }
     });
     expect(triviaGame.publication!({ ...turn, state: finishMatch(), now: 100100 })).toBeNull();
-});
-
-it('shows the public solution without offering answers or displaying a scoreboard', () => {
-    const view = { position: 2, question: { prompt: 'Pick one', choices: { A: 'One', B: 'Two', C: 'Three', D: 'Four' } }, reveal: null };
-    const open = renderToStaticMarkup(renderPublicTrivia(view));
-    expect(open).toContain('Pick one');
-    expect(open).not.toMatch(/<input|<button|Standings|Correct answer/);
-    const closed = renderToStaticMarkup(renderPublicTrivia({ ...view, reveal: { correct: 'A', explanation: 'Only one' } }));
-    expect(closed).toContain('Correct answer · A One');
-    expect(closed).not.toMatch(/<input|<button|Standings/);
-    expect(renderToStaticMarkup(renderPublicTrivia({ ...view, standings: [] }))).toContain('unavailable');
 });

@@ -21,7 +21,7 @@ test('removing a watcher closes both invitations even after the host reloads', a
         await expect(watcher.getByText('Players (1)')).toBeVisible({ timeout: 15000 });
         await page.getByRole('button', { name: 'Remove watcher' }).click();
         await expect(page.getByText('Watcher removed.')).toBeVisible({ timeout: 10000 });
-        await expect(watcher.getByText(/Checking your seat/)).toBeVisible({ timeout: 10000 });
+        await expect(watcher.getByText(/Your seat in this room has ended/)).toBeVisible({ timeout: 10000 });
     }
     finally {
         await watcher.close();
