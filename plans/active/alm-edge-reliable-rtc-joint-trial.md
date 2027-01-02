@@ -900,6 +900,23 @@ Messages sent from 15 s after the page was fast again, without that page's own p
 - **What feeds it:** a message sends its first copy and three whole resends at 2, 4 and 6 s, and the relay passes on all four, also after the server delivered the message at 8 s. Whether the cap of 2 s on the wait or the copies nobody needs any more keep the room down is not tested.
 - **#1626 is not frozen for that reason.** Its session has half a day to try a repair, by a ruling of the session that owns the plan. **If edge changes, it was tuned on the seeds 66931 to 66934.** Those rounds are in no counted test of any way. M2+ keeps its waits as they are.
 
+### The third pilot: edge at a commit that was withdrawn
+
+32 runs on 2027-01-02, harness 79fe5406e, edge at 1980220ad ([figures](alm-edge-reliable-rtc-joint-trial/pilot-withdrawn-edge.jsonl)). None failed, none was void. All measured. **The edge figures stand for no edge version to come.** While the pilot ran, #1626's session withdrew the commit: after one measured round trip of about 3 s its wait for that player becomes 8 s, and over RTC alone a message whose one copy is lost is then never sent again. Today's way repairs that in 2.2 s.
+
+| Slowed page: recovery | T                      | O+              | M2+          | Edge                   |
+| --------------------- | ---------------------- | --------------- | ------------ | ---------------------- |
+| 66935                 | 37, 94, 0 %            | 277, 733, 0 %   | 26, 63, 0 %  | 28, 71, 0 %            |
+| 66936                 | 1,672, 8,175, 27 %, no | 68, 293, 0 %    | 45, 134, 0 % | 37, 159, 0 %           |
+| 66937                 | 520, 4,069, 6 %        | 33, 108, 0 %    | 35, 79, 0 %  | 84, 838, 1 %           |
+| 66938                 | 276, 2,370, 3 %        | 223, 1,116, 2 % | 31, 82, 0 %  | 1,917, 8,999, 45 %, no |
+
+Median and 95th percentile in ms and the share later than 3 s, of messages sent from 15 s after the page was fast again. "No" has not recovered by the yardstick.
+
+- **With that commit edge recovered in 3 of 4 rounds,** against 0 of 6 before, on other seeds. It held two changes, the longer wait and confirmations that pass the data at a relay. Which of them helped cannot be told from here.
+- **T does not always recover either:** not in 66936. Over the eight pilot rounds T recovered in 7, O+ and M2+ in 8.
+- **The other rooms, one round each:** on poor without the server at the end T 81.0, O+ 80.6, M2+ 90.5 and edge 97.9 %, on mobile-like 92.2, 99.9, 100 and 100 %. With the server nobody missed anything. Every held first copy arrived, and `circuit-open` did not come.
+
 ### The counted test without the server
 
 - **One `main` for all four:** the one that #1626's frozen commit stands on, today e83ba0ea3. O's patch applies to it without a conflict (tried). M2's has to be moved to the place where #1626 has the path rule. If #1626 moves, all move with it.
