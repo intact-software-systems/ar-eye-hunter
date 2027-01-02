@@ -3,6 +3,7 @@ import type { RallarRoomViewSender } from '@shared-web/browser/rooms/viewing/ral
 import type { RallarRoomViewer } from '@shared-web/browser/rooms/viewing/rallar-room-viewer.ts';
 import type { RallarRoomViewing } from '@shared-web/browser/rooms/viewing/rallar-room-viewing.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { fileURLToPath } from 'node:url';
 
 import { readFullStackConfig } from './full-stack-helpers.ts';
 import {
@@ -27,6 +28,8 @@ interface PlayerState {
 
 const MATCH = 'match-1';
 const config = readFullStackConfig();
+/** Pages made of the shared React parts, which the page server builds like any other source. */
+const pagesModule = `/@fs${fileURLToPath(new URL('./room-viewing-pages.tsx', import.meta.url))}`;
 
 test.describe('viewing a room from outside', () => {
     test.skip(!config.enabled, config.skipReason);
@@ -35,17 +38,7 @@ test.describe('viewing a room from outside', () => {
         test.setTimeout(120_000);
         const contexts = await Promise.all([browser.newContext({ baseURL }), browser.newContext({ baseURL })]);
         try {
-            const room = createRoomRef();
-            const ownerRallar = await enterRoomAsPlayer(page, {
-                room,
-                invitationSecret: null,
-                apiBaseUrl: config.apiBaseUrl
-            });
-            const invitationSecret = await inviteGuests(ownerRallar, room);
-            const guestRallar = await enterRoomAsPlayer(
-                await contexts[0]!.newPage(),
-                { room, invitationSecret, apiBaseUrl: config.apiBaseUrl }
-            );
+            const { room, ownerRallar, guestRallar } = await enterPlayers(page, await contexts[0]!.newPage());
             const [owner, guest] = [await openViewing(ownerRallar, room), await openViewing(guestRallar, room)];
             await show([owner, guest], '0-0');
             await owner.evaluate(({ viewing }, subjectId) => viewing.agree(subjectId), MATCH);
@@ -86,7 +79,79 @@ test.describe('viewing a room from outside', () => {
             await Promise.all(contexts.map((context) => context.close()));
         }
     });
+
+    test('lets players agree, share the link and stop with the shared page parts', async ({ page, browser, baseURL }) => {
+        test.setTimeout(120_000);
+        const contexts = await Promise.all([browser.newContext({ baseURL }), browser.newContext({ baseURL })]);
+        try {
+            const guestPage = await contexts[0]!.newPage();
+            const { room, ownerRallar, guestRallar } = await enterPlayers(page, guestPage);
+            const games = [await mountPlayer(ownerRallar, room), await mountPlayer(guestRallar, room)];
+            await play(games, { subjectId: MATCH, score: '0-0' });
+            await page.getByRole('button', { name: 'I agree' }).click();
+            await expect(page.getByRole('status')).toContainText('1 of 2. You agreed. Nobody outside can watch');
+            await guestPage.getByRole('button', { name: 'I agree' }).click();
+            await expect(page.getByRole('status')).toContainText('2 of 2. You agreed. Anyone with the link can watch');
+
+            const viewerPage = await contexts[1]!.newPage();
+            await viewerPage.goto(await page.getByLabel('Link for viewers').inputValue());
+            await viewerPage.evaluate(async ({ pagesModule, apiBaseUrl }) => {
+                const { mountViewerPage }: typeof import('./room-viewing-pages.tsx') = await import(pagesModule);
+                mountViewerPage(apiBaseUrl);
+            }, { pagesModule, apiBaseUrl: config.apiBaseUrl });
+            await expect(viewerPage.getByText('Score 0-0')).toBeVisible({ timeout: 20_000 });
+            await play(games, { subjectId: MATCH, score: '1-0' });
+            await expect(viewerPage.getByText('Score 1-0')).toBeVisible({ timeout: 2_000 });
+
+            await play(games, { subjectId: 'match-2', score: '9-9' });
+            await expect(page.getByText('needs a new agreement')).toBeVisible();
+            await expect(viewerPage.getByRole('status')).toContainText('nothing to show right now', {
+                timeout: 20_000
+            });
+            await play(games, { subjectId: MATCH, score: '2-0' });
+            await expect(viewerPage.getByText('Score 2-0')).toBeVisible({ timeout: 5_000 });
+
+            await guestPage.getByRole('button', { name: 'Stop the viewing' }).click();
+            await expect(viewerPage.getByRole('status')).toContainText('nothing to watch at this link', {
+                timeout: 5_000
+            });
+            await expect(page.getByLabel('Link for viewers')).toBeHidden();
+        }
+        finally {
+            await Promise.all(contexts.map((context) => context.close()));
+        }
+    });
 });
+
+/** The owner signs in and makes the room on the first page; a guest enters it on the other one. */
+async function enterPlayers(ownerPage: Page, guestPage: Page): Promise<{
+    readonly room: GroupRef;
+    readonly ownerRallar: JSHandle<PageRallar>;
+    readonly guestRallar: JSHandle<PageRallar>;
+}> {
+    const room = createRoomRef();
+    const { apiBaseUrl } = config;
+    const ownerRallar = await enterRoomAsPlayer(ownerPage, { room, invitationSecret: null, apiBaseUrl });
+    const invitationSecret = await inviteGuests(ownerRallar, room);
+    const guestRallar = await enterRoomAsPlayer(guestPage, { room, invitationSecret, apiBaseUrl });
+    return { room, ownerRallar, guestRallar };
+}
+
+type ShowGame = ReturnType<typeof import('./room-viewing-pages.tsx').mountPlayerPage>;
+
+async function mountPlayer(rallar: JSHandle<PageRallar>, room: GroupRef): Promise<JSHandle<ShowGame>> {
+    return await rallar.evaluateHandle(async (rallar, { room, pagesModule }) => {
+        const { mountPlayerPage }: typeof import('./room-viewing-pages.tsx') = await import(pagesModule);
+        return mountPlayerPage(rallar, room);
+    }, { room, pagesModule });
+}
+
+async function play(
+    games: readonly JSHandle<ShowGame>[],
+    game: { readonly subjectId: string; readonly score: string; }
+): Promise<void> {
+    await Promise.all(games.map((show) => show.evaluate((show, game) => show({ ...game, hand: 'secret' }), game)));
+}
 
 async function openViewing(rallar: JSHandle<PageRallar>, room: GroupRef): Promise<JSHandle<PlayerState>> {
     return await rallar.evaluateHandle(async (rallar, { room, sharedWeb }) => {
