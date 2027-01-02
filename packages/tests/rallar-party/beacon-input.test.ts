@@ -60,21 +60,20 @@ function compose(field: HTMLInputElement, type: 'compositionstart' | 'compositio
 }
 
 it('credits only committed readings, once, and ignores cancellations and commits after closure', () => {
-    const words: string[] = [];
+    const onWord = vi.fn();
     const props = {
         language: 'ja',
         course: 'ja-kana',
         word: island,
-        disabled: false,
-        onWord: (text: string) => words.push(text)
+        onWord
     } as const;
     const field = renderRace(props);
     compose(field, 'compositionstart');
     edit(field, 'しま', 'insertCompositionText');
-    expect(words).toEqual([]);
+    expect(onWord).not.toHaveBeenCalled();
     compose(field, 'compositionend');
     expect(field.value).toBe('');
-    expect(words).toEqual([]);
+    expect(onWord).not.toHaveBeenCalled();
 
     compose(field, 'compositionstart');
     edit(field, 'シマ', 'insertCompositionText');
@@ -82,24 +81,23 @@ it('credits only committed readings, once, and ignores cancellations and commits
     compose(field, 'compositionend', 'シマ');
     edit(field, 'シマ', 'insertFromComposition');
     expect(field.value).toBe('');
-    expect(words).toEqual(['シマ']);
+    expect(onWord).toHaveBeenCalledOnce();
 
     compose(field, 'compositionstart');
     edit(field, 'しま', 'insertCompositionText');
-    renderRace({ ...props, disabled: true });
+    renderRace({ ...props, word: null });
     compose(field, 'compositionend', 'しま');
-    expect(words).toEqual(['シマ']);
+    expect(onWord).toHaveBeenCalledOnce();
 });
 
 it('keeps an alternate spelling and focus through a menu language change and accepts corrections', () => {
-    const words: string[] = [];
+    const onWord = vi.fn();
     const word = { ...island, target: 'shima', accepted: ['shima', 'sima'], points: 5 };
     const props = {
         language: 'en',
         course: 'ja-romaji',
         word,
-        disabled: false,
-        onWord: (text: string) => words.push(text)
+        onWord
     } as const;
     const field = renderRace(props);
     edit(field, 'si');
@@ -112,19 +110,18 @@ it('keeps an alternate spelling and focus through a menu language change and acc
     edit(field, 'si', 'deleteContentBackward');
     edit(field, 'sima');
     edit(field, ' ');
-    expect(words).toEqual(['sima']);
+    expect(onWord).toHaveBeenCalledOnce();
     expect(field.value).toBe('');
     expect(document.activeElement).toBe(field);
 });
 
 it('inserts Norwegian keys at a selection and keeps the draft private on paste, drop or autofill', () => {
-    const words: string[] = [];
+    const onWord = vi.fn();
     const field = renderRace({
         language: 'nb',
         course: 'nb',
         word: wave,
-        disabled: false,
-        onWord: (text) => words.push(text)
+        onWord
     });
     edit(field, 'bo');
     for (const inputType of ['insertFromPaste', 'insertFromDrop', 'insertReplacementText', '']) {
@@ -137,7 +134,7 @@ it('inserts Norwegian keys at a selection and keeps the draft private on paste, 
     expect(field.value).toBe('bø');
     expect(document.activeElement).toBe(field);
     edit(field, 'bølge');
-    expect(words).toEqual(['bølge']);
+    expect(onWord).toHaveBeenCalledOnce();
 });
 
 it('offers repeatable practice with local feedback', () => {

@@ -29,8 +29,7 @@ interface BeaconGuide {
 interface BeaconInputProps extends BeaconWarmupProps {
     readonly word: BeaconWord | null;
     readonly preview: BeaconWord | null;
-    readonly disabled: boolean;
-    readonly onWord: (text: string) => void;
+    readonly onWord: () => void;
 }
 
 const labels = {
@@ -74,7 +73,6 @@ export function BeaconWarmup({ language, course }: BeaconWarmupProps) {
                 course={course}
                 word={sample}
                 preview={sample}
-                disabled={false}
                 onWord={() => setCount((value) => value + 1)}
             />
             <p aria-live="polite">{text.completed} · {count.toLocaleString(language)}</p>
@@ -83,7 +81,7 @@ export function BeaconWarmup({ language, course }: BeaconWarmupProps) {
 }
 
 export function BeaconInput(props: BeaconInputProps) {
-    const { language, course, disabled, word, preview } = props;
+    const { language, course, word, preview } = props;
     const text = labels[language];
     const { draft, field, start, finish, edit, insert } = useBeaconDraft(props);
     const typed = normalizeBeaconInput(course, draft);
@@ -113,7 +111,6 @@ export function BeaconInput(props: BeaconInputProps) {
                     autoCorrect="off"
                     autoCapitalize="off"
                     spellCheck={false}
-                    disabled={disabled}
                     maxLength={64}
                     onPaste={(event) => event.preventDefault()}
                     onDrop={(event) => event.preventDefault()}
@@ -122,7 +119,7 @@ export function BeaconInput(props: BeaconInputProps) {
                     onInput={edit}
                 />
             </label>
-            {course === 'nb' && <NorwegianKeys disabled={disabled || !word} insert={insert} />}
+            {course === 'nb' && <NorwegianKeys disabled={!word} insert={insert} />}
             <div className="beacon-hint">
                 {mismatch ? <strong>↶ {text.correct}</strong> : preview && (
                     <>
@@ -151,7 +148,7 @@ function NorwegianKeys({ disabled, insert }: NorwegianKeysProps) {
     );
 }
 
-function useBeaconDraft({ course, word, disabled, onWord }: BeaconInputProps) {
+function useBeaconDraft({ course, word, onWord }: BeaconInputProps) {
     const field = useRef<HTMLInputElement>(null);
     const composing = useRef(false);
     const [draft, setDraft] = useState('');
@@ -165,7 +162,7 @@ function useBeaconDraft({ course, word, disabled, onWord }: BeaconInputProps) {
         }
         setDraft(remaining);
         if (complete) {
-            onWord(text);
+            onWord();
         }
     }
 
@@ -173,7 +170,7 @@ function useBeaconDraft({ course, word, disabled, onWord }: BeaconInputProps) {
         if (composing.current) {
             return;
         }
-        if (disabled || !word || !isKeyboardEdit(nativeEvent)) {
+        if (!word || !isKeyboardEdit(nativeEvent)) {
             currentTarget.value = draft;
             return;
         }
@@ -181,7 +178,7 @@ function useBeaconDraft({ course, word, disabled, onWord }: BeaconInputProps) {
     }
 
     function finish({ currentTarget, data }: CompositionEvent<HTMLInputElement>) {
-        const accept = composing.current && data && !disabled;
+        const accept = composing.current && data && word;
         composing.current = false;
         if (accept) {
             commit(currentTarget);
@@ -193,7 +190,7 @@ function useBeaconDraft({ course, word, disabled, onWord }: BeaconInputProps) {
 
     function insert(key: string) {
         const input = field.current;
-        if (input && !disabled && !composing.current) {
+        if (input && !composing.current) {
             input.focus();
             input.setRangeText(key.toLowerCase(), input.selectionStart ?? 0, input.selectionEnd ?? 0, 'end');
             commit(input);
@@ -201,7 +198,7 @@ function useBeaconDraft({ course, word, disabled, onWord }: BeaconInputProps) {
     }
 
     function start() {
-        composing.current = !disabled && word !== null;
+        composing.current = word !== null;
     }
 
     return { field, draft, edit, start, finish, insert };

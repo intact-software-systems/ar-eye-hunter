@@ -57,7 +57,6 @@
 
 .beacon-input label:has(:focus-visible) { outline: none; }
 .beacon-input input:focus { outline: 3px solid #ffdb7d; outline-offset: 2px; }
-.beacon-input input:disabled { opacity: .7; }
 
 .beacon-keys {
     display: flex;

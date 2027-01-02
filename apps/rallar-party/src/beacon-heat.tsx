@@ -86,7 +86,6 @@ function OwnWindows(
                 course={course}
                 word={isRunning ? words[count % words.length] : null}
                 preview={isRunning ? words[(count + 1) % words.length] : null}
-                disabled={false}
                 onWord={onWord}
             />
             <BeaconWindows count={count} />
