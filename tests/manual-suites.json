@@ -15,7 +15,7 @@
     "paths": ["apps/rallar-stage/browser"],
     "owner": "Knut-Helge Vik",
     "command": "npm run test:browser -w rallar-stage",
-    "reason": "This manual browser suite runs Rallar Stage against a local API that declares its granted topic, with a host, a big screen and guests who have no account."
+    "reason": "This manual browser suite runs Rallar Stage against a local API, with a host, a big screen and guests who have no account."
   },
   {
     "paths": ["tests/playwright/game-assets"],

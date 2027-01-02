@@ -2,6 +2,8 @@ import { expect, type Browser, type Page } from '@playwright/test';
 
 import { installPageVisibility } from '../../../tests/playwright/page-visibility.ts';
 
+import { observeTraffic } from './page-traffic.ts';
+
 export const CODE = 'Code to scan with a phone to join the show';
 export const HOST_AWAY = 'The host will be right back';
 
@@ -15,6 +17,7 @@ export async function openPerson(browser: Browser, address: string): Promise<Pag
     const context = await browser.newContext();
     await context.addInitScript(installPageVisibility);
     const page = await context.newPage();
+    await observeTraffic(page);
     await page.goto(address);
     return page;
 }
