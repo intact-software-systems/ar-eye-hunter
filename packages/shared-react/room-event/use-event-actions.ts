@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 
-import { isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
+import { isDefinitiveApiMutationFailure } from '@shared-web/browser/api/is-definitive-api-mutation-failure.ts';
 import type { GuestLobbyConnection } from '@shared-web/browser/rooms/connection/guest-lobby-connection.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { useLobbyReturn } from './use-lobby-return.ts';
@@ -55,7 +56,7 @@ export function useEventActions(event: RallarRoomEvent, connection: GuestLobbyCo
             return;
         }
         begin('taking your seat', 'claim');
-        const failure = await claimCourt(event);
+        const failure = await claimCourt(event, offer);
         if (!failure) {
             return offer;
         }
@@ -103,15 +104,17 @@ async function readActionFailure(event: RallarRoomEvent, { description, action }
     return 'The server did not accept ' + description + '. The lobby may have changed meanwhile.';
 }
 
-async function claimCourt(event: RallarRoomEvent): Promise<string> {
+/** Says that the seat is lost only on the server's word; a page hidden or cut off meanwhile may have taken it. */
+async function claimCourt(event: RallarRoomEvent, { offerRevision }: RoomEvent.Offer): Promise<string> {
     try {
         await event.enterCourt();
         return '';
     }
     catch (error) {
         await event.refresh();
-        return isTemporaryApiFailure(toError(error))
-            ? 'Your seat is not confirmed yet. Try again once you are connected.'
-            : 'Could not take that seat. Check your current offer and try again.';
+        const { view } = event.getState();
+        return isDefinitiveApiMutationFailure(toError(error)) || (view && view.offer?.offerRevision !== offerRevision)
+            ? 'Could not take that seat. Check your current offer and try again.'
+            : 'Your seat is not confirmed yet. Try again once you are connected.';
     }
 }

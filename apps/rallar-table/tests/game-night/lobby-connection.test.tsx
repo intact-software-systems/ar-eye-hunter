@@ -414,6 +414,46 @@ it('comes back to the table when the connection fails as the player takes the se
     expect(read()).not.toContain('Your seat is not confirmed yet.');
 });
 
+const offered = { ...view, offer: { ...view.offer!, deadline: 9e14 } };
+
+/** A lobby with a seat to take, on a page that knows the server's time. */
+function openOffer() {
+    vi.spyOn(rallar, 'deadlineAfter').mockImplementation((durationMs) => Date.now() + durationMs);
+    return openLobby(offered);
+}
+
+it('does not say that the seat was refused when the page is hidden while its player takes it', async () => {
+    const { page, press, read } = await openOffer();
+    page.view = view;
+    page.onConnect = () => {
+        page.onConnect = () => {};
+        page.hide();
+        // What a connect rejects with when the platform has ended it meanwhile.
+        throw new Error('Rallar connection was cancelled because auth ended.');
+    };
+    await press('Take seat');
+    await passTime(1_000);
+    expect(read()).toContain('Your seat is not confirmed yet.');
+    expect(read()).not.toContain('Could not take that seat.');
+    await act(async () => page.show());
+    await passTime(10_000);
+    expect(page.joins).toEqual([court]);
+    expect(read()).not.toContain('Your seat is not confirmed yet.');
+});
+
+it.each([
+    ['the server refuses it', (page: GuestLobbyPage) => page.change = 409],
+    ['the seat was offered anew meanwhile', (page: GuestLobbyPage) => {
+        page.view = { ...offered, revision: 2, offer: { ...offered.offer, offerRevision: 2 } };
+    }]
+])('says that the player could not take the seat when %s', async (_, prepare) => {
+    const { page, press, read } = await openOffer();
+    prepare(page);
+    await press('Take seat');
+    await passTime(1_000);
+    expect(read()).toContain('Could not take that seat. Check your current offer and try again.');
+});
+
 it('does not say that a taken seat is still pending while it returns to the lobby', async () => {
     const { page, readNotices, findButton } = await openRound();
     const joining = Promise.withResolvers<never>();
