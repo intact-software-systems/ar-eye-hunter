@@ -13,7 +13,6 @@ function createOtherList(room: SimulatedMoveListRoom, entryEpoch: number): RoomM
     const changes: readonly RoomMoveListLog.Change[] = [
         {
             kind: 'opening',
-            hostPrincipalId: 'ada',
             list: {
                 roomRef: ROOM,
                 listId: 'list-1',

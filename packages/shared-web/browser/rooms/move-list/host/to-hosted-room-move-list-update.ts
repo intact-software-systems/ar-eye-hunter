@@ -39,7 +39,7 @@ export function toHostedRoomMoveListDelivery(
     if (isRepeated(last.update, update)) {
         return last;
     }
-    return update.status === 'current' || update.status === 'ended'
+    return update.status === 'current'
         ? { update, listDigest, lastNumber: view.log?.list.lastNumber ?? 0 }
         : { ...last, update };
 }
@@ -53,12 +53,13 @@ function toUpdate(view: HostedRoomMoveListView, delivered: number): RoomMoveList
     if (log !== null && lost.length > 0) {
         return { status: 'diverged', place: 'host', list: toRoomMoveList(log.list), lostMoves: toRoomMoves(lost) };
     }
-    const moves = toRoomMoves(log?.entries ?? []).slice(delivered);
-    if (log?.isOver) {
-        return { status: 'ended', place: 'host', reason: 'host-left', list: toRoomMoveList(log.list), moves };
-    }
     return isCurrent
-        ? { status: 'current', place: 'host', list: log && toRoomMoveList(log.list), moves }
+        ? {
+            status: 'current',
+            place: 'host',
+            list: log && toRoomMoveList(log.list),
+            moves: toRoomMoves(log?.entries ?? []).slice(delivered)
+        }
         : { status: 'stale', place: 'host', hostReturnsByEpochMs, error };
 }
 

@@ -37,6 +37,7 @@ Whatever sends, accepts, appoints or changes reads `currentRoom`. `toShownRooms`
 | Invite, revoke, rotate codes, and govern members                              | `room-membership.ts`                                                              |
 | Read or conditionally extend a durable named room deadline                    | `deadlines/room-deadlines.ts`                                                     |
 | Run the room's shared move list, on the server or in the host's browser       | `move-list/rallar-room-move-list.ts`, imported directly from its path             |
+| Play one match of a full room over its move list                              | `move-list/rallar-room-match.ts`, imported directly from its path                 |
 | Apply a targeted room mutation and accept its snapshot                        | `update-room.ts`                                                                  |
 | Resolve scope and fence replaced sessions or aborted operations               | `room-target.ts`, `room-session-fence.ts`                                         |
 | Observe current state, presence readiness, and accepted transport targets     | `room-state-store.ts`, `room-presence.ts`, `room-transport-target-observation.ts` |
