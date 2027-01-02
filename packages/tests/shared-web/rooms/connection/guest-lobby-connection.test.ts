@@ -69,7 +69,7 @@ it.each([
     expect(page.connects).toBe(1);
     expect(rallar.session()).toBe(before);
     expect(event.getState().view?.courts[0].availableSeats).toBe(1);
-    expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
+    expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1, hasMissedLobby: false });
 });
 
 it('leaves a short cut to the platform and tells of the return once the guest is present again', async () => {
@@ -166,7 +166,7 @@ it('ends the way back once the guest is in the room, also when the socket droppe
     page.reopen();
     await passTime(SOME_ATTEMPTS_MS);
     expect(page.joins).toEqual([lobby]);
-    expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
+    expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1, hasMissedLobby: false });
 });
 
 it('waits for the platform when the socket is closed as the guest comes back into the room', async () => {
@@ -201,7 +201,7 @@ it.each([
     expect(page.joins).toEqual([lobby]);
     expect(rallar.session()?.guestRoom).toEqual(lobby);
     expect(told).not.toContain('lost');
-    expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
+    expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1, hasMissedLobby: false });
 });
 
 it('goes on to the lobby when the table was released just before the guest enters its room', async () => {
@@ -217,7 +217,7 @@ it('goes on to the lobby when the table was released just before the guest enter
     page.show();
     await passTime(SOME_ATTEMPTS_MS);
     expect(page.joins).toEqual([lobby]);
-    expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1 });
+    expect(connection.getState()).toEqual({ connection: { kind: 'steady' }, isReturning: false, returns: 1, hasMissedLobby: false });
 });
 
 it('tells nothing of an old cut once the guest is in the lobby after the table was released', async () => {

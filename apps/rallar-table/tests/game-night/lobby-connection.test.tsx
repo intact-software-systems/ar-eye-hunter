@@ -275,6 +275,21 @@ it('keeps the lobby in view when the platform ends the seat during a cut', async
     expect(page.joins).toEqual([lobby]);
 });
 
+it('says that it could not return to the lobby yet when the host releases the table and the entry fails', async () => {
+    const { page, read } = await openRound();
+    await cutNetwork(page);
+    page.restoreNetwork();
+    page.join = 'unreachable';
+    page.view = { ...view, revision: 2, courts: [{ ...view.courts[0], availableSeats: 2 }], offer: null };
+    await act(async () => page.endSeat());
+    await passTime(1_000);
+    expect(read()).toContain('Could not return to the lobby yet. This page keeps trying by itself.');
+    page.restoreNetwork();
+    await passTime(20_000);
+    expect(page.joins).toEqual([lobby]);
+    expect(read()).not.toContain('Could not return to the lobby');
+});
+
 it('goes to the lobby once when the table was released while the tab was hidden', async () => {
     const { page, read } = await openRound();
     await act(async () => page.hide());

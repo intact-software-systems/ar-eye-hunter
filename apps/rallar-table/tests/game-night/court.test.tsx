@@ -35,7 +35,7 @@ const view: RoomEvent.View = {
     offer: null
 };
 
-const steadyLink: GuestLobbyConnection.State = { connection: { kind: 'steady' }, isReturning: false, returns: 0 };
+const steadyLink: GuestLobbyConnection.State = { connection: { kind: 'steady' }, isReturning: false, returns: 0, hasMissedLobby: false };
 
 afterEach(() => {
     vi.restoreAllMocks();

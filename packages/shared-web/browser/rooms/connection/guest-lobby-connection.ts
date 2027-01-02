@@ -33,6 +33,8 @@ export namespace GuestLobbyConnection {
         readonly isReturning: boolean;
         /** How often the page was present in its room again; what depends on that presence starts again with each. */
         readonly returns: number;
+        /** The way from a released table into the lobby has failed, and the page keeps trying. */
+        readonly hasMissedLobby: boolean;
     }
 }
 
@@ -51,7 +53,13 @@ export class GuestLobbyConnection {
     /** The socket has closed, and the platform has not yet confirmed the guest's presence again. */
     private isReopening = false;
     private returns = 0;
-    private state: GuestLobbyConnection.State = { connection: { kind: 'steady' }, isReturning: false, returns: 0 };
+    private hasMissedLobby = false;
+    private state: GuestLobbyConnection.State = {
+        connection: { kind: 'steady' },
+        isReturning: false,
+        returns: 0,
+        hasMissedLobby: false
+    };
 
     constructor(input: GuestLobbyConnection.Input) {
         this.input = input;
@@ -114,14 +122,14 @@ export class GuestLobbyConnection {
             await this.joinRoom(room, signal);
         }
         else {
-            await this.input.event.returnToLobby();
+            await this.leaveTable();
         }
         signal.throwIfAborted();
         this.confirmPresence();
     }
 
     private async joinRoom(room: GroupRef, signal: AbortSignal): Promise<void> {
-        const { browser, event } = this.input;
+        const { browser } = this.input;
         try {
             await browser.connect({ signal });
             signal.throwIfAborted();
@@ -132,12 +140,24 @@ export class GuestLobbyConnection {
             if (!isAccessEnded(toError(error)) || await this.readPlaceIn(room, signal)) {
                 throw error;
             }
-            await event.returnToLobby();
+            await this.leaveTable();
+        }
+    }
+
+    private async leaveTable(): Promise<void> {
+        try {
+            await this.input.event.returnToLobby();
+        }
+        catch (error) {
+            this.hasMissedLobby = true;
+            this.update();
+            throw error;
         }
     }
 
     /** The guest is present in the room. If the socket has closed again meanwhile, the platform's word follows. */
     private confirmPresence(): void {
+        this.hasMissedLobby = false;
         this.isReopening = !this.input.browser.ws.status().isOpen;
         this.returns += this.isReopening ? 0 : 1;
     }
@@ -194,7 +214,8 @@ export class GuestLobbyConnection {
         const hasAccess = !this.access.signal.aborted && !this.input.signal.aborted;
         const connection: RoomConnection.State = hasAccess ? this.room.getState() : { kind: 'steady' };
         const isReturning = hasAccess && (this.isReopening || this.room.isReturning());
-        this.state = { connection, isReturning, returns: this.returns };
+        const hasMissedLobby = isReturning && this.hasMissedLobby;
+        this.state = { connection, isReturning, returns: this.returns, hasMissedLobby };
         this.changes.publishLatest(this.state);
     }
 }

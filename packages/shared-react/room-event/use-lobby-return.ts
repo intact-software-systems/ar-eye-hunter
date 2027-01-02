@@ -43,7 +43,9 @@ export function useLobbyReturn(event: RallarRoomEvent, connection: GuestLobbyCon
     const [seatFailure, setSeatFailure] = useState<LobbyFailure>();
     const [returnFailure, setReturnFailure] = useState<LobbyFailure>();
     const isReturnBlocked = returnFailure?.returns === link.returns;
-    const failure = [returnFailure, seatFailure].find((known) => known?.returns === link.returns)?.text ?? '';
+    const failure = link.hasMissedLobby
+        ? 'Could not return to the lobby yet. This page keeps trying by itself.'
+        : [returnFailure, seatFailure].find((known) => known?.returns === link.returns)?.text ?? '';
     const { view, busy, retryPending, isStale } = state;
     const offer = view?.offer;
     const open = view && !view.closed;
