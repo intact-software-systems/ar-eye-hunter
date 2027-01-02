@@ -56,7 +56,8 @@ The server numbers and stamps every move and knows nothing about the game.
 - [Lobby](src/beacon-lobby.tsx), [race](src/beacon-race.tsx), [heat](src/beacon-heat.tsx) and
   [input](src/beacon-input.tsx) show it.
 - The page [counts its own words](src/own-word-count.ts) in the tab's session storage. It
-  [sends one score](src/use-due-beacon-move.ts) for each heat after the cutoff, and again until the race shows it.
+  [sends one score](src/use-due-move.ts) for each heat after the cutoff, and again until the race shows it. The first
+  seat without a score sends at once. Each other one [waits for its turn](src/compute-seat-turn.ts), at most 4.2 seconds.
   When a score of the last heat stays away, a page ends that heat by itself.
 - [Progress](src/use-beacon-progress.ts) of the others during a heat is for show only. It goes over direct connections
   between the pages. Without one, a page shows no progress of the others and the race goes on.

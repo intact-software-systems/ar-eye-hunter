@@ -124,9 +124,9 @@ describe('the score of a heat', () => {
         const racer = open({ seat: 2 });
         await waitUntil(openedAtEpochMs + 11_000);
         racer.typeWords(3);
-        await waitUntil(firstCutoff + 290);
+        await waitUntil(firstCutoff + 1_390);
         expect(racer.played).toEqual([]);
-        await waitUntil(firstCutoff + 360);
+        await waitUntil(firstCutoff + 1_460);
         expect(racer.played.map(({ value }) => value)).toEqual([{ kind: 'score', heat: 1, count: 3 }]);
         await wait(5_000);
         expect(racer.played).toHaveLength(1);
@@ -136,10 +136,28 @@ describe('the score of a heat', () => {
         expect(race.replay().heat.counts).toEqual([null, 3]);
     });
 
+    it('goes out at once when every seat before it is heard', async () => {
+        const racer = open({ seat: 2 });
+        await waitUntil(firstCutoff + 300);
+        expect(racer.played).toEqual([]);
+        race.score(1, browser.now(), [9]);
+        racer.show();
+        await wait(0);
+        expect(racer.played).toHaveLength(1);
+    });
+
+    it('goes out from all others well before a heat can end without it, although the first seat stays away', async () => {
+        race = new RaceList(6);
+        const racers = [2, 3, 4, 5, 6].map((seat) => open({ seat }));
+        await waitUntil(firstCutoff + 4_300);
+        expect(racers.map(({ played }) => played.length)).toEqual([1, 1, 1, 1, 1]);
+        expect(race.replay().heat.endsFrom).toBe(firstCutoff + 10_000);
+    });
+
     it('waits while the clock is not sure of the cutoff', async () => {
         browser.uncertaintyMs = 1_000;
         const racer = open({ seat: 1 });
-        await waitUntil(firstCutoff + 1_100);
+        await waitUntil(firstCutoff + 900);
         expect(racer.played).toEqual([]);
         await wait(150);
         expect(racer.played).toHaveLength(1);
@@ -162,7 +180,7 @@ describe('the score of a heat', () => {
 
     it('goes out again after another move came first, without a word about it', async () => {
         const racer = open({ seat: 2 });
-        await waitUntil(firstCutoff + 400);
+        await waitUntil(firstCutoff + 1_500);
         race.add(1, browser.now(), { kind: 'score', heat: 1, count: 9 });
         racer.refuse('number-conflict');
         await wait(0);
@@ -234,7 +252,9 @@ describe('going on', () => {
         await waitUntil(firstCutoff - 1_000);
         expect(racer.button('Next heat')).toBeUndefined();
         race.score(1, firstCutoff, [4]);
-        await waitUntil(firstCutoff + 400);
+        await waitUntil(firstCutoff + 300);
+        racer.show();
+        await wait(0);
         expect(racer.text).toContain('Score missing · Dawn');
         racer.accept();
         expect(racer.text).not.toContain('Score missing');
