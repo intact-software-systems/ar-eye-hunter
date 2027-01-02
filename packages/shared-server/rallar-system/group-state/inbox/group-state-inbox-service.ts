@@ -166,6 +166,8 @@ export class GroupStateInboxService {
             sessionGenerationLifecycle: this.groupStateService.sessionGenerationLifecycle,
             resultReader: dependencies.resultReader,
             transactionWriter: this.transactionWriter,
+            getAttemptsWaitingBehind: (running) => dependencies.inboxQueueReader.getAttemptsWaitingBehind(running),
+            observeSnapshot: (snapshot) => this.groupStateService.observeSnapshot(snapshot),
             publicationTiming: config.timing === undefined
                 ? undefined
                 : { sink: config.timing, serviceId: config.serviceId },

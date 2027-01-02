@@ -166,6 +166,9 @@ describe('group-state AppInbox transaction result boundary', () => {
                 actions.push('completion');
                 return { entry: context.entry, completedAtEpochMs: context.message.id.ts, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS };
             },
+            readEntryCompletionFacts: () => {
+                throw new Error('A presence connect finishes no other row');
+            },
             writeComputedMutation: async <Result>(
                 _context: AppInboxAttemptMetadata,
                 computed: AppInboxCompletionComputed<Result>,
@@ -220,6 +223,8 @@ describe('group-state AppInbox transaction result boundary', () => {
                 }
             },
             transactionWriter,
+            getAttemptsWaitingBehind: () => [],
+            observeSnapshot: async (snapshot) => snapshot,
             publicationTiming: undefined,
             wakeQueue: () => actions.push('wake'),
             nowEpochMs: () => 2_000

@@ -10,6 +10,8 @@ const SERVER_FAILURE_SQLSTATE_PATTERN = /^(?:08|53|58)[0-9A-Z]{3}$|^57P[0-9A-Z]{
  */
 const VALUE_REFUSAL_SQLSTATES: ReadonlySet<string> = new Set(['22001', '22003', '22008', '22021', '22P05', '54000']);
 
+const IN_FAILED_SQL_TRANSACTION = '25P02';
+
 /** Five digits or capitals with a digit among them, which no socket error code of that length has. */
 const SQLSTATE_PATTERN = /^(?=.*[0-9])[0-9A-Z]{5}$/;
 
@@ -47,6 +49,11 @@ export function resolvePostgresServerFailureCode(error: Error): string | undefin
 /** Whether the database itself answered with this error, by its SQLSTATE; not for one that another error wraps. */
 export function isPostgresError(error: Error): boolean {
     return 'code' in error && typeof error.code === 'string' && SQLSTATE_PATTERN.test(error.code);
+}
+
+/** Whether the database refused the statement only because one before it failed in the same transaction. */
+export function isPostgresFailedTransactionRefusal(error: Error): boolean {
+    return 'code' in error && error.code === IN_FAILED_SQL_TRANSACTION;
 }
 
 /** Whether the database refused a value of the statement itself, which every repetition would send again. */

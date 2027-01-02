@@ -5,15 +5,17 @@ import type {
     GroupSnapshot
 } from '@shared/api/group-types.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import type { GroupFormationMutationOutcome } from '@shared/rtc/group-formation-metrics.ts';
-import { type AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
+import { writeTogetherInPSqlTransaction } from '../../../postgres/write-together-in-p-sql-transaction.ts';
+import { toAppInboxCommandAttempt, type AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
 import {
     computeAppInboxCompletion,
     validateAppInboxCompletion,
     type AppInboxCompletionComputed,
     type AppInboxCompletionInput
 } from '../../app-inbox/handler/app-inbox-completion-computation.ts';
-import type { AppInboxMutationTransactionWriter } from '../../app-inbox/handler/app-inbox-transaction-writer.ts';
+import type { AppInboxTransactionWriter } from '../../app-inbox/handler/app-inbox-transaction-writer.ts';
 import type { GroupFormationGroupMutationSink } from '../../observability/formation-metrics.ts';
 import { nowMs, recordRallarTiming, type RallarTimingSink } from '../../observability/timing.ts';
 import type { WsSessionGenerationLifecycleComputed } from '../../websocket/ws-session-generation-computation.ts';
@@ -35,13 +37,17 @@ import {
     isCommittableGroupMutation,
     type CommittableGroupMutationComputed
 } from '../mutation/is-committable-group-mutation.ts';
-import { toGroupMutationAttemptFacts } from '../mutation/to-group-mutation-attempt-facts.ts';
 import {
     readAndComputeGroupPresenceConnect,
     type GroupPresenceConnectOutcome,
     type InactiveGroupPresenceResult
 } from '../presence/group-presence-service.ts';
+import {
+    computeGroupJoinCompanions,
+    type GroupJoinCompanionComputed
+} from './compute-group-join-companions.ts';
 import { decodeGroupStateInboxAuthority } from './decode-group-state-inbox-authority.ts';
+import { GroupJoinCompanions } from './group-join-companions.ts';
 import {
     computeGroupStateInboxResult,
     isReceiptResultOperation,
@@ -52,6 +58,7 @@ import {
     type GroupStateInboxResultComputed,
     type GroupStateInboxResultReadConflict
 } from './group-state-inbox-result.ts';
+import { toGroupStateMutationCommand } from './to-group-state-mutation-command.ts';
 
 export interface GroupStateInboxResultReader {
     readEvent(ref: GroupRef, eventId: string): Promise<GroupEvent | undefined>;
@@ -77,9 +84,11 @@ export interface GroupStateInboxHandlerDependencies {
     readonly sessionGenerationLifecycle: WsSessionGenerationLifecycleService;
     readonly resultReader: GroupStateInboxResultReader;
     readonly transactionWriter: Pick<
-        AppInboxMutationTransactionWriter,
-        'readCompletionFacts' | 'writeComputedMutation'
+        AppInboxTransactionWriter,
+        'readCompletionFacts' | 'readEntryCompletionFacts' | 'writeComputedMutation'
     >;
+    readonly getAttemptsWaitingBehind: GroupJoinCompanions.Dependencies['getAttemptsWaitingBehind'];
+    readonly observeSnapshot: (snapshot: GroupSnapshot) => Promise<GroupSnapshot>;
     /** Present while the service is timed; a layout promotion attempt then reports as `group-topology-publication`. */
     readonly publicationTiming: GroupStateInboxTiming | undefined;
     readonly wakeQueue?: () => void;
@@ -103,6 +112,8 @@ interface CommitGroupStateMutationInput {
     readonly lifecycleGuard?: WsSessionGenerationLifecycleComputed;
     /** A layout promotion's timing line, recorded once its transaction committed. */
     readonly promotion?: PlannedLayoutPromotionAttempt;
+    /** Waiting joins of the same room, in the order they enter it after this command. */
+    readonly companions: readonly GroupJoinCompanionComputed[];
 }
 
 interface GroupStateInboxResultRead {
@@ -113,9 +124,11 @@ interface GroupStateInboxResultRead {
 
 export class GroupStateInboxHandler {
     private readonly dependencies: GroupStateInboxHandlerDependencies;
+    private readonly joinCompanions: GroupJoinCompanions;
 
     constructor(dependencies: GroupStateInboxHandlerDependencies) {
         this.dependencies = dependencies;
+        this.joinCompanions = new GroupJoinCompanions(dependencies);
     }
 
     /** The queued command carries the ingress its enqueue captured; every attempt reuses those facts. */
@@ -129,7 +142,11 @@ export class GroupStateInboxHandler {
         context: AppInboxMessageContext<GroupStateInboxDurableResult>,
         ingress: GroupMutationIngress
     ): Promise<GroupStateInboxDurableResult | InactiveGroupPresenceResult> {
-        const command = toAttemptCommand(context, ingress, this.dependencies.nowEpochMs());
+        const command = toGroupStateMutationCommand(
+            ingress,
+            toAppInboxCommandAttempt(context),
+            this.dependencies.nowEpochMs()
+        );
         if (command.command.operation === 'connectPresence') {
             return await this.writePresenceConnect(context, command);
         }
@@ -157,13 +174,36 @@ export class GroupStateInboxHandler {
             recordedEvent: resultRead.recordedEvent
         } as const;
         const result = computeGroupStateInboxResult(resultInput);
-        const durableResult = requireGroupStateInboxResult(result).durableResult;
+        const inboxResult = requireGroupStateInboxResult(result);
+        const durableResult = inboxResult.durableResult;
         const completionInput = this.readCompletionInput(context, durableResult);
         const completion = computeAppInboxCompletion(completionInput);
         this.assertMutationValid(command, resultRead.mutationRead, computed);
         this.assertInboxResultValid(resultInput, result);
         this.assertCompletionValid(completionInput, completion);
-        return await this.commitMutation({ context, command, computed, durableResult, completion, promotion });
+        const companions = await this.readAndComputeJoinCompanions(context, resultInput, inboxResult);
+        return await this.commitMutation({
+            context,
+            command,
+            computed,
+            durableResult,
+            completion,
+            promotion,
+            companions
+        });
+    }
+
+    private async readAndComputeJoinCompanions(
+        context: AppInboxMessageContext<GroupStateInboxDurableResult>,
+        { command, read, computed }: ComputeGroupStateInboxResultInput,
+        result: GroupStateInboxResultComputed
+    ): Promise<readonly GroupJoinCompanionComputed[]> {
+        if (command.command.operation !== 'joinGroup' || computed.outcome !== 'write' || result.kind !== 'group') {
+            return [];
+        }
+        const leader = { command, read, computed, snapshot: result.snapshot };
+        const waiting = await this.joinCompanions.read({ entry: context.entry, telemetry: context.attemptTelemetry });
+        return computeGroupJoinCompanions({ leader, waiting, mutationService: this.dependencies.mutationService });
     }
 
     private async writePresenceConnect(
@@ -196,7 +236,8 @@ export class GroupStateInboxHandler {
             computed,
             durableResult,
             completion,
-            lifecycleGuard: outcome.lifecycleGuard
+            lifecycleGuard: outcome.lifecycleGuard,
+            companions: []
         });
     }
 
@@ -236,33 +277,59 @@ export class GroupStateInboxHandler {
     private async commitMutation(
         input: CommitGroupStateMutationInput
     ): Promise<GroupStateInboxDurableResult> {
-        const durableResult = await this.dependencies.transactionWriter
-            .writeComputedMutation(
-                input.context,
-                input.completion,
-                async (transaction) => {
-                    if (input.lifecycleGuard) {
-                        await this.dependencies.sessionGenerationLifecycle.write(
-                            transaction,
-                            input.lifecycleGuard
-                        );
-                    }
-                    if (input.computed.outcome === 'write') {
-                        await this.dependencies.mutationService.write(transaction, input.computed);
-                    }
-                }
-            );
+        const { command, companions } = input;
+        try {
+            await this.writeMutationTransaction(input);
+        }
+        catch (error) {
+            throw this.joinCompanions.toRunningJoinError(toError(error), companions);
+        }
         this.dependencies.wakeQueue?.();
         if (input.promotion !== undefined) {
             this.recordPlannedLayoutPromotion(input.promotion);
         }
-        this.recordGroupMutation(
-            input.command,
-            input.computed.outcome === 'write'
-                ? 'write'
-                : 'noOp'
+        this.recordGroupMutation(command, input.computed.outcome === 'write' ? 'write' : 'noOp');
+        for (const companion of companions) {
+            this.recordGroupMutation(companion.command, 'write');
+            await this.dependencies.observeSnapshot(companion.snapshot);
+        }
+        return input.durableResult;
+    }
+
+    private async writeMutationTransaction(input: CommitGroupStateMutationInput): Promise<void> {
+        const { mutationService, sessionGenerationLifecycle, transactionWriter } = this.dependencies;
+        const companions = input.companions.map((companion) => ({
+            entry: companion.entry,
+            completion: this.computeCompanionCompletion(companion)
+        }));
+        await transactionWriter.writeComputedMutation(
+            input.context,
+            { ...input.completion, companions },
+            async (transaction) => {
+                if (input.lifecycleGuard) {
+                    await sessionGenerationLifecycle.write(transaction, input.lifecycleGuard);
+                }
+                if (input.computed.outcome === 'write') {
+                    await writeTogetherInPSqlTransaction(
+                        [input.computed, ...input.companions.map((companion) => companion.computed)],
+                        (computed) => mutationService.write(transaction, computed)
+                    );
+                }
+            }
         );
-        return durableResult;
+    }
+
+    private computeCompanionCompletion(
+        { entry, durableResult }: GroupJoinCompanionComputed
+    ): AppInboxCompletionComputed<GroupStateInboxDurableResult> {
+        const completionInput = {
+            ...this.dependencies.transactionWriter.readEntryCompletionFacts(entry),
+            durableResult,
+            status: EntityStatus.COMPLETED
+        } as const;
+        const completion = computeAppInboxCompletion<GroupStateInboxDurableResult>(completionInput);
+        this.assertCompletionValid(completionInput, completion);
+        return completion;
     }
 
     private readCompletionInput<Result>(
@@ -361,24 +428,6 @@ class GroupStateInboxResultReadConflictError extends Error {
         super(conflict.message);
         this.name = 'GroupStateInboxResultReadConflictError';
     }
-}
-
-function toAttemptCommand(
-    context: AppInboxMessageContext<GroupStateInboxDurableResult>,
-    ingress: GroupMutationIngress,
-    laneNowEpochMs: number
-): GroupStateMutationCommand {
-    return {
-        authorityProof: ingress.authorityProof,
-        descriptor: ingress.descriptor,
-        command: ingress.command,
-        facts: toGroupMutationAttemptFacts({
-            ingressFacts: ingress.facts,
-            attemptCount: context.entry.dequeueAudit.attempts,
-            laneNowEpochMs,
-            traceId: context.message.id.traceId
-        })
-    };
 }
 
 function toPlannedLayoutPromotionAttempt(
