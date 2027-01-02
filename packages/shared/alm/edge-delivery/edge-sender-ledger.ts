@@ -315,7 +315,7 @@ export class EdgeSenderLedger<Message> {
             return { copies: [], movedMsgIds: [], unconfirmed: [], expired: [] };
         }
         const passedOver = [...this.open.values()]
-            .filter((opened) => passOverEdgeStandstill(opened, this.policy.standstillMs, nowMs))
+            .filter((opened) => passOverEdgeStandstill(opened, this.policy.resendWait.maxMs, nowMs))
             .map(({ send }) => send.msgId);
         const ends = this.takeEnds(nowMs);
         const { copies, dueMsgIds } = this.takeResends(readRoomSessionIds, nowMs);

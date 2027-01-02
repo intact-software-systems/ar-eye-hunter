@@ -212,7 +212,8 @@ export class EdgeDelivery {
     }
 
     private resumeSend(send: EdgeSavedSend, nowMs: number): void {
-        const resumed = toEdgeResumedLedgerSend(send, this.dependencies.policy.sender.standstillMs, nowMs);
+        const { maxMs } = this.dependencies.policy.sender.resendWait;
+        const resumed = toEdgeResumedLedgerSend(send, maxMs, nowMs);
         this.sendCopy(this.sender.resumeSend(resumed, nowMs));
         this.saveOpenSend(resumed.msgId);
     }

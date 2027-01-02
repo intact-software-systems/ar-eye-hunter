@@ -11,20 +11,15 @@ export interface EdgeDeliveryPolicy {
 
 /** How long a copy waits for a recipient's confirmation before it goes again. */
 export interface EdgeResendWaitPolicy {
-    /** Before the page has measured a round trip to anybody, and the longest that misses alone make a wait. */
+    /** Before the page has measured a round trip to anybody. */
     readonly initialMs: number;
     readonly minMs: number;
-    /**
-     * The longest that measured round trips make it, as long as a message's time over RTC: a relay that is behind answers
-     * late, and with more copies meanwhile it would never catch up.
-     */
+    /** For a measured wait and for one that was doubled after a miss. */
     readonly maxMs: number;
 }
 
 export interface EdgeDeliverySenderPolicy {
     readonly resendWait: EdgeResendWaitPolicy;
-    /** A page that is later than this for a send stood still. Once it runs again, whoever did not confirm gets a copy after this at the latest. */
-    readonly standstillMs: number;
     /** A copy that the carrier refused goes again after this. */
     readonly refusedRetryMs: number;
     /** Recipients of one message whose copies fall due within this time of each other share one frame. */
@@ -58,8 +53,7 @@ const CONFIRMATION_HOLD_MS = 25;
 
 export const EDGE_DELIVERY_DEFAULT_POLICY: EdgeDeliveryPolicy = Object.freeze({
     sender: Object.freeze({
-        resendWait: Object.freeze({ initialMs: 2_000, minMs: 500, maxMs: 8_000 }),
-        standstillMs: 2_000,
+        resendWait: Object.freeze({ initialMs: 2_000, minMs: 500, maxMs: 2_000 }),
         refusedRetryMs: 250,
         shareResendMs: 50,
         confirmationHoldMs: CONFIRMATION_HOLD_MS,
