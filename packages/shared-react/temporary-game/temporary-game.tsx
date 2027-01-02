@@ -65,7 +65,6 @@ export interface GuestEntryProps extends GuestEntryOptions {
 
 export interface TemporaryGameProps<T> extends GuestEntryOptions {
     readonly decodeView: (value: ApiJsonValue) => T;
-    readonly received?: (view: T, action: object) => boolean;
     readonly children: (play: TemporaryGamePlay<T>) => ReactNode;
 }
 
@@ -264,16 +263,16 @@ interface GameViewProps<T> extends TemporaryGameProps<T> {
     readonly seat: TemporaryGameSeat;
 }
 
-function GameView<T>({ seat, decodeView, children, received }: GameViewProps<T>) {
+function GameView<T>({ seat, decodeView, children }: GameViewProps<T>) {
     const text = useContext(GameMessagesContext);
     const [state, publish] = useState<TemporaryGameObservation<T>>();
     const [feed, setFeed] = useState<TemporaryGameFeed<T>>();
     useEffect(() => {
-        const active = new TemporaryGameFeed({ seat, decodeView, publish, received });
+        const active = new TemporaryGameFeed({ seat, decodeView, publish });
         setFeed(active);
         active.start();
         return () => active.stop();
-    }, [seat, decodeView, received]);
+    }, [seat, decodeView]);
     return (
         <>
             {feed && state?.snapshot

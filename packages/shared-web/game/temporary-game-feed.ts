@@ -33,7 +33,6 @@ export interface TemporaryGameFeedOptions<T> {
     readonly seat: TemporaryGameSeat;
     readonly decodeView: (value: ApiJsonValue) => T;
     readonly publish: (observation: TemporaryGameObservation<T>) => void;
-    readonly received?: (view: T, action: object) => boolean;
 }
 
 /** One mounted guest session. A response can only replace the read that launched it. */
@@ -168,10 +167,6 @@ export class TemporaryGameFeed<T> {
         }
         this.snapshot = snapshot;
         this.reconnecting = false;
-        if (this.attempt && this.options.received?.(snapshot.view, this.attempt.action)) {
-            this.attempt = undefined;
-            this.error = undefined;
-        }
         this.publish();
     }
 

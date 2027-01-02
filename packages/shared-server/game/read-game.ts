@@ -1,6 +1,6 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
-import type { Group, GroupPresenceSession, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupPresenceSession, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { resolveRoomGuestSeat, type RoomGuestRequest } from '@shared/api/room-guests/room-guest-seat.ts';
 import type { RoomOwnedAppData } from '../app-data/room-owned-app-data.ts';
 import {
@@ -21,7 +21,6 @@ export interface GameReadDependencies {
         | 'readSnapshotWithAuthorityGuard'
         | 'readPresenceEntry'
         | 'readTemporaryGroupDeadline'
-        | 'readCourtDestinationAccess'
     >;
     readonly now: () => number;
 }
@@ -50,15 +49,16 @@ export async function readGame<State>(
     const guest = typeof requester === 'string' ? undefined : requester;
     // Every turn advances this guard. Capture it before the save so a concurrent turn invalidates the read.
     const group = await groups.readSnapshotWithAuthorityGuard(roomRef);
-    if (!group || !isSameGroupRef(group.snapshot.group, roomRef)) {
+    if (!group?.snapshot.group.temporaryPlayerRoom || !isSameGroupRef(group.snapshot.group, roomRef)) {
         return undefined;
     }
-    const access = await readGameAccess(dependencies, {
+    const roomDeadline = await groups.readTemporaryGroupDeadline({
         group: group.snapshot.group,
+        now: now(),
         expectedRevision: group.authorityGuard.entry.revision,
-        requester
+        event: undefined
     });
-    if (!access) {
+    if (roomDeadline === null) {
         return undefined;
     }
     const save = await readGameSave(data, roomRef, binding);
@@ -68,14 +68,13 @@ export async function readGame<State>(
     const snapshot = { ...group.snapshot, activeSessions };
     const at = now();
     // The first return window can end while players keep the room alive. Redeliver the sole timer signal.
-    if (requester === 'deadline' && at >= access.deadline) {
+    if (requester === 'deadline' && at >= roomDeadline) {
         throw new RuntimeStateWriteConflictError();
     }
-    if (at >= access.deadline || guest && !canView(guest, snapshot, at)) {
+    if (at >= roomDeadline || guest && !canView(guest, snapshot, at)) {
         return undefined;
     }
-    const observations = [...access.observations, ...presence.map((row) => row.observation)];
-    const guard = computeObservedGroupAuthority({ group, observations });
+    const guard = computeObservedGroupAuthority({ group, observations: presence.map((row) => row.observation) });
     return {
         turn: {
             state,
@@ -87,7 +86,7 @@ export async function readGame<State>(
         save,
         guard,
         deadline: Math.min(
-            access.deadline,
+            roomDeadline,
             ...activeSessions.filter((row) => row.expiresAtEpochMs > at).map((row) => row.expiresAtEpochMs)
         )
     };
@@ -100,35 +99,6 @@ async function readGameSave(data: RoomOwnedAppData, roomRef: GroupRef, binding: 
         throw new TypeError('Game store unavailable');
     }
     return save;
-}
-
-interface GameAccessRequest {
-    readonly group: Group;
-    readonly expectedRevision: number;
-    readonly requester: GameRequester;
-}
-
-async function readGameAccess(
-    dependencies: GameReadDependencies,
-    { group, expectedRevision, requester }: GameAccessRequest
-) {
-    const { groups, now } = dependencies;
-    if (group.eventRoom) {
-        if (!group.eventRoom.destination) {
-            return null;
-        }
-        return groups.readCourtDestinationAccess(group, now(), requester);
-    }
-    if (!group.temporaryPlayerRoom) {
-        return null;
-    }
-    const deadline = await groups.readTemporaryGroupDeadline({
-        group,
-        now: now(),
-        expectedRevision,
-        event: undefined
-    });
-    return deadline === null ? null : { deadline, observations: [] };
 }
 
 interface ObservedPresence {
@@ -156,7 +126,7 @@ async function readPresence(
 }
 
 export function canView(guest: RoomGuestRequest, snapshot: GroupSnapshot, now: number): boolean {
-    return (!guest.seatBinding || guest.seatBinding === 'court' && !!snapshot.group.eventRoom?.destination) &&
+    return !guest.seatBinding &&
         resolveRoomGuestSeat(guest, snapshot, now) === 'room' &&
         snapshot.activeSessions.some((session) =>
             session.sessionId === guest.sessionId && session.principalId === guest.clientId

@@ -167,17 +167,6 @@ export class TemporaryGameService<State> {
         ) {
             throw new RuntimeStateWriteConflictError();
         }
-        if (current.snapshot.group.eventRoom?.destination) {
-            const access = await this.dependencies.groups.readCourtDestinationAccess(
-                current.snapshot.group,
-                now,
-                guest
-            );
-            const delivered = this.dependencies.now();
-            if (!access || delivered >= Math.min(access.deadline, observation.deadline)) {
-                throw authorizationDenied('This event assignment has ended.');
-            }
-        }
         return { revision: observation.turn.revision, view: this.game.view(observation.turn) };
     }
 

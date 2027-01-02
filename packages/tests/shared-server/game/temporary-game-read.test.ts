@@ -62,8 +62,7 @@ function createGameOvertakenBy(changed: GroupSnapshot) {
             };
             return { value: { entry, value }, expiredEntry: undefined };
         },
-        readTemporaryGroupDeadline: async () => 9000,
-        readCourtDestinationAccess: async () => null
+        readTemporaryGroupDeadline: async () => 9000
     };
     const binding = { applicationId: 'cards', workspaceId: 'default', namespace: 'cards', storeName: 'hearts' };
     const data = new RoomOwnedAppData({
