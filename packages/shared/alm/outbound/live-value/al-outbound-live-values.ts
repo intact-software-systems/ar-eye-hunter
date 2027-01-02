@@ -3,6 +3,7 @@ import { decodeALControlMessage } from '../../../al-contracts/al-control.ts';
 import { toALMessageEnvelopeBytes } from '../../../al-contracts/al-message-resource-limits.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { toALMessageCreatedAtMs } from '../../../al-contracts/expiry/to-al-message-created-at-ms.ts';
+import { isALDirectLiveValue } from '../../../al-contracts/publication/is-al-direct-live-value.ts';
 import { LatestRepository } from '../../../cache/LatestRepository.ts';
 import type { Timers } from '../../../resilience/timers.ts';
 import { toError } from '../../../resilience/to-error.ts';
@@ -65,6 +66,12 @@ export namespace ALOutboundLiveValues {
         toHopPeerId(prepared: TPrepared): string;
     }
 
+    /** How a batch plans its live values and enqueues its other messages. */
+    export interface Batch<TPrepared> {
+        readonly planLiveValue: (msg: ALMessage) => ALOutboundDispatchPlan<TPrepared>;
+        readonly enqueueOthers: (others: readonly ALMessage[]) => Promise<readonly ALOutboundEnqueueResult[]>;
+    }
+
     export interface Dependencies<TPrepared>
         extends
             Carrier<TPrepared>,
@@ -120,6 +127,20 @@ export class ALOutboundLiveValues<TPrepared> {
             this.ownMsgIds.delete(msgId);
         }
         return result;
+    }
+
+    /** Sends the live values of a batch and gives the rest to `enqueueOthers`; results keep input order. */
+    async sendOwnAmong(
+        msgs: readonly ALMessage[],
+        { planLiveValue, enqueueOthers }: ALOutboundLiveValues.Batch<TPrepared>
+    ): Promise<readonly ALOutboundEnqueueResult[]> {
+        const sending = Promise.all(
+            msgs.filter(isALDirectLiveValue).map(async (msg) => await this.sendOwn(msg, () => planLiveValue(msg)))
+        );
+        const others = msgs.filter((msg) => !isALDirectLiveValue(msg));
+        const queued = (others.length === 0 ? [] : await enqueueOthers(others)).values();
+        const sent = (await sending).values();
+        return msgs.map((msg) => (isALDirectLiveValue(msg) ? sent : queued).next().value!);
     }
 
     /** Answers once each copy was offered to its channel. */

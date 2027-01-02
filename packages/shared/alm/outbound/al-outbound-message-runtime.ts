@@ -1022,7 +1022,10 @@ export class ALOutboundMessageRuntime<TPrepared> {
             return msgs.map((msg) => ALOutboundMessageRuntime.toDisposedEnqueueResult(msg));
         }
         if (this.liveValues !== undefined && msgs.some(isALDirectLiveValue)) {
-            return await this.enqueueAllWithLiveValues(msgs, this.liveValues, fallbackCarrier);
+            return await this.liveValues.sendOwnAmong(msgs, {
+                planLiveValue: (msg) => this.sendPlanner.planLiveValue(msg, fallbackCarrier),
+                enqueueOthers: async (others) => await this.enqueueAllIfAbsent(others, fallbackCarrier)
+            });
         }
         const planned = msgs.map((msg) => {
             const { lane, planner } = this.sendPlanner.planAdmission(msg, fallbackCarrier);
@@ -1056,22 +1059,6 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return planned.map(({ dispatch }) =>
             ALOutboundMessageRuntime.toEnqueueResult(computed.get(dispatch)!, dispatch.msg)
         );
-    }
-
-    private async enqueueAllWithLiveValues(
-        msgs: readonly ALMessage[],
-        liveValues: ALOutboundLiveValues<TPrepared>,
-        fallbackCarrier: 'ws' | null
-    ): Promise<readonly ALOutboundEnqueueResult[]> {
-        const sending = Promise.all(
-            msgs.filter(isALDirectLiveValue).map(async (msg) =>
-                await liveValues.sendOwn(msg, () => this.sendPlanner.planLiveValue(msg, fallbackCarrier))
-            )
-        );
-        const others = msgs.filter((msg) => !isALDirectLiveValue(msg));
-        const queued = (others.length === 0 ? [] : await this.enqueueAllIfAbsent(others, fallbackCarrier)).values();
-        const sent = (await sending).values();
-        return msgs.map((msg) => (isALDirectLiveValue(msg) ? sent : queued).next().value!);
     }
 
     /** The source decides trust: only the trusted server of a WS client speaks for a relay it does not name. */
