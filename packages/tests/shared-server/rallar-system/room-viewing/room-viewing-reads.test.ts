@@ -21,8 +21,8 @@ afterEach(async () => {
 });
 
 /** The lines that the server writes to its error log from now on. */
-function recordErrorLog(): unknown[][] {
-    const lines: unknown[][] = [];
+function recordErrorLog(): object[] {
+    const lines: object[] = [];
     vi.spyOn(console, 'error').mockImplementation((...line) => void lines.push(line));
     return lines;
 }

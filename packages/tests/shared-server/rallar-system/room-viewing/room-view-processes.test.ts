@@ -187,15 +187,19 @@ it('goes on at one process when the link to the other is down', async () => {
 
 it('reads the room once a second for the views and once for all viewers, and nothing for a viewer more', async () => {
     const { first } = processes;
-    const reads = vi.spyOn(room.groups, 'readSnapshotWithAuthorityGuard');
+    const readRooms: string[] = [];
+    const { readSnapshotWithAuthorityGuard } = room.groups;
+    vi.spyOn(room.groups, 'readSnapshotWithAuthorityGuard').mockImplementation((roomRef, ...rest) => {
+        readRooms.push(roomRef.groupId);
+        return readSnapshotWithAuthorityGuard.call(room.groups, roomRef, ...rest);
+    });
     await Promise.all([first.send('ada', { n: 1 }), first.send('ada', { n: 2 }), first.send('ben', { n: 3 })]);
     await first.send('ada', { n: 4 });
-    expect(reads).toHaveBeenCalledTimes(1);
+    expect(readRooms).toEqual([PLAYERS_ROOM.groupId]);
     const viewers = Array.from({ length: 50 }, () => first.watch('viewing-1'));
-    await processes.until(() => reads.mock.calls.length > 1);
+    await processes.until(() => readRooms.length > 1);
     await processes.advance(5_000);
     await first.send('ada', { n: 5 });
     await vi.waitUntil(() => viewers.every(({ frames }) => frames.length > 0));
-    expect(reads).toHaveBeenCalledTimes(3);
-    expect(reads.mock.calls.every(([roomRef]) => roomRef.groupId === PLAYERS_ROOM.groupId)).toBe(true);
+    expect(readRooms).toEqual(Array.from({ length: 3 }, () => PLAYERS_ROOM.groupId));
 });
