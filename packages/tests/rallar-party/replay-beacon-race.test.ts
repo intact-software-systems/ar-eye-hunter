@@ -110,6 +110,20 @@ it('goes on without an absent player ten seconds after each cutoff and gives tha
     expect(race.replay()).toEqual(over);
 });
 
+it.each([1, 5])('gives the same race for every order in which the scores of heat %i land', (heat) => {
+    const counts = [8, 9, 3];
+    const races = [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]].map((seats) => {
+        const { moves } = playWholeRace(counts);
+        const race = new RaceList(3);
+        race.moves.push(...moves.slice(0, (heat - 1) * 4));
+        const { closes } = race.replay().heat;
+        seats.forEach((seat, index) => race.add(seat, closes + index, { kind: 'score', heat, count: counts[seat - 1] }));
+        return race.replay();
+    });
+    expect(races[0]).toMatchObject({ heat: { heat, closed: true, counts }, isOver: heat === 5 });
+    races.forEach((race) => expect(race).toEqual(races[0]));
+});
+
 it('does not count a score that arrives after the heat was ended', () => {
     const race = new RaceList(2);
     race.score(1, firstCutoff, [4]);

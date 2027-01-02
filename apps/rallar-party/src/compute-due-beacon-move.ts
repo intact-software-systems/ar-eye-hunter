@@ -1,5 +1,4 @@
 import { beaconHeatCount } from '../beacon-course.ts';
-import { computeSeatTurn } from './compute-seat-turn.ts';
 import type { BeaconRaceMove, BeaconRaceReplay } from './replay-beacon-race.ts';
 import type { DueMove } from './use-due-move.ts';
 
@@ -21,8 +20,9 @@ export function computeDueBeaconMove(
     if (heat.missingSeats.includes(seat)) {
         return {
             move: { kind: 'score', heat: heat.heat, count } satisfies BeaconRaceMove,
-            sendsAt: computeSeatTurn({ from: heat.closes, awaitedSeats: heat.missingSeats, seat }),
-            landsAnywhere: false
+            sendsAt: heat.closes,
+            // Scores of other seats in front of it change nothing, so every page can send at once.
+            landsAnywhere: true
         };
     }
     return heat.heat === beaconHeatCount

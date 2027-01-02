@@ -80,7 +80,7 @@ export interface BeaconPageOptions {
 /** One open page of a race, with the list as the test gives it. The page's moves wait for the test's answer. */
 export class BeaconPage {
     readonly container = document.createElement('div');
-    readonly played: { readonly value: ApiJsonValue; readonly atEpochMs: number; }[] = [];
+    readonly played: { readonly value: ApiJsonValue; readonly atEpochMs: number; readonly landsAnywhere: boolean; }[] = [];
     /** What the player asked the match for. */
     readonly asked: ('start' | 'play-again')[] = [];
     private readonly root = createRoot(this.container);
@@ -168,8 +168,8 @@ export class BeaconPage {
         this.container.remove();
     }
 
-    private send(value: ApiJsonValue): void {
-        this.played.push({ value, atEpochMs: this.browser.now() });
+    private send(value: ApiJsonValue, landsAnywhere: boolean): void {
+        this.played.push({ value, atEpochMs: this.browser.now(), landsAnywhere });
         this.view = { ...this.view, ownMove: 'sending', refusal: null };
         this.render();
     }
@@ -202,8 +202,8 @@ export class BeaconPage {
                 share: null,
                 ...this.view
             },
-            play: (value: ApiJsonValue) => this.send(value),
-            playAnywhere: (value: ApiJsonValue) => this.send(value),
+            play: (value: ApiJsonValue) => this.send(value, false),
+            playAnywhere: (value: ApiJsonValue) => this.send(value, true),
             deal: () => {},
             pass: () => {},
             start: () => this.asked.push('start'),

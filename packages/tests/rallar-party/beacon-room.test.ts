@@ -120,13 +120,13 @@ describe('a heat', () => {
 });
 
 describe('the score of a heat', () => {
-    it('goes out once, after the cutoff and in the turn of the seat', async () => {
+    it('goes out once, right after the cutoff', async () => {
         const racer = open({ seat: 2 });
         await waitUntil(openedAtEpochMs + 11_000);
         racer.typeWords(3);
-        await waitUntil(firstCutoff + 1_390);
+        await waitUntil(firstCutoff - 10);
         expect(racer.played).toEqual([]);
-        await waitUntil(firstCutoff + 1_460);
+        await waitUntil(firstCutoff + 60);
         expect(racer.played.map(({ value }) => value)).toEqual([{ kind: 'score', heat: 1, count: 3 }]);
         await wait(5_000);
         expect(racer.played).toHaveLength(1);
@@ -136,14 +136,18 @@ describe('the score of a heat', () => {
         expect(race.replay().heat.counts).toEqual([null, 3]);
     });
 
-    it('goes out at once when every seat before it is heard', async () => {
-        const racer = open({ seat: 2 });
-        await waitUntil(firstCutoff + 300);
-        expect(racer.played).toEqual([]);
-        race.score(1, browser.now(), [9]);
-        racer.show();
-        await wait(0);
-        expect(racer.played).toHaveLength(1);
+    it('goes out from every seat at the same moment and counts wherever it lands', async () => {
+        race = new RaceList(6);
+        const racers = [1, 2, 3, 4, 5, 6].map((seat) => open({ seat }));
+        await waitUntil(firstCutoff + 60);
+        expect(racers.map(({ played }) => played.map(({ landsAnywhere }) => landsAnywhere))).toEqual(
+            racers.map(() => [true])
+        );
+        racers.toReversed().forEach((racer) => racer.accept());
+        expect(race.replay().heat).toMatchObject({ closed: true, counts: [0, 0, 0, 0, 0, 0] });
+        racers.forEach((racer) => racer.show());
+        await wait(5_000);
+        expect(racers.map(({ played }) => played.length)).toEqual([1, 1, 1, 1, 1, 1]);
     });
 
     it('goes out from all others well before a heat can end without it, although the first seat stays away', async () => {
