@@ -37,9 +37,7 @@ export function localEnvironment(table?: { readonly origin: string; readonly por
                         launchUrl: launch + '/',
                         returnUrl: host + '/',
                         protocol,
-                        authority: applicationId,
-                        namespace,
-                        storeName,
+                        result: { from: 'room-save', authority: applicationId, namespace, storeName },
                         capacity: publicDescription.capacity
                     }]
                 }

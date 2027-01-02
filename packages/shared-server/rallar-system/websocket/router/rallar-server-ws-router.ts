@@ -1,6 +1,5 @@
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
-import { resolveALAdmittedRoomAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { isALUnicastAddressedTo } from '@shared/al-contracts/is-al-unicast-addressed-to.ts';
 import { readALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
@@ -42,12 +41,16 @@ import {
     toRallarServerWsTopicMetadata
 } from './decode-rallar-server-ws-ingress.ts';
 import { deliverRallarServerWsFastMessage } from './deliver-rallar-server-ws-fast-message.ts';
+import { isRallarServerWsDirectLiveValue } from './is-rallar-server-ws-direct-live-value.ts';
 import {
     assertRallarServerWsPublishInput,
     publishRallarServerWsMessage,
     type RallarServerWsPublication
 } from './publish-rallar-server-ws-message.ts';
-import { toRallarServerWsClientDeliveryPeerIds } from './rallar-server-ws-publication-audience.ts';
+import {
+    toRallarServerWsAdmission,
+    toRallarServerWsClientDeliveryPeerIds
+} from './rallar-server-ws-publication-audience.ts';
 import type {
     RallarServerWsBroadcastOptions,
     RallarServerWsListener,
@@ -369,7 +372,20 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected a fast message on a topic or type of the platform: ${message.route.topicId}`
             }
             : this.decodeIngress(message).left;
-        return rejection === undefined ? { authorized: true } : this.toRefusedAuthorization(rejection);
+        return this.toDirectAuthorization(rejection);
+    }
+
+    private toDirectAuthorization(rejection: RallarServerWsRouter.Rejection | undefined): WsServerInboundAuthorization {
+        return rejection === undefined
+            ? { authorized: true, isPassedOnDirectly: true }
+            : this.toRefusedAuthorization(rejection);
+    }
+
+    private isDirectLiveValue(message: ALMessage): boolean {
+        return isRallarServerWsDirectLiveValue(message, this.registry, {
+            declarations: this.topicDeclarations,
+            serverPeerId: this.serverPeerId
+        });
     }
 
     private toRefusedAuthorization(rejection: RallarServerWsRouter.Rejection): WsServerInboundAuthorization {
@@ -404,6 +420,9 @@ export class RallarServerWsRouter {
                 sendNack: this.sendNacks
             };
         }
+        if (this.isDirectLiveValue(message)) {
+            return this.toDirectAuthorization(this.decodeIngress(message).left);
+        }
         const admitted = await this.readAuthorizedIngress({
             message,
             groupRecipientPeerIds: undefined,
@@ -413,17 +432,7 @@ export class RallarServerWsRouter {
         if (admitted.left) {
             return this.toRefusedAuthorization(admitted.left);
         }
-        const audience = admitted.right!.audience;
-        return audience === undefined ? { authorized: true } : {
-            authorized: true,
-            roomAudience: {
-                recipientPeerIds: resolveALAdmittedRoomAudience(
-                    message,
-                    audience.sessions.map((session) => session.sessionId)
-                ),
-                snapshotVersion: audience.snapshotVersion
-            }
-        };
+        return toRallarServerWsAdmission(message, admitted.right!.audience);
     }
 
     private async readAuthorizedIngress(

@@ -19,6 +19,7 @@ export interface ApiV1ConfigurationSecrets {
     readonly nearby: string | undefined;
     readonly webPushVapid: string | undefined;
     readonly meteredApiKey: string | undefined;
+    readonly cloudflareTurnApiToken: string | undefined;
 }
 
 const SECRET_ENVIRONMENT_NAME_BY_KEY = {
@@ -28,7 +29,8 @@ const SECRET_ENVIRONMENT_NAME_BY_KEY = {
     databaseUrl: 'DATABASE_URL',
     nearby: 'RALLAR_NEARBY_JSON',
     webPushVapid: 'RALLAR_WEB_PUSH_VAPID_JSON',
-    meteredApiKey: 'METERED_API_KEY'
+    meteredApiKey: 'METERED_API_KEY',
+    cloudflareTurnApiToken: 'CLOUDFLARE_TURN_API_TOKEN'
 } as const;
 
 const SECRET_PATH_BY_KEY = {
@@ -38,7 +40,8 @@ const SECRET_PATH_BY_KEY = {
     databaseUrl: 'database.url',
     nearby: 'nearby',
     webPushVapid: 'webPush',
-    meteredApiKey: 'ice.apiKey'
+    meteredApiKey: 'ice.apiKey',
+    cloudflareTurnApiToken: 'ice.apiToken'
 } as const;
 
 export function readApiV1ConfigurationSecrets(
@@ -59,7 +62,8 @@ export function readApiV1ConfigurationSecrets(
             databaseUrl: undefined,
             nearby: undefined,
             webPushVapid: undefined,
-            meteredApiKey: undefined
+            meteredApiKey: undefined,
+            cloudflareTurnApiToken: undefined
         };
     }
     for (const key of Object.keys(source)) {
@@ -88,7 +92,8 @@ export function readApiV1ConfigurationSecrets(
         databaseUrl: decoder.optionalSecret('databaseUrl', source.databaseUrl),
         nearby: decoder.optionalSecret('nearby', source.nearby),
         webPushVapid: decoder.optionalSecret('webPushVapid', source.webPushVapid),
-        meteredApiKey: decoder.optionalSecret('meteredApiKey', source.meteredApiKey)
+        meteredApiKey: decoder.optionalSecret('meteredApiKey', source.meteredApiKey),
+        cloudflareTurnApiToken: decoder.optionalSecret('cloudflareTurnApiToken', source.cloudflareTurnApiToken)
     };
 }
 

@@ -1,4 +1,6 @@
+import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { parseALWireText } from '../al-contracts/wire-form/parse-al-wire-text.ts';
+import { toALWireText } from '../al-contracts/wire-form/to-al-wire-text.ts';
 import type { ApiJsonValue } from '../api/api-json-value.ts';
 import { validateJsonMessageSize } from '../api/json-message-validation.ts';
 import { createDefaultTimers, type Timers } from '../resilience/timers.ts';
@@ -340,6 +342,10 @@ export class QRtcDataChannel {
         return this.sendRaw(JSON.stringify(data), options);
     }
 
+    sendMessage(message: ALMessage, options: RtcDataChannelSendOptions = {}): RtcDataChannelSendResult {
+        return this.sendFrame(toALWireText(message), JSON.stringify(message), options);
+    }
+
     sendBinary(
         data: ArrayBuffer | ArrayBufferView<ArrayBuffer>,
         options: RtcDataChannelSendOptions = {}
@@ -350,6 +356,15 @@ export class QRtcDataChannel {
     sendRaw(
         data: RtcDataChannelPayload,
         options: RtcDataChannelSendOptions = {}
+    ): RtcDataChannelSendResult {
+        return this.sendFrame(data, data, options);
+    }
+
+    /** A scripted fault reads, and can rewrite, a message's JSON text. */
+    private sendFrame(
+        frame: RtcDataChannelPayload,
+        faultText: RtcDataChannelPayload,
+        options: RtcDataChannelSendOptions
     ): RtcDataChannelSendResult {
         const initialRejection = this.readSendRejection(options);
         if (initialRejection) {
@@ -366,11 +381,11 @@ export class QRtcDataChannel {
             return this.recordSendResult('closed', 'Data channel not open', options.key);
         }
 
-        const faulted = this.resolveFaultedSend(data, options);
+        const faulted = this.resolveFaultedSend(faultText, options);
         if (faulted.kind === 'reject') {
             return faulted.result;
         }
-        const sent = faulted.kind === 'send-rewritten' ? faulted.data : data;
+        const sent = faulted.kind === 'send-rewritten' ? faulted.data : frame;
 
         this.flushQueuedSends();
 

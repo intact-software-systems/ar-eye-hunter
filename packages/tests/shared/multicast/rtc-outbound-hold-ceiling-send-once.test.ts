@@ -29,6 +29,7 @@ import { createPassThroughTransportFaultPort } from '@shared/transport-faults/tr
 import { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     createOutboundRuntimeWithWorkTask,
     OUTBOUND_LEASE_RECOVERY_BOUND_MS,
@@ -86,7 +87,7 @@ describe('RTC outbound batch held past the work loop hold ceiling', () => {
         await runOutboundWorkTask(manager);
         await vi.advanceTimersByTimeAsync(1_000);
 
-        const submittedMsgIds = native.sent.map((data) => JSON.parse(String(data)).id.msgId as string);
+        const submittedMsgIds = native.sent.map((data) => decodeSentALMessage(String(data)).id.msgId as string);
         expect(submittedMsgIds.filter((msgId) => msgId === first.id.msgId)).toHaveLength(1);
     });
 });

@@ -152,6 +152,19 @@ export function decodeViewResync(value: unknown): ViewResync {
     return { version: 1 };
 }
 
+/** Validates both the payload and that the frame is the server's general call to every page. */
+export function decodeViewResyncMessage(message: ALMessage): ViewResync {
+    if (message.route.topicId !== AppTopics.viewResync || message.payload.typeId !== AppTopics.viewResync) {
+        throw new TypeError('View resync topic and type differ');
+    }
+    const targets = requireRecord(message.targets, 'View resync targets');
+    requireExactKeys(targets, ['mode', 'scope'], 'View resync targets');
+    if (targets.mode !== 'broadcast' || targets.scope !== 'all') {
+        throw new TypeError('View resync differs from its general target');
+    }
+    return decodeViewResync(JSON.parse(message.payload.resource));
+}
+
 /** Either half naming the topic routes the envelope to the view owner, whose decoder then requires both. */
 export function hasViewInvalidatedTopic(message: ALMessage): boolean {
     return message.route.topicId === AppTopics.viewInvalidated || message.payload.typeId === AppTopics.viewInvalidated;

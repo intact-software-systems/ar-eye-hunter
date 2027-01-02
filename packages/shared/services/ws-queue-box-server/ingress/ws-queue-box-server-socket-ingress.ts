@@ -83,9 +83,9 @@ export namespace WsQueueBoxServerSocketIngress {
  * let through, and an attached receipt observer records the decision the sender is answered with. A gate's refusal is
  * answered at once with the `capacity` rejection and one `overloaded` NACK attempt: nothing is stored, delivered or
  * receipted for it. A frame refused past the connection's read allowance is not decoded, so no NACK can name its message.
- * Three kinds of message skip the inbound runtime past the authority: a receiver's `none-kept` NACK, which has a rate of
+ * Four kinds of message skip the inbound runtime past the authority: a receiver's `none-kept` NACK, which has a rate of
  * its own in place of the sender gate and of which each origin it names is handed its part or nothing, a message sent as fast,
- * and one whose topic has a direct callback.
+ * a live value the authority passes on directly, and a message whose topic has a direct callback.
  */
 export class WsQueueBoxServerSocketIngress {
     readonly #serverPeerId: string;
@@ -340,12 +340,14 @@ export class WsQueueBoxServerSocketIngress {
     ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
         const { message, fromPeerId, authorization, proof } = input;
         const scope = { applicationId: proof.scope.applicationId, workspaceId: proof.scope.workspaceId };
-        const direct = this.#directCallbacks.read(message);
+        // Whatever its topic: both kinds are delivered now or lost.
+        const isFast = isALFastMessage(message) || authorization.isPassedOnDirectly === true;
+        const direct = isFast ? this.#directCallbacks.getFast() : this.#directCallbacks.getTopic(message.route.topicId);
         if (direct !== undefined) {
             await direct.onMessage(message, scope);
             return Either.ofRight({ kind: 'admitted' });
         }
-        if (isALFastMessage(message)) {
+        if (isFast) {
             return Either.ofLeft({ code: 'unsupported', message: 'This server delivers no fast message' });
         }
         const admitted = await this.#inboundRuntime.admitIncomingMessage(message, {

@@ -62,6 +62,7 @@ import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { advanceSettlingWebCrypto, advanceUntil } from '../../shared/advance-until.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import {
     toSlowlySignedReceiptProofs
 } from '../../shared/alm/inbound-runtime-test-fixture.ts';
@@ -549,7 +550,7 @@ describe('cross-carrier receipts', () => {
             await returnReceiptToOrigin(loop, 'complete');
 
             expect(loop.receivers.c.delivered).toEqual(['{"beforeStart":2}']);
-            expect(loop.server.sockets.c.sent.some((frame) => decodePersistedALMessage(frame).id.msgId === loop.origin.handle.msgId)).toBe(false);
+            expect(loop.server.sockets.c.sent.some((frame) => decodeSentALMessage(frame).id.msgId === loop.origin.handle.msgId)).toBe(false);
             expect(loop.origin.handle.lifecycle()).toMatchObject({
                 state: 'acknowledged',
                 evidence: { expectedRecipientPeerIds: ['b'], confirmedRecipientPeerIds: ['b'], outsideAudienceRecipientPeerIds: [] }
@@ -634,11 +635,11 @@ describe('cross-carrier receipts', () => {
         await deliverOriginalRtcMessage(loop);
         await reloadReceiver(loop, 'b');
         await handOverToServer(loop);
-        const isCopy = (frame: string) => decodePersistedALMessage(frame).id.msgId === loop.origin.handle.msgId;
+        const isCopy = (frame: string) => decodeSentALMessage(frame).id.msgId === loop.origin.handle.msgId;
         for (const peerId of ['b', 'c'] as const) {
             const receiver = loop.receivers[peerId];
             await loop.clock.advanceUntil(() => loop.server.sockets[peerId].sent.some(isCopy));
-            await receiver.ws.acceptIncomingMessage(decodePersistedALMessage(loop.server.sockets[peerId].sent.find(isCopy)!));
+            await receiver.ws.acceptIncomingMessage(decodeSentALMessage(loop.server.sockets[peerId].sent.find(isCopy)!));
             await loop.clock.advanceUntil(() => readSubmittedAcks(receiver).length > 0);
             await returnAckToServer(loop, peerId, readSubmittedAck(receiver, peerId));
         }
@@ -677,10 +678,10 @@ describe('cross-carrier receipts', () => {
         await deliverOriginalRtcMessage(loop);
         setNewStay(loop, 'b');
         const submitted = await handOverToServer(loop);
-        const isCopy = (frame: string) => decodePersistedALMessage(frame).id.msgId === submitted.id.msgId;
+        const isCopy = (frame: string) => decodeSentALMessage(frame).id.msgId === submitted.id.msgId;
         await loop.clock.advanceUntil(() => loop.server.sockets.c.sent.some(isCopy));
         await returnReceiptToOrigin(loop, 'admitted');
-        await loop.receivers.c.ws.acceptIncomingMessage(decodePersistedALMessage(loop.server.sockets.c.sent.find(isCopy)!));
+        await loop.receivers.c.ws.acceptIncomingMessage(decodeSentALMessage(loop.server.sockets.c.sent.find(isCopy)!));
         await loop.clock.advanceUntil(() => readSubmittedAcks(loop.receivers.c).length > 0);
         await returnAckToServer(loop, 'c', readSubmittedAck(loop.receivers.c, 'c'));
         await loop.clock.advanceBy(loop.origin.delivery.message.constraints!.expiresAtMs! - Date.now());
@@ -701,9 +702,9 @@ describe('cross-carrier receipts', () => {
         await deliverOriginalRtcMessage(loop);
         loop.server.disconnect('c');
         const submitted = await handOverToServer(loop);
-        const isCopy = (frame: string) => decodePersistedALMessage(frame).id.msgId === submitted.id.msgId;
+        const isCopy = (frame: string) => decodeSentALMessage(frame).id.msgId === submitted.id.msgId;
         await loop.clock.advanceUntil(() => loop.server.sockets.b.sent.some(isCopy));
-        await loop.receivers.b.ws.acceptIncomingMessage(decodePersistedALMessage(loop.server.sockets.b.sent.find(isCopy)!));
+        await loop.receivers.b.ws.acceptIncomingMessage(decodeSentALMessage(loop.server.sockets.b.sent.find(isCopy)!));
         await loop.clock.advanceBy(100);
         await returnAckToServer(loop, 'b', readSubmittedAck(loop.receivers.b, 'b'));
         await loop.clock.advanceBy(100);
@@ -775,8 +776,8 @@ describe('cross-carrier receipts', () => {
         await loop.clock.advanceUntil(() => loop.receivers.b.rtcControls.length > 0);
         await loop.origin.rtc.manager.acceptControlMessage(loop.receivers.b.rtcControls[0]!);
         await exhaustRtcAndAdmitWsFallback(loop);
-        const frame = loop.server.sockets.c.sent.find((sent) => decodePersistedALMessage(sent).id.msgId === loop.origin.handle.msgId)!;
-        expect((await c.ws.acceptIncomingMessage(decodePersistedALMessage(frame))).left).toBeUndefined();
+        const frame = loop.server.sockets.c.sent.find((sent) => decodeSentALMessage(sent).id.msgId === loop.origin.handle.msgId)!;
+        expect((await c.ws.acceptIncomingMessage(decodeSentALMessage(frame))).left).toBeUndefined();
         await loop.clock.advanceBy(1_000);
 
         expect(c.delivered).toEqual(['{"start":true}']);
@@ -1290,7 +1291,7 @@ async function deliverOrdered(loop: ReceiptLoop, route: OrderedRoute, seq: numbe
     }
     for (const peerId of recipients) {
         const readCopy = () =>
-            (route === 'ws' ? loop.server.sockets[peerId].sent.map(decodePersistedALMessage) : loop.origin.rtc.channels[peerId]!.sent)
+            (route === 'ws' ? loop.server.sockets[peerId].sent.map(decodeSentALMessage) : loop.origin.rtc.channels[peerId]!.sent)
                 .find((message) => message.ordering?.seq === seq);
         await loop.clock.advanceUntil(() => readCopy() !== undefined);
         const { rtc, ws } = loop.receivers[peerId];
@@ -1304,7 +1305,7 @@ async function deliverOrdered(loop: ReceiptLoop, route: OrderedRoute, seq: numbe
 
 /** The server receives the origin's frame of the ordered track's `seq`. */
 async function submitToServer(loop: ReceiptLoop, seq: number): Promise<void> {
-    const readFrame = () => loop.origin.ws.socket.sent.find((frame) => decodePersistedALMessage(frame).ordering?.seq === seq);
+    const readFrame = () => loop.origin.ws.socket.sent.find((frame) => decodeSentALMessage(frame).ordering?.seq === seq);
     await loop.clock.advanceUntil(() => readFrame() !== undefined);
     await loop.server.sockets.a.receive(readFrame()!);
 }
@@ -1343,14 +1344,14 @@ async function confirmAtBAndLoseAtC(loop: ReceiptLoop): Promise<void> {
 /** What `peerId` answers the server's copy of the loop's message, each a status or a reason; the server hears it. */
 async function readAnswersToServerCopy(loop: ReceiptLoop, peerId: 'b' | 'c'): Promise<readonly string[]> {
     const receiver = loop.receivers[peerId];
-    const readCopy = () => loop.server.sockets[peerId].sent.map(decodePersistedALMessage).find((message) => message.id.msgId === loop.origin.handle.msgId);
+    const readCopy = () => loop.server.sockets[peerId].sent.map(decodeSentALMessage).find((message) => message.id.msgId === loop.origin.handle.msgId);
     await loop.clock.advanceUntil(() => readCopy() !== undefined);
     await receiver.ws.acceptIncomingMessage(readCopy()!);
     await loop.clock.advanceBy(100);
     for (const frame of receiver.socket.sent) {
         await loop.server.sockets[peerId].receive(frame);
     }
-    return receiver.socket.sent.map((frame) => JSON.parse(decodePersistedALMessage(frame).payload.resource)).map(({ status, reason }) => status ?? reason);
+    return receiver.socket.sent.map((frame) => JSON.parse(decodeSentALMessage(frame).payload.resource)).map(({ status, reason }) => status ?? reason);
 }
 
 function createOrderedPredecessor(seq: number, reliability: 'best-effort' | 'at-least-once'): ALMessage {
@@ -1417,10 +1418,10 @@ async function handOverToServer(loop: ReceiptLoop): Promise<ALMessage> {
         msgId: loop.origin.handle.msgId
     }));
     const submittedFrames = loop.origin.ws.socket.sent
-        .filter((frame) => decodePersistedALMessage(frame).id.msgId === loop.origin.handle.msgId);
+        .filter((frame) => decodeSentALMessage(frame).id.msgId === loop.origin.handle.msgId);
     expect(submittedFrames).toHaveLength(1);
     const submittedFrame = submittedFrames[0]!;
-    const submitted = decodePersistedALMessage(submittedFrame);
+    const submitted = decodeSentALMessage(submittedFrame);
     expect(toALOriginUnstatedMessage(submitted)).toEqual(toHandedOverCopy(loop));
     expect(submitted.constraints?.expiresAtMs).toBe(loop.origin.delivery.message.constraints?.expiresAtMs);
     expect(await loop.origin.rtc.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: submitted.id.msgId })).toBeUndefined();
@@ -1430,16 +1431,15 @@ async function handOverToServer(loop: ReceiptLoop): Promise<ALMessage> {
 
 /** The server forwards the copy to whom it names and to nobody else, and the origin joins its receipt. */
 async function expectServerForwards(loop: ReceiptLoop, submitted: ALMessage): Promise<void> {
-    const forwardedTo = (peerId: 'b' | 'c') =>
-        loop.server.sockets[peerId].sent.some((frame) => decodePersistedALMessage(frame).id.msgId === submitted.id.msgId);
+    const forwardedTo = (peerId: 'b' | 'c') => loop.server.sockets[peerId].sent.some((frame) => decodeSentALMessage(frame).id.msgId === submitted.id.msgId);
     // The server admits the signed WS copy after a real WebCrypto verify, which fake time alone does not wait for.
     await loop.clock.advanceUntil(() => loop.expectation.handedOverPeerIds.every(forwardedTo));
     expect(
-        loop.server.sockets.a.sent.map(decodePersistedALMessage)
+        loop.server.sockets.a.sent.map(decodeSentALMessage)
             .filter((message) => message.id.msgId === submitted.id.msgId)
     ).toEqual([]);
     for (const peerId of ['b', 'c'] as const) {
-        const businessIds = loop.server.sockets[peerId].sent.map(decodePersistedALMessage)
+        const businessIds = loop.server.sockets[peerId].sent.map(decodeSentALMessage)
             .filter((message) => message.id.msgId === submitted.id.msgId).map((message) => message.id.msgId);
         expect(businessIds).toEqual(loop.expectation.handedOverPeerIds.includes(peerId) ? [submitted.id.msgId] : []);
     }
@@ -1472,9 +1472,9 @@ function toHandedOverCopy(loop: ReceiptLoop): ALMessage {
 
 async function deliverWsDuplicates(loop: ReceiptLoop): Promise<void> {
     for (const peerId of loop.expectation.handedOverPeerIds) {
-        const frame = loop.server.sockets[peerId].sent.find((frame) => decodePersistedALMessage(frame).id.msgId === loop.origin.handle.msgId)!;
+        const frame = loop.server.sockets[peerId].sent.find((frame) => decodeSentALMessage(frame).id.msgId === loop.origin.handle.msgId)!;
         expect(frame).toBeDefined();
-        const accepted = await loop.receivers[peerId].ws.acceptIncomingMessage(decodePersistedALMessage(frame));
+        const accepted = await loop.receivers[peerId].ws.acceptIncomingMessage(decodeSentALMessage(frame));
         expect(accepted.left).toBeUndefined();
         expect(accepted.right?.kind).toBe('duplicate');
     }
@@ -1485,11 +1485,11 @@ async function deliverWsDuplicates(loop: ReceiptLoop): Promise<void> {
 
 /** Every ACK the receiver submitted to the server. */
 function readSubmittedAcks(receiver: ReceiptLoopReceiver): readonly ALMessage[] {
-    return receiver.socket.sent.map(decodePersistedALMessage).filter((message) => message.payload.typeId === AL_CONTROL_ACK_TYPE_ID);
+    return receiver.socket.sent.map(decodeSentALMessage).filter((message) => message.payload.typeId === AL_CONTROL_ACK_TYPE_ID);
 }
 
 function readSubmittedAck(receiver: ReceiptLoopReceiver, peerId: 'b' | 'c'): ALMessage {
-    const message = receiver.socket.sent.map(decodePersistedALMessage).find((message) => message.payload.typeId === AL_CONTROL_ACK_TYPE_ID)!;
+    const message = receiver.socket.sent.map(decodeSentALMessage).find((message) => message.payload.typeId === AL_CONTROL_ACK_TYPE_ID)!;
     expect(message).toBeDefined();
     expect(message.id.senderId).toBe(peerId);
     expect(decodeALAckPayload(JSON.parse(message.payload.resource))).toMatchObject({
@@ -1505,7 +1505,7 @@ function readSubmittedAck(receiver: ReceiptLoopReceiver, peerId: 'b' | 'c'): ALM
 
 async function returnAckToServer(loop: ReceiptLoop, peerId: 'b' | 'c', ack: ALMessage): Promise<void> {
     const frame = loop.receivers[peerId].socket.sent
-        .find((frame) => decodePersistedALMessage(frame).id.msgId === ack.id.msgId)!;
+        .find((frame) => decodeSentALMessage(frame).id.msgId === ack.id.msgId)!;
     expect(frame).toBeDefined();
     await loop.server.sockets[peerId].receive(frame);
     expect(loop.server.receiptObservations).toContainEqual(expect.objectContaining({
@@ -1520,17 +1520,17 @@ async function returnAckToServer(loop: ReceiptLoop, peerId: 'b' | 'c', ack: ALMe
 }
 
 function readServerReceipts(server: ReceiptLoopServer): readonly ALReceiptPayload[] {
-    return server.sockets.a.sent.map(decodePersistedALMessage)
+    return server.sockets.a.sent.map(decodeSentALMessage)
         .filter((message) => message.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID)
         .map((message) => decodeALReceiptPayload(JSON.parse(message.payload.resource)));
 }
 
 async function returnReceiptToOrigin(loop: ReceiptLoop, phase: ALReceiptPayload['phase']): Promise<void> {
     const frame = loop.server.sockets.a.sent.find((frame) => {
-        const message = decodePersistedALMessage(frame);
+        const message = decodeSentALMessage(frame);
         return message.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID && decodeALReceiptPayload(JSON.parse(message.payload.resource)).phase === phase;
     })!;
-    const message = decodePersistedALMessage(frame);
+    const message = decodeSentALMessage(frame);
     expect(decodeALReceiptPayload(JSON.parse(message.payload.resource))).toMatchObject({
         msgId: loop.origin.handle.msgId,
         originPeerId: 'a',

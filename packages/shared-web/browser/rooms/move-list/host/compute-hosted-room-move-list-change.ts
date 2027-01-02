@@ -12,7 +12,6 @@ export interface HostedRoomMoveListChangeInput {
     readonly log: RoomMoveListLog | null;
     readonly snapshot: GroupSnapshot | null;
     readonly nowEpochMs: number;
-    readonly hostPrincipalId: string;
     readonly player: RoomPlayerSession;
     readonly requestId: string;
     readonly change: RoomMoveListChange;
@@ -24,23 +23,19 @@ export interface ComputedHostedRoomMoveListChange {
     readonly entry: RoomMoveListLog.Change | null;
 }
 
-/** The shared rule over the host's log. A list whose host left takes nothing more, and another list may replace it. */
+/** The shared rule over the host's log. */
 export function computeHostedRoomMoveListChange(
     input: HostedRoomMoveListChangeInput
 ): ComputedHostedRoomMoveListChange {
-    const { log, snapshot, nowEpochMs, hostPrincipalId, player, requestId, change } = input;
-    const isOver = log?.isOver === true;
-    if (isOver && change.action !== 'open') {
-        return toRefusal('list-unavailable');
-    }
+    const { log, snapshot, nowEpochMs, player, requestId, change } = input;
     if (change.action === 'report' && log && computeReportBytes(log) > ROOM_MOVE_LIST_LIMITS.listBytes) {
-        return toRefusal('list-too-large');
+        return { outcome: { status: 'refused', code: 'list-too-large' }, entry: null };
     }
     const { outcome, write } = computeRoomMoveListChange(
         {
             snapshot: snapshot && toObservedRoomPresence(snapshot, nowEpochMs),
             nowEpochMs,
-            list: log === null || (isOver && log.list.listId !== change.listId) ? null : log.list
+            list: log && log.list
         },
         player,
         change
@@ -54,7 +49,7 @@ export function computeHostedRoomMoveListChange(
     const report = write.list.reports.at(-1);
     return {
         outcome,
-        entry: report ? { kind: 'report', report } : { kind: 'opening', list: write.list, hostPrincipalId }
+        entry: report ? { kind: 'report', report } : { kind: 'opening', list: write.list }
     };
 }
 
@@ -65,8 +60,4 @@ function computeReportBytes({ entries }: RoomMoveListLog): number {
             change.kind === 'report' ? bytes + computeRoomMoveListValueBytes(change.report.value) : bytes,
         0
     );
-}
-
-function toRefusal(code: RoomMoveListChange.Refusal): ComputedHostedRoomMoveListChange {
-    return { outcome: { status: 'refused', code }, entry: null };
 }

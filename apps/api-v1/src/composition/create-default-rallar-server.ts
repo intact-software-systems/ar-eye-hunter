@@ -622,7 +622,8 @@ function createDefaultApiV1RoomEvents(
     const roomEvents = new TemporaryEventService({
         courtDeployments: {
             policies: configuration.group.guestEventPoliciesByApplication,
-            data: courtData
+            data: courtData,
+            moveLists: new RoomMoveListRepository(runtimeStateRepository)
         },
         eventMatches,
         webPush,

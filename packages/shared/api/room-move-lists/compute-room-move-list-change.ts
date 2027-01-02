@@ -69,6 +69,13 @@ function computeRoomMoveListOpening(
             : toRefusal('rules-differ');
     }
     const players = computePresentRoomPlayers(snapshot, nowEpochMs).map((member) => member.principalId);
+    const match = snapshot.group.eventRoom?.destination;
+    if (match && change.listId !== match.matchId) {
+        return toRefusal('another-match');
+    }
+    if (match && players.length !== snapshot.group.maxMembers) {
+        return toRefusal('players-missing');
+    }
     if (list && list.reports.length === 0 && list.seats.some((seat) => players.includes(seat.principalId))) {
         return toRefusal('list-in-use');
     }

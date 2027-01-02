@@ -12,19 +12,18 @@ import { sketchGame } from '../../../rallar-party/server/sketch-game.ts';
 import { triviaGame } from '../../../rallar-party/server/trivia-game.ts';
 import { sketchCapacity } from '../../../rallar-party/sketch.ts';
 import { capacity } from '../../../rallar-party/trivia.ts';
-import { checkersCourt } from '../../../rallar-table/server/checkers-court.ts';
 import type { ConfiguredApi } from '../runtime/start-configured-api.ts';
 import { installTemporaryGame } from './serve-temporary-game.ts';
 import { temporaryPlayerRoomPolicy } from './temporary-game-environment.ts';
 
 export interface HostedGame {
     readonly binding: RoomOwnedAppData.Binding;
-    readonly room?: TemporaryRoomPolicy;
+    readonly room: TemporaryRoomPolicy;
     install(api: ConfiguredApi): void;
 }
 
 const night = publicOrigins('rallar-game-night');
-const table = publicOrigins(checkersCourt.binding.applicationId);
+const table = publicOrigins('rallar-table');
 const cards = publicOrigins(heartsGame.binding.applicationId);
 const party = publicOrigins(triviaGame.binding.applicationId);
 
@@ -34,7 +33,6 @@ export const gameOrigins = [...night, ...table, ...cards, ...party];
 export const gameNight = nightEventPolicy({ night: night[0], table: table[0], cards: cards[0], party: party[0] });
 
 export const hostedGames: readonly HostedGame[] = [
-    { binding: checkersCourt.binding, install: (api) => installTemporaryGame(api, checkersCourt) },
     hostedRoom(heartsGame, publicDescription.capacity),
     hostedRoom(eightsGame, seats.length),
     hostedRoom(triviaGame, capacity),

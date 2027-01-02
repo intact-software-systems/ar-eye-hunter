@@ -8,7 +8,6 @@ import {
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
@@ -24,6 +23,7 @@ import {
 } from '@shared/websocket/json-web-socket-server.ts';
 
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
+import { decodeSentALMessage } from '../../../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 
 import { toTestALAckPayload } from '../../../../al-control-test-payloads.ts';
@@ -316,12 +316,12 @@ function createReceiverAck(ackedMsgId: string, recipientId: string, nowMs: numbe
 }
 
 function readDeliveredCount(socket: TestWebSocket, msgId: string): number {
-    return socket.sent.map(decodePersistedALMessage).filter((sent) => sent.id.msgId === msgId)
+    return socket.sent.map(decodeSentALMessage).filter((sent) => sent.id.msgId === msgId)
         .length;
 }
 
 function readOriginReceipts(origin: TestWebSocket): readonly OriginReceipt[] {
-    return origin.sent.map(decodePersistedALMessage).flatMap((sent) => {
+    return origin.sent.map(decodeSentALMessage).flatMap((sent) => {
         const control = parseALControlMessage(sent);
         return control?.type === 'receipt'
             ? [{

@@ -53,7 +53,7 @@ export class RoomMoveListCopy {
     merge(part: RoomMoveListPart, prevails: 'sender' | 'later'): RoomMoveListMerge['status'] {
         const { status, log, dropped } = computeRoomMoveListMerge({ own: this.held, part, prevails });
         if (log !== null && log !== this.held) {
-            this.store(log, dropped.filter(({ change }) => change.kind !== 'host' && change.kind !== 'successor'));
+            this.store(log, dropped);
         }
         return status;
     }

@@ -13,7 +13,6 @@ import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@share
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_ACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { decodeALInboundWorkEntry, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { ALInboundAcknowledgementEvidence } from '@shared/alm/inbound/control/al-inbound-acknowledgement-evidence.ts';
@@ -30,6 +29,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 
 import { createAcceptedGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
+import { decodeSentALMessage } from './al-contracts/wire-form/decode-sent-al-message.ts';
 import { ALWorkBatchTestObserver } from './alm/work/al-work-batch-test-observer.ts';
 import { NO_RTC_GRANTED_TOPICS } from './multicast/rtc-granted-topic-reader-fixtures.ts';
 import { signPublication } from './multicast/rtc-publication-proof-fixtures.ts';
@@ -774,12 +774,12 @@ class RtcReceiveFixture {
     }
 
     async outboundTo(peerId: string): Promise<shared.ALMessage[]> {
-        return this.connection.nativePeer(peerId).channels[0].sent.map((frame) => decodePersistedALMessage(String(frame)));
+        return this.connection.nativePeer(peerId).channels[0].sent.map((frame) => decodeSentALMessage(String(frame)));
     }
 
     async outbound(): Promise<shared.ALMessage[]> {
         return this.connection.service.knownPeerIds().flatMap((peerId) =>
-            this.connection.nativePeer(peerId).channels[0].sent.map((frame) => decodePersistedALMessage(String(frame)))
+            this.connection.nativePeer(peerId).channels[0].sent.map((frame) => decodeSentALMessage(String(frame)))
         );
     }
 }

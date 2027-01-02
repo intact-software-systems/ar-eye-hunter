@@ -23,9 +23,7 @@ export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise
     const bindings = [...defaults.group.roomOwnedAppDataBindings, ...hostedGames.map((game) => game.binding)];
     const rooms = { ...defaults.group.temporaryRoomPoliciesByApplication };
     for (const game of hostedGames) {
-        if (game.room) {
-            Object.assign(rooms, { [game.binding.applicationId]: game.room });
-        }
+        Object.assign(rooms, { [game.binding.applicationId]: game.room });
     }
     const events = { ...defaults.group.guestEventPoliciesByApplication, 'rallar-game-night': gameNight };
     const configuration = await readApiV1Configuration({
@@ -48,10 +46,7 @@ export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise
     }
     for (const { binding, room } of hostedGames) {
         requireRoomOwnedAppDataBinding(group.roomOwnedAppDataBindings, binding);
-        if (
-            room &&
-            !matchesPolicy(group.temporaryRoomPoliciesByApplication[binding.applicationId], room, http.replicaCount)
-        ) {
+        if (!matchesPolicy(group.temporaryRoomPoliciesByApplication[binding.applicationId], room, http.replicaCount)) {
             throw new Error('Hosted room policy does not match ' + binding.applicationId);
         }
     }

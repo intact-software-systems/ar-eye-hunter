@@ -4,6 +4,7 @@ import { installRtcSignalDelivery } from '@shared-server/rallar-system/communica
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { toALWireText } from '@shared/al-contracts/wire-form/to-al-wire-text.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { toGroupStateSnapshotRepositoryKey } from '@shared/repository/group-state-snapshots-repository.ts';
@@ -81,7 +82,8 @@ export async function createRoomProcess(
             const currentAtMs = timers.nowMs() + takeUp.afterMs;
             takeUp.afterMs = 0;
             const stored = store.get(toGroupStateSnapshotRepositoryKey(room));
-            return { currentAtMs, snapshot: await (answers.shift()?.(stored) ?? stored) };
+            const snapshot = await (answers.shift()?.(stored) ?? stored);
+            return { currentAtMs, snapshot, preActivationAppData: undefined };
         },
         nowEpochMs,
         timers,
@@ -91,7 +93,7 @@ export async function createRoomProcess(
         service: fixture.service,
         links: {
             sendDirectMessage: ({ message }) => {
-                linked.push(JSON.stringify(message));
+                linked.push(toALWireText(message));
                 return { sent: 1, 'link-down': 0, 'link-full': 0, 'too-large': 0 };
             },
             onDirectMessageDo: () => {}
@@ -105,7 +107,7 @@ export async function createRoomProcess(
     });
     const hand = (message: ALMessage) => fixture.service.acceptIncomingMessage(message, 'sender');
     const hasLeft = (message: ALMessage): boolean => {
-        const text = JSON.stringify(message);
+        const text = toALWireText(message);
         return receiver.sent.includes(text) || linked.includes(text);
     };
     return {

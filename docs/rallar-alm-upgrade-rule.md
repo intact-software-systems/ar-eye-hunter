@@ -16,11 +16,12 @@ compatibility window"; "no legacy is retained").
 
 1. **No wire freeze, no compatibility window.** A change to the wire or to a stored shape may land
    in any release. A release keeps no decoder for a shape it changed, and no row is migrated. What a database
-   migration may do is another question: [a migration keeps the build before it working](#a-migration-keeps-the-build-before-it-working). Three
-   exceptions stand: the `admittedConnections` field (below), a stored plan may still name the
-   dedup option that [D1388](decisions/alm/d962-onwards.md#d1388) removed, and the
-   [text of a message on the wire](rallar-api-reference.md#the-text-of-a-message-on-the-wire) changes in three releases:
-   the first reads both forms, the second writes the slim one, the third drops the reader of the JSON one (RW30). A
+   migration may do is another question: [a migration keeps the build before it working](#a-migration-keeps-the-build-before-it-working). Two
+   exceptions stand: the `admittedConnections` field (below), and a stored plan may still name the
+   dedup option that [D1388](decisions/alm/d962-onwards.md#d1388) removed. Every page and server writes a message in the
+   slim form of its [text on the wire](rallar-api-reference.md#the-text-of-a-message-on-the-wire) (RW31). Builds read it since
+   59d6e29a14 (#1611), so no page, API server or game server goes back behind that one; what a page from before it loses is a
+   [stated limit](rallar-alm-limits.md#upgrade-skew). The reader of JSON text stays, because heartbeats and some application data are JSON. A
    decoder refuses what it does not know: a stored envelope of another version is refused
    `unsupported`
    ([`al-message-persistence-validation.ts`](../packages/shared/al-contracts/al-message-persistence-validation.ts),

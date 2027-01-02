@@ -32,6 +32,7 @@ import '../../setup-browser-indexeddb.ts';
 
 import { captureConsoleErrors } from '../../capture-console-errors.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { decodeSentALMessage } from '../../shared/al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
 import {
@@ -555,6 +556,6 @@ function createCoMemberViewPages(view: ReturnType<typeof createCoMemberView>): r
 }
 
 function readConfirmedMsgIds(): readonly string[] {
-    return readCreatedSocket().sent.map((frame) => parseALControlMessage(JSON.parse(frame)))
+    return readCreatedSocket().sent.map((frame) => parseALControlMessage(decodeSentALMessage(frame)))
         .flatMap((control) => control?.type === 'ack' ? [control.payload.ackedMsgId] : []);
 }

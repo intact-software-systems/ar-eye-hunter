@@ -1370,7 +1370,7 @@ function createOpenRtcChannel(): CapturedRtcChannel {
     const health = channel.readHealth();
     const sendCalls: object[][] = [];
     vi.spyOn(channel, 'readHealth').mockReturnValue({ ...health, readyState: 'open' });
-    vi.spyOn(channel, 'sendJson').mockImplementation((message) => {
+    vi.spyOn(channel, 'sendMessage').mockImplementation((message) => {
         if (typeof message !== 'object' || message === null) {
             throw new Error('Expected an RTC message object');
         }

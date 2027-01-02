@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { readALNoneKeptReport, type ALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
@@ -10,6 +9,7 @@ import { createPassThroughTransportFaultPort } from '@shared/transport-faults/tr
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
@@ -36,7 +36,7 @@ describe('a session\'s none-kept reports', () => {
             }
         }
 
-        const reports = native.sent.map(decodePersistedALMessage).map(readALNoneKeptReport);
+        const reports = native.sent.map(decodeSentALMessage).map(readALNoneKeptReport);
         expect(reports).toEqual([
             expect.objectContaining({ toPeerId: 'origin', observedAtEpochMs: START_MS + 3_000 })
         ]);
@@ -52,7 +52,7 @@ describe('a session\'s none-kept reports', () => {
             service.recordDataAdmission(toExpiredValue(`value-${elapsedMs}`), { kind: 'not-admitted', reason: 'expired' });
         }
 
-        expect(native.sent.map(decodePersistedALMessage).map((report) => readALNoneKeptReport(report)?.observedAtEpochMs)).toEqual([START_MS + 5_000]);
+        expect(native.sent.map(decodeSentALMessage).map((report) => readALNoneKeptReport(report)?.observedAtEpochMs)).toEqual([START_MS + 5_000]);
     });
 
     it('are none, and no frame is sent, while a value a second is kept', async () => {
@@ -74,7 +74,7 @@ describe('a session\'s none-kept reports', () => {
         expect(await receiveTwice(service, { values: 100, secondCopyLagMs: 3_500 })).toEqual({ kept: 100, refused: 100 });
 
         // The last value is kept at 9.9 s, and the late copy that comes after it at the same time begins the 3 s.
-        expect(native.sent.map((frame) => readALNoneKeptReport(decodePersistedALMessage(frame))?.observedAtEpochMs)).toEqual([START_MS + 12_900]);
+        expect(native.sent.map((frame) => readALNoneKeptReport(decodeSentALMessage(frame))?.observedAtEpochMs)).toEqual([START_MS + 12_900]);
     });
 
     it('are none for second copies that trail in for less than 3 s after their sender stopped', async () => {

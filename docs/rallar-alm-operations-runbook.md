@@ -598,8 +598,8 @@ On the server:
   gets through logs `Session route notices are published by NOTIFY again`, with the number that failed. That can be much
   later, when no session moves, and what fails until then counts as the same outage and is not logged. `notHere` is normal: of the processes a signal is sent to, all but the recipient's count it; a
   signal to a session connected nowhere shows only there.
-- **Fast messages.** What applications sent with `reliability: 'fast'` is counted in `fastMessages.counts`, beside `rtcSignals`
-  and by the same names ([D1426](decisions/alm/d1426.md#d1426)). A loss is part of that level, so a few drops are no alarm.
+- **Fast messages.** What applications sent with `reliability: 'fast'`, and every live value over `ws` ([D1521](decisions/alm/d1521.md#d1521)), is
+  counted in `fastMessages.counts`, beside `rtcSignals` and by the same names ([D1426](decisions/alm/d1426.md#d1426)). A loss is part of that level, so a few drops are no alarm.
   `dropped.expired` that rises with `waiting` means that the database does not answer a room read within a second, or
   within the messages' own shorter `ttlMs`.
   `link-full` starts at 4 MiB, half of what signals have, so it rises first when a peer is slow. A sender on a topic without
@@ -613,9 +613,10 @@ On the server:
   `PostgreSQL AppInbox completion notice listener subscribed again` (channel
   `app-inbox-completion`). None logs its first `LISTEN`, at start; the QueueBox listener's is the
   `listener-subscribe` timing record (`RALLAR_TIMING_LOGS`). Each `LISTEN` of the QueueBox and live
-  WS notice listeners sends the instance's signed-in sessions a view resync
+  WS notice listeners sends the instance's signed-in sessions, guests included, a view resync
   ([`write-view-resync.ts`](../packages/shared-server/rallar-system/websocket/write-view-resync.ts)),
-  so they read again what the notifications lost with the session would have told them. Three
+  so they read again what the notifications lost with the session would have told them. A guest also
+  gets one, and reads again, after the server could not check its room for a moment. Three
   lines, one per listener, after a database restart or failover are expected; lines that keep
   coming mean the instance keeps losing its database sessions: check the database's availability
   and its connection limits.

@@ -19,7 +19,6 @@ import {
     type ALParsedControlMessage,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WsQueueBoxServerLiveDelivery } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
@@ -33,6 +32,7 @@ import {
     JsonWebSocketServer
 } from '@shared/websocket/json-web-socket-server.ts';
 
+import { decodeSentALMessage } from '../al-contracts/wire-form/decode-sent-al-message.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
@@ -597,7 +597,7 @@ function addresseeAck(ackedMsgId: string, recipient: string): ALMessage {
 }
 
 function readMessages(socket: SimulatedWebSocket): readonly ALMessage[] {
-    return socket.sent.map((frame) => decodePersistedALMessage(frame));
+    return socket.sent.map((frame) => decodeSentALMessage(frame));
 }
 
 function readControls(socket: SimulatedWebSocket): readonly ALParsedControlMessage[] {
